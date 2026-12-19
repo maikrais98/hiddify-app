@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
@@ -199,7 +201,21 @@ class ConnectionButton extends HookConsumerWidget {
             ),
           ),
           const Gap(BlizzardMetrics.connectionControlInset),
-          _AuroraConnectionLens(action: action, state: state, onTap: onTap, onHold: onHold),
+          _AuroraConnectionLens(
+            action: action,
+            state: state,
+            holdStatus: status,
+            stopLabel: t.connection.disconnect,
+            onTap: onTap,
+            onHold: onHold == null
+                ? null
+                : () {
+                    if (ref.read(connectionNotifierProvider) == status &&
+                        ref.read(ConfigOptions.killSwitchHoldToStop)) {
+                      onHold();
+                    }
+                  },
+          ),
           const Gap(BlizzardMetrics.connectionLabelGap),
           if (action.isNotEmpty)
             TextButton(
@@ -349,24 +365,137 @@ AnimationController _useHoldToStop(VoidCallback? onHold) {
   return hold;
 }
 
-class _AuroraConnectionLens extends HookWidget {
-  const _AuroraConnectionLens({required this.action, required this.state, this.onTap, this.onHold});
+class _AuroraHoldRecognizer extends LongPressGestureRecognizer {
+  _AuroraHoldRecognizer(Duration duration, this.tracksPointer) : super(duration: duration);
+
+  final bool Function(int) tracksPointer;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) => tracksPointer(event.pointer) && super.isPointerAllowed(event);
+
+  // The default rejects the entire gesture when an unrelated pointer is disallowed.
+  @override
+  void handleNonAllowedPointer(PointerDownEvent event) {}
+}
+
+class _AuroraConnectionLens extends StatefulWidget {
+  const _AuroraConnectionLens({
+    required this.action,
+    required this.state,
+    required this.holdStatus,
+    required this.stopLabel,
+    this.onTap,
+    this.onHold,
+  });
 
   final String action;
   final String state;
+  final AsyncValue<ConnectionStatus> holdStatus;
+  final String stopLabel;
   final VoidCallback? onTap;
   final VoidCallback? onHold;
 
   @override
+  State<_AuroraConnectionLens> createState() => _AuroraConnectionLensState();
+}
+
+class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const _holdDuration = Duration(milliseconds: 1500);
+  late final AnimationController _hold;
+  late AppLifecycleState _lifecycle;
+  bool _routeActive = false;
+  bool _armed = false;
+  int? _pointer;
+
+  bool get _canHold => _routeActive && _lifecycle == AppLifecycleState.resumed && widget.onHold != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _hold = AnimationController(vsync: this, duration: _holdDuration, animationBehavior: AnimationBehavior.preserve);
+    _lifecycle = WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeActive = TickerMode.valuesOf(context).enabled && (ModalRoute.isCurrentOf(context) ?? true);
+    if (!_routeActive) _cancel();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AuroraConnectionLens oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onHold == null || widget.holdStatus != oldWidget.holdStatus) _cancel();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycle = state;
+    if (state != AppLifecycleState.resumed) _cancel();
+  }
+
+  @override
+  void deactivate() {
+    _armed = false;
+    _pointer = null;
+    _hold.stop();
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _hold.dispose();
+    super.dispose();
+  }
+
+  void _cancel() {
+    if (!_armed) return;
+    _armed = false;
+    _hold.reset();
+  }
+
+  bool _insideLens(Offset position) {
+    const radius = BlizzardMetrics.connectionButton / 2;
+    return (position - const Offset(radius, radius)).distanceSquared <= radius * radius;
+  }
+
+  void _start(PointerDownEvent event) {
+    if (!_canHold || _pointer != null || event.buttons != kPrimaryButton || !_insideLens(event.localPosition)) return;
+    _pointer = event.pointer;
+    _armed = true;
+    _hold.forward(from: 0);
+  }
+
+  void _move(PointerMoveEvent event) {
+    if (event.pointer == _pointer && !_insideLens(event.localPosition)) _cancel();
+  }
+
+  void _release(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    _cancel();
+    _pointer = null;
+  }
+
+  void _stop() {
+    if (!_canHold || ModalRoute.of(context)?.isCurrent == false) return;
+    _cancel();
+    widget.onHold?.call();
+  }
+
+  @override
   Widget build(BuildContext context) {
     const key = ValueKey('home_connection_button');
-    final hold = _useHoldToStop(onHold);
+    final onHold = widget.onHold;
     final native =
         !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.iOS &&
         !BlizzardEnvironment.opaqueOf(context) &&
         onHold == null;
-    final color = switch (state) {
+    final color = switch (widget.state) {
       'connected' => BlizzardPalette.accent,
       'error' => BlizzardPalette.error,
       _ => BlizzardPalette.primary,
@@ -374,16 +503,16 @@ class _AuroraConnectionLens extends HookWidget {
     final control = native
         ? BlizzardNativeConnectionControl(
             key: key,
-            enabled: onTap != null,
-            label: action,
-            connectionState: state,
-            onPressed: onTap ?? () {},
+            enabled: widget.onTap != null,
+            label: widget.action,
+            connectionState: widget.state,
+            onPressed: widget.onTap ?? () {},
           )
         : Semantics(
             button: true,
-            enabled: onTap != null,
-            label: action,
-            onLongPress: onHold,
+            enabled: widget.onTap != null,
+            label: widget.action,
+            customSemanticsActions: onHold == null ? null : {CustomSemanticsAction(label: widget.stopLabel): _stop},
             child: BlizzardGlass(
               active: true,
               radius: BlizzardRadii.connection,
@@ -391,29 +520,45 @@ class _AuroraConnectionLens extends HookWidget {
               child: Material(
                 key: key,
                 type: MaterialType.transparency,
-                child: Listener(
-                  onPointerDown: onHold == null ? null : (_) => hold.forward(),
-                  onPointerUp: onHold == null ? null : (_) => hold.reverse(),
-                  onPointerCancel: onHold == null ? null : (_) => hold.reverse(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onTap,
-                    onLongPress: onHold == null ? null : () {},
-                    child: Stack(
-                      fit: StackFit.expand,
-                      alignment: Alignment.center,
-                      children: [
-                        Center(
-                          child: BlizzardSystemSymbol(icon: Icons.power_settings_new_rounded, size: 48, color: color),
-                        ),
-                        if (onHold != null)
-                          IgnorePointer(
-                            child: AnimatedBuilder(
-                              animation: hold,
-                              builder: (_, _) => CircularProgressIndicator(value: hold.value, strokeWidth: 3),
-                            ),
+                child: RawGestureDetector(
+                  excludeFromSemantics: true,
+                  gestures: {
+                    if (onHold != null)
+                      _AuroraHoldRecognizer: GestureRecognizerFactoryWithHandlers<_AuroraHoldRecognizer>(
+                        () => _AuroraHoldRecognizer(_holdDuration, (pointer) => pointer == _pointer && _armed),
+                        (recognizer) => recognizer
+                          ..onLongPressCancel = _cancel
+                          ..onLongPress = () {
+                            if (_armed) _stop();
+                          },
+                      ),
+                  },
+                  // The inner listener records the primary pointer before it enters the gesture arena.
+                  child: Listener(
+                    onPointerDown: _start,
+                    onPointerMove: _move,
+                    onPointerUp: _release,
+                    onPointerCancel: _release,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: widget.onTap,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        alignment: Alignment.center,
+                        children: [
+                          Center(
+                            child: BlizzardSystemSymbol(icon: Icons.power_settings_new_rounded, size: 48, color: color),
                           ),
-                      ],
+                          if (onHold != null)
+                            IgnorePointer(
+                              child: AnimatedBuilder(
+                                animation: _hold,
+                                builder: (_, _) =>
+                                    CircularProgressIndicator(value: _armed ? _hold.value : 0, strokeWidth: 3),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

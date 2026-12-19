@@ -142,7 +142,14 @@ class AboutPage extends HookConsumerWidget {
                 title: Text(t.pages.about.sourceCode),
                 trailing: const Icon(Icons.open_in_new_rounded),
                 onTap: () async {
-                  await UriUtils.tryLaunch(Uri.parse(Constants.githubUrl));
+                  await UriUtils.tryLaunch(Uri.parse('https://github.com/maikrais98/hiddify-app'));
+                },
+              ),
+              ListTile(
+                title: Text(t.pages.about.upstreamSourceCode),
+                trailing: const Icon(Icons.open_in_new_rounded),
+                onTap: () async {
+                  await UriUtils.tryLaunch(Uri.parse('https://github.com/hiddify/hiddify-app'));
                 },
               ),
               ListTile(

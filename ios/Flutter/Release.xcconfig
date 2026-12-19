@@ -3,5 +3,5 @@
 
 #include "../Base.xcconfig"
 
-// The Baseline App Store archive uses automatic signing for the Luma team.
+// Local builds use automatic signing. TestFlight CI switches Release to manual signing in a temporary copy.
 CODE_SIGN_STYLE=Automatic

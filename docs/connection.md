@@ -84,8 +84,10 @@ server list, the stats and the settings reconnect depend on it.
 
 On compact iOS with Aurora, Home puts the connection status and active profile around the glass
 connection control. An empty profile list exposes the add-subscription action. The status opens an
-error or connection check, and the toolbar leads to Leak Test and live Connections. Kill Switch
-retains the timed hold action on the connection control.
+error or connection check, and the toolbar leads to Leak Test and live Connections. With Kill Switch hold-to-stop enabled,
+the lens requires one continuous 1500 ms press. Leaving the lens, losing the gesture to scrolling,
+covering the route, backgrounding the app, or changing VPN status cancels the hold. VoiceOver
+offers an explicit Disconnect action in the lens's actions menu.
 
 ## Pitfalls
 

@@ -1,6 +1,6 @@
 {
   "common": {
-    "appTitle": "Hiddify",
+    "appTitle": "Luma",
     "start": "Start",
     "version": "Version",
     "ok": "OK",
@@ -99,7 +99,7 @@
   "intro": {
     "banner": "All you need for an unrestricted internet",
     "termsAndPolicyCaution(rich)": "By continuing you agree to ${tap(@:pages.about.termsAndConditions)}",
-    "info(rich)": "Made with ❤️ by Hiddify. ${tap_source(Open source)} and ${tap_license(License)}"
+    "info(rich)": "Luma is based on Hiddify. ${tap_source(Hiddify source code)} and ${tap_license(License)}"
   },
   "pages": {
     "home": {
@@ -823,7 +823,8 @@
       "autoCheckUpdates": "Check for updates",
       "autoCheckUpdatesMsg": "Look for a new version once a day when the app starts. New versions often get past new blocks",
       "openWorkingDir": "Open working directory",
-      "sourceCode": "Source code",
+      "sourceCode": "Luma source code",
+      "upstreamSourceCode": "Hiddify upstream source code",
       "telegramChannel": "Telegram channel",
       "termsAndConditions": "Terms and conditions",
       "privacyPolicy": "Privacy policy",

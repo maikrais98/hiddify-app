@@ -49,7 +49,7 @@ class _BlizzardSceneState extends State<BlizzardScene> with SingleTickerProvider
   void didChangeDependencies() {
     super.didChangeDependencies();
     final media = MediaQuery.of(context);
-    _reduced = media.disableAnimations || media.accessibleNavigation;
+    _reduced = media.disableAnimations || media.accessibleNavigation || media.reduceMotion;
     _lowPowerMode = BlizzardEnvironment.lowPowerModeOf(context);
     _visible = TickerMode.valuesOf(context).enabled && (ModalRoute.isCurrentOf(context) ?? true);
     _syncClock();

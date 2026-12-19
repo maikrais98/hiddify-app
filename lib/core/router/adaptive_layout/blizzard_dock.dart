@@ -26,7 +26,11 @@ class BlizzardDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context) || MediaQuery.accessibleNavigationOf(context);
+    final reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        MediaQuery.reduceMotionOf(context) ||
+        BlizzardEnvironment.lowPowerModeOf(context);
     final textGrowth = _dockTextGrowth(context);
     final native = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && !BlizzardEnvironment.opaqueOf(context);
     final dock = SizedBox(

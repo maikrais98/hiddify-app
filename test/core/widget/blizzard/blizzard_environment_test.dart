@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hiddify/core/router/adaptive_layout/blizzard_dock.dart';
+import 'package:hiddify/core/router/adaptive_layout/shell_route_action.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_scene.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_scene_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +14,72 @@ const _changes = MethodChannel('app.blizzard/environment/changes');
 const _codec = StandardMethodCodec();
 
 void main() {
+  testWidgets('iOS Reduce Motion stops and resumes scene drift and dock transitions', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    final reduceMotion = ValueNotifier(false);
+    addTearDown(reduceMotion.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder(
+          valueListenable: reduceMotion,
+          builder: (context, reduced, _) => MediaQuery(
+            // Opaque mode selects the Flutter dock. Low Power Mode is off.
+            data: MediaQuery.of(context).copyWith(highContrast: true, reduceMotion: reduced),
+            child: Scaffold(
+              body: Stack(
+                children: [
+                  const Positioned.fill(child: BlizzardScene()),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: BlizzardDock(
+                      actions: [ShellRouteAction(Icons.home_outlined, 'Home')],
+                      selectedIndex: 0,
+                      onDestinationSelected: (_) {},
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final scene = find.byType(BlizzardScene);
+    final sceneContext = tester.element(scene);
+    expect(MediaQuery.disableAnimationsOf(sceneContext), isFalse);
+    expect(BlizzardEnvironment.lowPowerModeOf(sceneContext), isFalse);
+    await tester.runAsync(() => precacheImage(const AssetImage(blizzardAuroraGlowAsset), sceneContext));
+    await tester.pump();
+    await tester.pump();
+    final transform = find.byKey(const ValueKey('blizzard_aurora_glow_transform'));
+    Matrix4 matrix() => tester.widget<Transform>(transform).transform;
+    Duration dockDuration() => tester
+        .widget<AnimatedContainer>(
+          find.descendant(of: find.byType(BlizzardDock), matching: find.byType(AnimatedContainer)),
+        )
+        .duration;
+
+    final initial = matrix();
+    await tester.pump(const Duration(seconds: 1));
+    expect(matrix(), isNot(initial));
+    expect(dockDuration(), const Duration(milliseconds: 250));
+
+    reduceMotion.value = true;
+    await tester.pump();
+    final frozen = matrix();
+    await tester.pump(const Duration(seconds: 1));
+    expect(matrix(), frozen);
+    expect(dockDuration(), Duration.zero);
+
+    reduceMotion.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(matrix(), isNot(frozen));
+    expect(dockDuration(), const Duration(milliseconds: 250));
+  });
+
   testWidgets('a missing iOS plugin leaves glass on and low power mode off', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
