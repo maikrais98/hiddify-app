@@ -4,7 +4,9 @@ import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/auto_start/notifier/auto_start_notifier.dart';
 import 'package:hiddify/features/common/general_pref_tiles.dart';
@@ -30,6 +32,7 @@ class GeneralPage extends HookConsumerWidget {
         children: [
           const LocalePrefTile(),
           const ThemeModePrefTile(),
+          if (BlizzardPresentation.isActive(context)) const MenuStylePrefTile(),
           const EnableAnalyticsPrefTile(),
           SwitchListTile.adaptive(
             title: Text(t.pages.settings.general.reduceAnimations),
@@ -157,6 +160,26 @@ class GeneralPage extends HookConsumerWidget {
           if (PlatformUtils.isDesktop) const HotkeysSection(),
         ],
       ),
+    );
+  }
+}
+
+class MenuStylePrefTile extends ConsumerWidget {
+  const MenuStylePrefTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final labels = ref.watch(translationsProvider).requireValue.pages.settings.general.menuStyle;
+    return ChoicePreferenceWidget(
+      title: labels.title,
+      selected: ref.watch(Preferences.menuStyle),
+      preferences: ref.read(Preferences.menuStyle.notifier),
+      choices: BlizzardMenuStyle.values,
+      icon: Icons.layers_outlined,
+      presentChoice: (style) => switch (style) {
+        BlizzardMenuStyle.glass => labels.glass,
+        BlizzardMenuStyle.solid => labels.solid,
+      },
     );
   }
 }

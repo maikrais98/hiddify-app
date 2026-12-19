@@ -7,6 +7,7 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
@@ -148,7 +149,7 @@ class ConfigEditor extends HookConsumerWidget {
       // isAndroidTelevision asks dart:io's Platform, which a web build does not have
       final canScan = !PlatformUtils.isDesktop && !(PlatformUtils.isMobile && await isAndroidTelevision());
       if (!context.mounted) return;
-      final source = await showModalBottomSheet<_AddSource>(
+      final source = await showBlizzardSheet<_AddSource>(
         context: context,
         showDragHandle: true,
         builder: (_) => _AddSourceSheet(canScan: canScan, t: t),

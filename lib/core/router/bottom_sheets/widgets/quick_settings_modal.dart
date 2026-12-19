@@ -80,11 +80,8 @@ class QuickSettingsModal extends HookConsumerWidget {
                   TextButton.icon(
                     icon: const Icon(Icons.edit_rounded, size: 18),
                     label: Text(t.pages.home.quickSettingsCustomize),
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      animationStyle: BlizzardPopupTransition.styleOf(context),
-                      builder: (_) => const _QuickSettingsEditor(),
-                    ),
+                    onPressed: () =>
+                        showBlizzardDialog<void>(context: context, builder: (_) => const _QuickSettingsEditor()),
                   ),
                 ],
               ),

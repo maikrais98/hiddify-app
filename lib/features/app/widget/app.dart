@@ -75,6 +75,7 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
     final router = ref.watch(goRouterNotiferProvider);
     final locale = ref.watch(localePreferencesProvider);
     final themeMode = ref.watch(themePreferencesProvider);
+    final menuStyle = ref.watch(Preferences.menuStyle);
     final theme = AppTheme(themeMode, locale.preferredFontFamily);
     // read by bootstrap before the first frame, so the app does not start in the default blue (#2862)
     final systemColors = ref.watch(systemColorSchemesProvider).value;
@@ -209,6 +210,7 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
                   // ignore: deprecated_member_use
                   final page = MaterialUiCompatibilityBridge(delegates: const [], child: child ?? const SizedBox());
                   final content = BlizzardEnvironment(
+                    menuStyle: menuStyle,
                     child: BlizzardPresentation(
                       child: BlizzardSceneViewport(
                         child: SnackBarHost(

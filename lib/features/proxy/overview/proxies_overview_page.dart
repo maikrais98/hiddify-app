@@ -6,6 +6,7 @@ import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/adaptive_icon.dart';
+import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
@@ -49,9 +50,8 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
             IconButton(
               icon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
               tooltip: t.pages.proxies.filter.title,
-              onPressed: () => showDialog<void>(
+              onPressed: () => showBlizzardDialog<void>(
                 context: context,
-                animationStyle: BlizzardPopupTransition.styleOf(context),
                 builder: (_) => _FilterDialog(protocols: proxyProtocols(proxies.value?.items ?? const [])),
               ),
             ),
@@ -302,7 +302,7 @@ class _ProxiesMenu extends ConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final selectedFlag = ref.watch(proxyFlagNotifierProvider);
     final signal = ref.watch(proxyPingStyleNotifierProvider) == ProxyPingStyle.signal;
-    return MenuAnchor(
+    return BlizzardMenuAnchor(
       menuChildren: [
         // an icon in front and a check behind, as in the flag's menu, not a checkbox: a checkbox
         // is wider than the other items' icons and pushed this item's text out of line with theirs

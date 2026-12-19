@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
@@ -122,6 +123,7 @@ class ProxyWizardPage extends HookConsumerWidget {
 
     List<PathSegment> at(List<String> names) => [for (final n in names) (name: n, variant: null)];
     final theme = Theme.of(context);
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
     final (title, subtitle) = switch (step) {
       _Step.basics => (w.basicsTitle, w.basicsSubtitle),
       _Step.credentials => (w.credentialsTitle, w.credentialsSubtitle),
@@ -288,7 +290,7 @@ class ProxyWizardPage extends HookConsumerWidget {
           preferredSize: const Size.fromHeight(4),
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: (index.value + 1) / steps.length),
-            duration: const Duration(milliseconds: 300),
+            duration: still ? Duration.zero : const Duration(milliseconds: 300),
             curve: Curves.easeOutCubic,
             builder: (_, value, _) => LinearProgressIndicator(value: value, minHeight: 4),
           ),
@@ -302,14 +304,16 @@ class ProxyWizardPage extends HookConsumerWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween(begin: const Offset(.04, 0), end: Offset.zero).animate(animation),
-                      child: child,
-                    ),
-                  ),
+                  duration: still ? Duration.zero : const Duration(milliseconds: 250),
+                  transitionBuilder: (child, animation) => still
+                      ? child
+                      : FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween(begin: const Offset(.04, 0), end: Offset.zero).animate(animation),
+                            child: child,
+                          ),
+                        ),
                   child: ListView(
                     key: ValueKey(step),
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),

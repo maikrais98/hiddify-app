@@ -136,13 +136,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(actions, ['listen', 'cancel']);
   });
+  testWidgets('popup appearance restores the saved style when system flags clear', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_methods, (call) async => {'reduceTransparency': true});
+    messenger.setMockMethodCallHandler(_changes, (_) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(_methods, null);
+      messenger.setMockMethodCallHandler(_changes, null);
+    });
+
+    await tester.pumpWidget(_app(highContrast: true, style: BlizzardMenuStyle.solid));
+    await tester.pumpAndSettle();
+    BlizzardPopupAppearance appearance() => BlizzardEnvironment.popupAppearanceOf(tester.element(find.byType(Text)));
+    expect(appearance(), BlizzardPopupAppearance.highContrast);
+
+    await tester.pumpWidget(_app(style: BlizzardMenuStyle.solid));
+    await tester.pumpAndSettle();
+    expect(appearance(), BlizzardPopupAppearance.solid);
+    expect(_popupUsesGlass(tester), isFalse);
+
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    expect(appearance(), BlizzardPopupAppearance.solid);
+
+    await messenger.handlePlatformMessage(
+      _changes.name,
+      _codec.encodeSuccessEnvelope({'reduceTransparency': false}),
+      null,
+    );
+    await tester.pumpAndSettle();
+    expect(appearance(), BlizzardPopupAppearance.glass);
+    expect(_popupUsesGlass(tester), isTrue);
+
+    await tester.pumpWidget(_app(style: BlizzardMenuStyle.solid));
+    await tester.pumpAndSettle();
+    expect(appearance(), BlizzardPopupAppearance.solid);
+    expect(_popupUsesGlass(tester), isFalse);
+  });
 }
 
-Widget _app({bool highContrast = false}) => MediaQuery(
+Widget _app({bool highContrast = false, BlizzardMenuStyle style = BlizzardMenuStyle.glass}) => MediaQuery(
   data: MediaQueryData(highContrast: highContrast),
   child: Directionality(
     textDirection: TextDirection.ltr,
     child: BlizzardEnvironment(
+      menuStyle: style,
       child: BlizzardSceneGlass(
         radius: BlizzardRadii.dialog,
         tint: BlizzardPopupGlass.dialogTint,

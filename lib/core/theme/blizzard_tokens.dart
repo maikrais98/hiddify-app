@@ -170,6 +170,20 @@ abstract final class BlizzardGlassMetrics {
   static const innerEdgeWidth = 0.6;
 }
 
+/// Saved appearance of Aurora menus, sheets and dialogs.
+enum BlizzardMenuStyle { glass, solid }
+
+enum BlizzardPopupAppearance {
+  glass(BlizzardPalette.background, BlizzardPalette.separator),
+  solid(Color(0xFF111214), BlizzardPalette.separator),
+  highContrast(BlizzardPalette.background, BlizzardPalette.secondary);
+
+  const BlizzardPopupAppearance(this.background, this.border);
+
+  final Color background;
+  final Color border;
+}
+
 /// Opaque content keeps decoration from reducing readability.
 @immutable
 class BlizzardMaterials {

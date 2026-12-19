@@ -25,7 +25,11 @@ class BlizzardEligibility extends ThemeExtension<BlizzardEligibility> {
 abstract final class BlizzardTheme {
   static TextStyle? brandStyle(ThemeData theme) => theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w400);
 
-  static ThemeData from(ThemeData base, {bool highContrast = false}) {
+  static ThemeData from(
+    ThemeData base, {
+    bool highContrast = false,
+    BlizzardPopupAppearance popup = BlizzardPopupAppearance.glass,
+  }) {
     final material = BlizzardMaterials(highContrast: highContrast);
     const textFont = '.SF Pro Text';
     const displayFont = '.SF Pro Display';
@@ -271,24 +275,21 @@ abstract final class BlizzardTheme {
         labelTextStyle: WidgetStatePropertyAll(text.labelSmall),
       ),
     );
-    return withPopupStyle(theme, highContrast: highContrast);
+    return withPopupStyle(theme, popup: highContrast ? BlizzardPopupAppearance.highContrast : popup);
   }
 
-  static ThemeData withPopupStyle(ThemeData base, {required bool highContrast}) {
-    final material = BlizzardMaterials(highContrast: highContrast);
-    const popupColor = BlizzardPopupGlass.denseTint;
+  static ThemeData withPopupStyle(ThemeData base, {required BlizzardPopupAppearance popup}) {
+    final highContrast = popup == BlizzardPopupAppearance.highContrast;
+    final popupColor = popup == BlizzardPopupAppearance.glass ? BlizzardPopupGlass.denseTint : popup.background;
     RoundedRectangleBorder shape(double radius) => RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
-      side: highContrast ? BorderSide.none : const BorderSide(color: BlizzardPalette.separator),
+      side: BorderSide(color: popup.border),
     );
-    final menuShape = shape(highContrast ? BlizzardRadii.row : BlizzardRadii.menu);
+    final menuShape = shape(BlizzardRadii.menu);
     return base.copyWith(
-      dialogTheme: base.dialogTheme.copyWith(
-        backgroundColor: highContrast ? material.content : popupColor,
-        shape: shape(BlizzardRadii.dialog),
-      ),
+      dialogTheme: base.dialogTheme.copyWith(backgroundColor: popupColor, shape: shape(BlizzardRadii.dialog)),
       popupMenuTheme: base.popupMenuTheme.copyWith(
-        color: highContrast ? material.control : popupColor,
+        color: popupColor,
         surfaceTintColor: Colors.transparent,
         shape: _InsetPopupMenuBorder(menuShape),
         menuPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: _InsetPopupMenuBorder.inset),
@@ -296,7 +297,7 @@ abstract final class BlizzardTheme {
       ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(highContrast ? material.control : popupColor),
+          backgroundColor: WidgetStatePropertyAll(popupColor),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
           shape: WidgetStatePropertyAll(menuShape),
         ),
@@ -343,7 +344,7 @@ abstract final class BlizzardTheme {
 class _InsetPopupMenuBorder extends ShapeBorder {
   const _InsetPopupMenuBorder(this.border);
 
-  static const inset = 4.0;
+  static const inset = 12.0;
   static const _horizontalInset = EdgeInsets.symmetric(horizontal: inset);
   final ShapeBorder border;
 

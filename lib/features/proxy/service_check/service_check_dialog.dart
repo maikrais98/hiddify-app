@@ -25,11 +25,11 @@ class ServiceCheckDialog extends ConsumerWidget {
   final String tag;
   final String name;
 
-  static Future<void> show(BuildContext context, {required String tag, required String name}) => showDialog<void>(
-    context: context,
-    animationStyle: BlizzardPopupTransition.styleOf(context),
-    builder: (_) => ServiceCheckDialog(tag: tag, name: name),
-  );
+  static Future<void> show(BuildContext context, {required String tag, required String name}) =>
+      showBlizzardDialog<void>(
+        context: context,
+        builder: (_) => ServiceCheckDialog(tag: tag, name: name),
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

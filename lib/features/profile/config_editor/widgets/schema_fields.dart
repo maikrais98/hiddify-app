@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
@@ -1038,7 +1039,7 @@ Future<String?> showOptionPicker(
   required String title,
   required List<OptionChoice> options,
   required String searchHint,
-}) => showModalBottomSheet<String>(
+}) => showBlizzardSheet<String>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,

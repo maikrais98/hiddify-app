@@ -11,6 +11,7 @@ import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/utils/proxy_secret.dart';
+import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/core/widget/shimmer_skeleton.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
@@ -1263,7 +1264,7 @@ class _CopyLinkButton extends HookConsumerWidget {
       copied.show();
     }
 
-    return MenuAnchor(
+    return BlizzardMenuAnchor(
       menuChildren: [
         if (links != null) ...[
           MenuItemButton(

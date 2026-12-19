@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/utils/uri_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,10 +26,15 @@ class TelegramChannelDialog extends HookConsumerWidget {
     final theme = Theme.of(context);
     // one slow loop drives the plane's float and the rings' breathing
     final float = useAnimationController(duration: const Duration(seconds: 4));
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
     useEffect(() {
-      float.repeat();
+      if (still) {
+        float.reset();
+      } else {
+        float.repeat();
+      }
       return null;
-    }, const []);
+    }, [still]);
 
     return Dialog(
       clipBehavior: Clip.antiAlias,

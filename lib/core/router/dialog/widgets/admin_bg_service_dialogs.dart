@@ -298,9 +298,8 @@ class _ModeCard extends StatelessWidget {
                 color: recommended ? s.onPrimary : s.onSurfaceVariant,
                 icon: const Icon(Icons.help_outline_rounded),
                 onPressed: () async {
-                  final use = await showDialog<bool>(
+                  final use = await showBlizzardDialog<bool>(
                     context: context,
-                    animationStyle: BlizzardPopupTransition.styleOf(context),
                     builder: (context) => _ModeHelpDialog(icon: icon, title: title, help: help, action: action),
                   );
                   if (use ?? false) onTap();

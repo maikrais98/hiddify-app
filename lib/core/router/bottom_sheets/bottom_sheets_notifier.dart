@@ -3,10 +3,7 @@ import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/bottom_sheets/widgets/quick_settings_modal.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
-import 'package:hiddify/core/theme/blizzard_tokens.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/features/app_based_routing/model/app_package_info.dart';
 import 'package:hiddify/features/app_based_routing/overview/app_list_share_modal.dart';
 import 'package:hiddify/features/connection/widget/connection_health_sheet.dart';
@@ -25,30 +22,17 @@ class BottomSheetsNotifier extends _$BottomSheetsNotifier {
   @override
   void build() {}
 
-  Future<T?> _show<T>({required Widget child, required bool isScrollControlled, bool useBlizzardSheet = false}) async {
+  Future<T?> _show<T>({required Widget child, required bool isScrollControlled}) async {
     final context = rootNavKey.currentContext;
     if (context == null) return null;
-    final blizzard = useBlizzardSheet && BlizzardPresentation.isActive(context);
-    // ref.read(popupCountNotifierProvider.notifier).increase();
-    // showModalBottomSheet also gives the dimmed layer behind the sheet its screen reader label and hint
-    return await showModalBottomSheet<T>(
+    return showBlizzardSheet<T>(
       context: context,
       useRootNavigator: true,
       constraints: BottomSheetConst.boxConstraints,
+      fallbackShape: const RoundedRectangleBorder(borderRadius: BottomSheetConst.borderRadius),
       isScrollControlled: isScrollControlled,
-      sheetAnimationStyle: BlizzardPopupTransition.styleOf(context, alreadyOpaque: true),
-      backgroundColor: blizzard ? Colors.transparent : null,
-      shape: blizzard ? const RoundedRectangleBorder(borderRadius: BottomSheetConst.borderRadius) : null,
-      clipBehavior: blizzard ? Clip.none : null,
-      builder: (context) {
-        return BlizzardSheetScope(
-          child: _BottomSheetSurface(blizzard: blizzard, child: child),
-        );
-      },
-    ).then((value) {
-      // ref.read(popupCountNotifierProvider.notifier).decrease();
-      return value;
-    });
+      builder: (_) => child,
+    );
   }
 
   /// The host the deep link would actually fetch from, for the confirmation
@@ -72,12 +56,11 @@ class BottomSheetsNotifier extends _$BottomSheetsNotifier {
             message: t.dialogs.confirmation.addProfileByDeepLinkWarning.message(host: _deepLinkHost(url)),
           );
       if (isConfirmed) {
-        await _show(isScrollControlled: true, useBlizzardSheet: true, child: AddProfileModal(url: url));
+        await _show(isScrollControlled: true, child: AddProfileModal(url: url));
       }
     } else {
       await _show(
         isScrollControlled: true,
-        useBlizzardSheet: true,
         child: AddProfileModal(url: url, paste: paste),
       );
     }
@@ -97,15 +80,13 @@ class BottomSheetsNotifier extends _$BottomSheetsNotifier {
           ),
         );
     if (isConfirmed) {
-      await _show(isScrollControlled: true, useBlizzardSheet: true, child: AddProfileModal(files: files));
+      await _show(isScrollControlled: true, child: AddProfileModal(files: files));
     }
   }
 
-  Future<void> showProfilesOverview() async =>
-      await _show(isScrollControlled: true, useBlizzardSheet: true, child: const ProfilesModal());
+  Future<void> showProfilesOverview() async => await _show(isScrollControlled: true, child: const ProfilesModal());
 
-  Future<void> showQuickSettings() async =>
-      await _show(isScrollControlled: false, useBlizzardSheet: true, child: const QuickSettingsModal());
+  Future<void> showQuickSettings() async => await _show(isScrollControlled: false, child: const QuickSettingsModal());
 
   Future<void> showLogsShare() async => await _show(isScrollControlled: false, child: const LogsShareModal());
 
@@ -122,26 +103,4 @@ class BottomSheetsNotifier extends _$BottomSheetsNotifier {
     isScrollControlled: true,
     child: AppListShareModal(added: added, removed: removed, apps: apps),
   );
-}
-
-class _BottomSheetSurface extends StatelessWidget {
-  const _BottomSheetSurface({required this.child, required this.blizzard});
-
-  final Widget child;
-  final bool blizzard;
-
-  @override
-  Widget build(BuildContext context) {
-    final content = Material(
-      type: blizzard ? MaterialType.transparency : MaterialType.canvas,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-        child: child,
-      ),
-    );
-    if (!blizzard) {
-      return ClipRRect(borderRadius: BottomSheetConst.borderRadius, child: content);
-    }
-    return BlizzardSurface(radius: BlizzardRadii.sheet, kind: BlizzardSurfaceKind.sheet, child: content);
-  }
 }

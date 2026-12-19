@@ -6,6 +6,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/proxy/keep_top/country_names.dart';
@@ -490,7 +491,7 @@ class KeepTopFooter extends HookConsumerWidget {
     } else {
       void toggle() => countMenu.isOpen ? countMenu.close() : countMenu.open();
       final onTap = enabled ? toggle : null;
-      mode = MenuAnchor(
+      mode = BlizzardMenuAnchor(
         controller: countMenu,
         alignmentOffset: const Offset(0, 6),
         style: MenuStyle(
@@ -1044,7 +1045,7 @@ class _KeepButton extends HookWidget {
     final menu = useMemoized(MenuController.new);
     final enabled = onKeep != null;
     final on = enabled ? s.onPrimary : s.onSurface.withValues(alpha: .38);
-    return MenuAnchor(
+    return BlizzardMenuAnchor(
       controller: menu,
       alignmentOffset: const Offset(0, 6),
       style: MenuStyle(
@@ -1436,7 +1437,7 @@ class _KindPill extends ConsumerWidget {
         if (!available.any((e) => e.$1 == value)) (value, 0),
     ];
 
-    return MenuAnchor(
+    return BlizzardMenuAnchor(
       controller: controller,
       onClose: onClose,
       alignmentOffset: const Offset(0, 4),
@@ -1531,7 +1532,7 @@ class _CountryPill extends HookConsumerWidget {
               .take(_found)
               .toList();
 
-    return MenuAnchor(
+    return BlizzardMenuAnchor(
       controller: controller,
       onClose: onClose,
       alignmentOffset: const Offset(0, 4),

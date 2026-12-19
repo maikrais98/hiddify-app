@@ -1,6 +1,5 @@
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_scene_glass.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -125,11 +124,9 @@ class _BlizzardAlertLayout extends AlertDialog {
     // child (including alert semantics, focus, and scrolling) inside the surface.
     if (dialog is! Dialog) return dialog;
     final material = dialog;
-    final highContrast = BlizzardEnvironment.opaqueOf(context);
-    final glass = !highContrast;
     return Dialog(
-      backgroundColor: glass ? Colors.transparent : BlizzardPalette.background,
-      elevation: glass ? 0 : material.elevation,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       shadowColor: material.shadowColor,
       surfaceTintColor: Colors.transparent,
       insetPadding: material.insetPadding,
@@ -141,7 +138,6 @@ class _BlizzardAlertLayout extends AlertDialog {
       child: BlizzardSceneGlass(
         radius: BlizzardRadii.dialog,
         tint: BlizzardPopupGlass.dialogTint,
-        drawSolidBorder: false,
         child: material.child!,
       ),
     );

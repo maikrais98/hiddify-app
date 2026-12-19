@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hiddify/core/logger/ring/log_ring.dart';
 import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/preferences/actions_at_closing.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/utils/preferences_utils.dart';
 import 'package:hiddify/features/app_based_routing/model/per_app_proxy_mode.dart';
 import 'package:hiddify/features/profile/model/profile_sort_enum.dart';
@@ -156,6 +157,13 @@ abstract class Preferences {
 
   /// Keeps the connect button still and stops the decorative loops, as the system's own reduce
   /// motion setting does: less CPU, and so battery, on a laptop or an old phone.
+  static final menuStyle = PreferencesNotifier.create<BlizzardMenuStyle, String>(
+    'blizzard_menu_style',
+    BlizzardMenuStyle.glass,
+    mapFrom: BlizzardMenuStyle.values.byName,
+    mapTo: (style) => style.name,
+  );
+
   static final reduceAnimations = PreferencesNotifier.create<bool, bool>("reduce_animations", false);
 
   static final startedByUser = PreferencesNotifier.create<bool, bool>("started_by_user", false);

@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
@@ -475,7 +476,7 @@ class KeepTagsDialog extends HookConsumerWidget {
                       ),
                     ),
                     const Gap(8),
-                    MenuAnchor(
+                    BlizzardMenuAnchor(
                       builder: (context, controller, _) => IconButton.filledTonal(
                         tooltip: text.sort,
                         onPressed: () => controller.isOpen ? controller.close() : controller.open(),
@@ -756,7 +757,7 @@ class _FacetButton extends HookWidget {
       1 => names[selected.first] ?? selected.first,
       _ => '${names[selected.first] ?? selected.first} +${selected.length - 1}',
     };
-    return MenuAnchor(
+    return BlizzardMenuAnchor(
       builder: (context, controller, _) => FilterChip(
         avatar: selected.isEmpty ? Icon(icon, size: 16) : null,
         label: Row(

@@ -22,10 +22,10 @@ class BlizzardPresentation extends StatelessWidget {
   static ThemeData themeOf(BuildContext context) {
     final base = Theme.of(context);
     if (!isActive(context)) return base;
-    final opaque = BlizzardEnvironment.opaqueOf(context);
+    final popup = BlizzardEnvironment.popupAppearanceOf(context);
     return base.extension<BlizzardEligibility>()!.applied
-        ? BlizzardTheme.withPopupStyle(base, highContrast: opaque)
-        : BlizzardTheme.from(base, highContrast: opaque);
+        ? BlizzardTheme.withPopupStyle(base, popup: popup)
+        : BlizzardTheme.from(base, highContrast: BlizzardEnvironment.highContrastOf(context), popup: popup);
   }
 
   @override
@@ -36,9 +36,72 @@ class BlizzardPresentation extends StatelessWidget {
 /// immediately. A route with a geometric transition can keep it.
 abstract final class BlizzardPopupTransition {
   static AnimationStyle? styleOf(BuildContext context, {bool alreadyOpaque = false}) {
-    if (MediaQuery.disableAnimationsOf(context)) return AnimationStyle.noAnimation;
+    if (BlizzardEnvironment.reduceMotionOf(context)) return AnimationStyle.noAnimation;
     if (alreadyOpaque) return null;
     final applied = Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false;
     return applied || BlizzardPresentation.isActive(context) ? AnimationStyle.noAnimation : null;
   }
+}
+
+/// Pushes the Material dialog route with Aurora's geometric transition.
+Future<T?> showBlizzardDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  bool useRootNavigator = true,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  return navigator.push(
+    blizzardDialogRoute<T>(
+      context: context,
+      builder: builder,
+      barrierDismissible: barrierDismissible,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+    ),
+  );
+}
+
+DialogRoute<T> blizzardDialogRoute<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  CapturedThemes? themes,
+}) {
+  final reduceMotion = BlizzardEnvironment.reduceMotionOf(context);
+  final active =
+      (Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false) || BlizzardPresentation.isActive(context);
+  if (active && !reduceMotion) {
+    return _AuroraDialogRoute<T>(
+      context: context,
+      builder: builder,
+      barrierDismissible: barrierDismissible,
+      themes: themes,
+    );
+  }
+  return DialogRoute<T>(
+    context: context,
+    builder: builder,
+    barrierDismissible: barrierDismissible,
+    animationStyle: reduceMotion ? AnimationStyle.noAnimation : null,
+    themes: themes,
+  );
+}
+
+class _AuroraDialogRoute<T> extends DialogRoute<T> {
+  _AuroraDialogRoute({required super.context, required super.builder, super.barrierDismissible, super.themes})
+    : super(animationStyle: const AnimationStyle(duration: Duration(milliseconds: 200)));
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 160);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => ScaleTransition(
+    scale: animation.drive(CurveTween(curve: Curves.easeOutCubic)).drive(Tween(begin: .96, end: 1.0)),
+    child: child,
+  );
 }

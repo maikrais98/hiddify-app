@@ -5,6 +5,7 @@ import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/locale_preferences.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/features/crash_report/data/telegram_report_link.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
 import 'package:hiddify/features/proxy/active/ip_widget.dart';
@@ -323,7 +324,7 @@ class ServiceCheckDetails extends ConsumerWidget {
   final ScrollController? controller;
 
   static Future<void> show(BuildContext context, ServiceCheckResult result, {ServiceCheckAddress? address}) =>
-      showModalBottomSheet<void>(
+      showBlizzardSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -333,11 +334,8 @@ class ServiceCheckDetails extends ConsumerWidget {
           expand: false,
           initialChildSize: .7,
           minChildSize: .4,
-          builder: (context, controller) => ServiceCheckDetails(
-            result,
-            address: _goesByAddress(result) ? address : null,
-            controller: controller,
-          ),
+          builder: (context, controller) =>
+              ServiceCheckDetails(result, address: _goesByAddress(result) ? address : null, controller: controller),
         ),
       );
 

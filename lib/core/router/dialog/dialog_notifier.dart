@@ -62,13 +62,7 @@ class DialogNotifier extends _$DialogNotifier {
     final context = rootNavKey.currentContext;
     if (context == null) return null;
     // ref.read(popupCountNotifierProvider.notifier).increase();
-    return Navigator.of(context).push<T>(
-      DialogRoute(
-        context: context,
-        animationStyle: BlizzardPopupTransition.styleOf(context),
-        builder: (context) => child,
-      ),
-    );
+    return Navigator.of(context).push<T>(blizzardDialogRoute<T>(context: context, builder: (context) => child));
   }
 
   /// [hint] says which code to scan.
@@ -417,10 +411,9 @@ class DialogNotifier extends _$DialogNotifier {
     }
 
     final navigator = Navigator.of(context);
-    final route = DialogRoute<VpnAdminBgDialogResult>(
+    final route = blizzardDialogRoute<VpnAdminBgDialogResult>(
       context: context,
       barrierDismissible: false,
-      animationStyle: BlizzardPopupTransition.styleOf(context),
       builder: (context) => const VpnAdminBgServiceDialog(waiting: true),
     );
     final dialogFuture = navigator.push<VpnAdminBgDialogResult>(route);

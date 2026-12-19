@@ -34,7 +34,9 @@ class BlizzardSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false;
     final content = Padding(padding: padding, child: child);
-    final materials = BlizzardMaterials(highContrast: BlizzardEnvironment.opaqueOf(context));
+    final highContrast = BlizzardEnvironment.highContrastOf(context);
+    final reducedTransparency = BlizzardEnvironment.reduceTransparencyOf(context);
+    final materials = BlizzardMaterials(highContrast: highContrast);
     if (active && kind == BlizzardSurfaceKind.sheet) {
       return BlizzardPopupMaterial(radius: radius, role: BlizzardPopupRole.sheet, child: content);
     }
@@ -46,9 +48,13 @@ class BlizzardSurface extends StatelessWidget {
           decoration: BoxDecoration(
             color: switch (kind) {
               BlizzardSurfaceKind.sheet => materials.sheet,
-              BlizzardSurfaceKind.onScene => materials.plateOnScene,
+              BlizzardSurfaceKind.onScene => reducedTransparency ? materials.content : materials.plateOnScene,
               BlizzardSurfaceKind.plate =>
-                onGlass && !materials.highContrast ? BlizzardPopupGlass.plateTint : materials.plate,
+                reducedTransparency
+                    ? materials.content
+                    : onGlass && !highContrast
+                    ? BlizzardPopupGlass.plateTint
+                    : materials.plate,
             },
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(color: materials.highContrast ? materials.edge : BlizzardPalette.separator),

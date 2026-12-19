@@ -4,6 +4,7 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
@@ -72,7 +73,7 @@ class SettingsPage extends HookConsumerWidget {
         title: Text(t.pages.settings.title),
         actions: [
           ...blizzardToolbarActions(context, [
-            MenuAnchor(
+            BlizzardMenuAnchor(
               menuChildren: <Widget>[
                 SubmenuButton(
                   menuChildren: <Widget>[

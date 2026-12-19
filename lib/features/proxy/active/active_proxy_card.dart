@@ -11,6 +11,7 @@ import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/core/widget/unique_keys_layout.dart';
@@ -883,14 +884,19 @@ class _FlagSlot extends ConsumerWidget {
     // whose country: the server's and the exit's, split when they differ, as the proxies page shows it
     final mode = ref.watch(proxyFlagNotifierProvider);
     final inner = size - 8; // IPCountryFlag draws the flag 8 px smaller than its box
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
     return SizedBox.square(
       dimension: size,
       child: RepaintBoundary(
         // the pop and the ring repaint the slot alone
         child: AnimatedSwitcher(
           layoutBuilder: uniqueKeysLayout(),
-          duration: const Duration(milliseconds: 250),
+          duration: still ? Duration.zero : const Duration(milliseconds: 250),
           child: switch (info) {
+            OutboundInfo(hasIp: true) when still => KeyedSubtree(
+              key: const ValueKey('flag'),
+              child: proxyCountryFlag(info.flagCountries(mode), size: size, radius: radius),
+            ),
             OutboundInfo(hasIp: true) => Stack(
               key: const ValueKey('flag'),
               alignment: Alignment.center,
@@ -946,20 +952,24 @@ class _IpSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final info = this.info;
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
+    Widget ipLabel(OutboundInfo ipInfo) {
+      final label = isFinal
+          ? _FinalIpSwap(ip: ipInfo.ipinfo.ip, onLongPress: onLongPress)
+          : IPText(ip: ipInfo.ipinfo.ip, onLongPress: onLongPress ?? () {}, constrained: true);
+      return still
+          ? label
+          : label
+                .animate(delay: 120.ms)
+                .fadeIn(duration: 300.ms)
+                .slideY(begin: .6, end: 0, duration: 350.ms, curve: Curves.easeOutCubic);
+    }
+
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
+      duration: still ? Duration.zero : const Duration(milliseconds: 250),
       layoutBuilder: uniqueKeysLayout(AlignmentDirectional.centerStart),
       child: switch (info) {
-        OutboundInfo(hasIp: true) =>
-          KeyedSubtree(
-                key: const ValueKey('ip'),
-                child: isFinal
-                    ? _FinalIpSwap(ip: info.ipinfo.ip, onLongPress: onLongPress)
-                    : IPText(ip: info.ipinfo.ip, onLongPress: onLongPress ?? () {}, constrained: true),
-              )
-              .animate(delay: 120.ms)
-              .fadeIn(duration: 300.ms)
-              .slideY(begin: .6, end: 0, duration: 350.ms, curve: Curves.easeOutCubic),
+        OutboundInfo(hasIp: true) => KeyedSubtree(key: const ValueKey('ip'), child: ipLabel(info)),
         _ => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: _Bone(width: boneWidth, height: 9, radius: 4.5),

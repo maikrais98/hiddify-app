@@ -41,33 +41,26 @@ class _SceneViewport extends InheritedWidget {
 /// An opaque popup backed by a fixed sample of Aurora. The follower keeps the
 /// sample registered to the viewport while a sheet slides or a menu moves.
 class BlizzardSceneGlass extends StatelessWidget {
-  const BlizzardSceneGlass({
-    super.key,
-    required this.radius,
-    required this.tint,
-    this.drawSolidBorder = true,
-    required this.child,
-  });
+  const BlizzardSceneGlass({super.key, required this.radius, required this.tint, required this.child});
 
   final double radius;
   final Color tint;
-  final bool drawSolidBorder;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final glass = !BlizzardEnvironment.opaqueOf(context);
+    final appearance = BlizzardEnvironment.popupAppearanceOf(context);
+    final glass = appearance == BlizzardPopupAppearance.glass;
     final viewport = glass ? context.dependOnInheritedWidgetOfExactType<_SceneViewport>() : null;
     final radius = BorderRadius.circular(this.radius);
 
     return ClipRRect(
       borderRadius: radius,
-      clipBehavior: glass || drawSolidBorder ? Clip.antiAlias : Clip.none,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: BlizzardPalette.background,
+          color: appearance.background,
           borderRadius: radius,
-          border: !glass && drawSolidBorder ? Border.all(color: BlizzardPalette.secondary) : null,
+          border: glass ? null : Border.all(color: appearance.border),
         ),
         child: Stack(
           fit: StackFit.passthrough,

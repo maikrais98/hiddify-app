@@ -3,6 +3,7 @@ import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +24,53 @@ MenuThemeData get blizzardPopupMenuTheme => const MenuThemeData(
   ),
 );
 
+/// The existing anchored menu with Aurora's shared surface on compact iOS.
+class BlizzardMenuAnchor extends StatelessWidget {
+  const BlizzardMenuAnchor({
+    super.key,
+    required this.menuChildren,
+    this.builder,
+    this.child,
+    this.controller,
+    this.alignmentOffset = Offset.zero,
+    this.style,
+    this.onClose,
+  });
+
+  final List<Widget> menuChildren;
+  final MenuAnchorChildBuilder? builder;
+  final Widget? child;
+  final MenuController? controller;
+  final Offset alignmentOffset;
+  final MenuStyle? style;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false;
+    final bare = blizzardPopupMenuTheme.style!;
+    final menu = MenuAnchor(
+      style: active
+          ? (style ?? const MenuStyle()).copyWith(
+              backgroundColor: bare.backgroundColor,
+              surfaceTintColor: bare.surfaceTintColor,
+              shadowColor: bare.shadowColor,
+              elevation: bare.elevation,
+              padding: bare.padding,
+              shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
+            )
+          : style,
+      controller: controller,
+      onClose: onClose,
+      alignmentOffset: alignmentOffset,
+      menuChildren: active ? [BlizzardPopupMenuSurface(children: menuChildren)] : menuChildren,
+      builder: builder,
+      child: child,
+    );
+    return active ? MenuTheme(data: blizzardPopupMenuTheme, child: menu) : menu;
+  }
+}
+
 /// Applies one material to an anchored menu, including all its items.
 class BlizzardPopupMenuSurface extends StatelessWidget {
   const BlizzardPopupMenuSurface({super.key, required this.children});
@@ -42,6 +90,7 @@ class BlizzardPopupMenuSurface extends StatelessWidget {
         ),
       ),
     );
+    final surface = BlizzardPopupMaterial(radius: BlizzardRadii.menu, role: BlizzardPopupRole.menu, child: body);
     final viewport = MediaQuery.of(context);
     // SubmenuButton lays out its child without a cross-axis constraint. Match
     // MenuAnchor's available width, including its 8-point reserve on each side.
@@ -50,7 +99,16 @@ class BlizzardPopupMenuSurface extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: width.clamp(0, double.infinity)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: blizzardMenuEdgeGap),
-        child: BlizzardPopupMaterial(radius: BlizzardRadii.menu, role: BlizzardPopupRole.menu, child: body),
+        child: BlizzardEnvironment.reduceMotionOf(context)
+            ? surface
+            : TweenAnimationBuilder<double>(
+                tween: Tween(begin: .96, end: 1),
+                duration: const Duration(milliseconds: 150),
+                curve: Curves.easeOutCubic,
+                builder: (context, scale, child) =>
+                    Transform.scale(alignment: AlignmentDirectional.topStart, scale: scale, child: child),
+                child: surface,
+              ),
       ),
     );
   }
@@ -135,7 +193,7 @@ class AdaptiveMenu extends HookConsumerWidget {
             SubmenuButton(
               menuChildren: surfaced ? [BlizzardPopupMenuSurface(children: subItems)] : subItems,
               leadingIcon: item.leadingIcon,
-              trailingIcon: item.trailingIcon,
+              trailingIcon: item.isSelected == true ? const Icon(Icons.check_rounded) : item.trailingIcon,
               child: label(item),
             ),
           );
@@ -143,7 +201,7 @@ class AdaptiveMenu extends HookConsumerWidget {
           menuItems.add(
             MenuItemButton(
               leadingIcon: item.leadingIcon,
-              trailingIcon: item.trailingIcon,
+              trailingIcon: item.isSelected == true ? const Icon(Icons.check_rounded) : item.trailingIcon,
               onPressed: item.onTap,
               child: label(item),
             ),
@@ -167,7 +225,7 @@ class AdaptiveMenu extends HookConsumerWidget {
     final systemBars = useState(const <DisplayFeature>[]);
 
     final menuItems = buildMenuItems(items);
-    final menu = MenuAnchor(
+    final menu = BlizzardMenuAnchor(
       builder: (context, controller, child) => builder(context, () {
         if (controller.isOpen) {
           controller.close();
@@ -176,7 +234,7 @@ class AdaptiveMenu extends HookConsumerWidget {
           controller.open();
         }
       }, child),
-      menuChildren: surfaced ? [BlizzardPopupMenuSurface(children: menuItems)] : menuItems,
+      menuChildren: menuItems,
       child: child,
     );
 
@@ -184,7 +242,7 @@ class AdaptiveMenu extends HookConsumerWidget {
     final mediaQuery = MediaQuery.of(context);
     return MediaQuery(
       data: mediaQuery.copyWith(displayFeatures: [...mediaQuery.displayFeatures, ...systemBars.value]),
-      child: surfaced ? MenuTheme(data: blizzardPopupMenuTheme, child: menu) : menu,
+      child: menu,
     );
   }
 
