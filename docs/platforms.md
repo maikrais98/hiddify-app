@@ -166,3 +166,16 @@ Makefile passes the SDK that Flutter wrote in `android/local.properties` (`sdk.d
 control and symbol bindings alongside Hiddify's platform handlers. The
 `app.blizzard/environment` method channel supplies the initial Reduce Transparency and Low Power
 Mode values, and its `/changes` event channel updates them while the engine is running.
+
+### Luma iOS baseline delivery
+
+Run `scripts/prepare_ios_baseline_core.sh --archive PATH --destination ios/Frameworks` with the
+Hiddify Core 6.1.0 release archive. It verifies the pinned archive before unpacking and prints
+`framework_manifest_sha256`. Check the package files with
+`(cd ios/Frameworks && shasum -a 256 -c HiddifyCore/framework_manifest.sha256)`.
+
+`Base.xcconfig` defines the Luma bundle ID. Runner and the tunnel derive the shared App Group
+from that ID. Profile and Release use automatic signing for the Luma team. Supply the same
+version and build number to Runner and the tunnel when archiving. The local IPA verifier
+(`scripts/verify_ios_baseline_ipa.rb`) checks `Payload/Hiddify.app`, its packet tunnel, the shared
+App Group and the signatures against their provisioning profiles.

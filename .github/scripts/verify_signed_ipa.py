@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from verify_ios_widget_intents import verify_widget_intents
+from verify_ios_widget_intents import runner_embeds_widget, verify_widget_intents
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -117,19 +117,24 @@ def main() -> None:
         if len(apps) != 1:
             fail(f"expected one app bundle, found {len(apps)}")
         app = apps[0]
-        # the packet tunnel and the home screen widget
+        tunnel_id, widget_id = f"{bundle_id}.HiddifyPacketTunnel", f"{bundle_id}.HiddifyWidget"
+        embed_widget = runner_embeds_widget()
+        expected_extensions = {tunnel_id, widget_id} if embed_widget else {tunnel_id}
         extensions = {}
         for appex in (app / "PlugIns").glob("*.appex"):
             with (appex / "Info.plist").open("rb") as handle:
-                extensions[plistlib.load(handle).get("CFBundleIdentifier")] = appex
-        tunnel_id, widget_id = f"{bundle_id}.HiddifyPacketTunnel", f"{bundle_id}.HiddifyWidget"
-        if set(extensions) != {tunnel_id, widget_id}:
-            fail(f"expected the app extensions {sorted([tunnel_id, widget_id])}, found {sorted(extensions)}")
+                extension_id = plistlib.load(handle).get("CFBundleIdentifier")
+            if extension_id not in expected_extensions or extension_id in extensions:
+                fail(f"unexpected or duplicate app extension {appex.name}")
+            extensions[extension_id] = appex
+        if set(extensions) != expected_extensions:
+            fail(f"expected the app extensions {sorted(expected_extensions)}, found {sorted(extensions)}")
 
         verify_bundle(app, bundle_id, team_id)
         verify_bundle(extensions[tunnel_id], tunnel_id, team_id)
-        verify_bundle(extensions[widget_id], widget_id, team_id, vpn_api=False)
-        verify_widget_intents(extensions[widget_id])
+        if embed_widget:
+            verify_bundle(extensions[widget_id], widget_id, team_id, vpn_api=False)
+            verify_widget_intents(extensions[widget_id])
         run("codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app))
         if not (app / "PrivacyInfo.xcprivacy").is_file():
             fail("PrivacyInfo.xcprivacy is missing from the app bundle")

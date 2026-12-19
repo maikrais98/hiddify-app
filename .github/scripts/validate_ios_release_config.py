@@ -47,13 +47,20 @@ def main() -> None:
     if export_options.get("teamID") != team_id:
         fail("exportOptions.plist Team ID does not match ios/Base.xcconfig")
 
-    expected_profiles = {bundle_id, f"{bundle_id}.HiddifyPacketTunnel", f"{bundle_id}.HiddifyWidget"}
+    signing_style = export_options.get("signingStyle")
     actual_profiles = set(export_options.get("provisioningProfiles", {}))
-    if actual_profiles != expected_profiles:
-        fail(
-            "exportOptions.plist provisioning profile bundle IDs must be "
-            f"{sorted(expected_profiles)}, got {sorted(actual_profiles)}"
-        )
+    if signing_style == "manual":
+        expected_profiles = {bundle_id, f"{bundle_id}.HiddifyPacketTunnel", f"{bundle_id}.HiddifyWidget"}
+        if actual_profiles != expected_profiles:
+            fail(
+                "exportOptions.plist provisioning profile bundle IDs must be "
+                f"{sorted(expected_profiles)}, got {sorted(actual_profiles)}"
+            )
+    elif signing_style == "automatic":
+        if actual_profiles or 'CODE_SIGN_STYLE = Manual;' in project:
+            fail("automatic export requires automatic project signing without explicit profile mappings")
+    else:
+        fail("exportOptions.plist signingStyle must be manual or automatic")
 
     for relative_path in (
         "ios/Runner/Runner.entitlements",
