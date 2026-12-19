@@ -1,9 +1,9 @@
 {
   "schema": "luma-qa-evidence/v2",
   "qa_profile": "hiddify610-build52",
-  "source_sha": "0ec53a7c6030a9943fd3d7a7b83417e5d2768c47",
-  "source_tree": "980e973db6d082537a50e4e2dbb3fe3a3aa46a88",
-  "source_tree_sha": "980e973db6d082537a50e4e2dbb3fe3a3aa46a88",
+  "source_sha": "cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c",
+  "source_tree": "05b4bf6415e8115f8a3a40feefe1689bec2356e7",
+  "source_tree_sha": "05b4bf6415e8115f8a3a40feefe1689bec2356e7",
   "native_captures": {
     "screenshots": 0,
     "videos": 0
@@ -29,11 +29,11 @@
       "current_infos": 56
     },
     "release_contracts": {
-      "passed": 25,
+      "passed": 26,
       "failed": 0,
       "skipped": 0,
       "suites": 4,
-      "assertions": 131
+      "assertions": 150
     }
   },
   "native_archive": {
@@ -46,12 +46,7 @@
     "warnings": 0
   },
   "native_build_checks": {
-    "initial_compilation": {
-      "status": "succeeded",
-      "errors": 0,
-      "warnings": 54
-    },
-    "final_build_mode": "incremental verification using the same product and DerivedData",
+    "final_build_mode": "incremental verification on the recorded source using existing DerivedData",
     "app": "Hiddify.app",
     "extensions": [
       "HiddifyPacketTunnel.appex"
@@ -60,7 +55,8 @@
     "version": "0.1.0",
     "build_number": 52,
     "signed": false,
-    "podfile_lock_verified": true
+    "podfile_lock_verified": true,
+    "source_sha": "cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c"
   },
   "core": {
     "version": "6.1.0",

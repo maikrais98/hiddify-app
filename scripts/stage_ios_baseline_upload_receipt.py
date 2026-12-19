@@ -16,6 +16,28 @@ def github(path):
     return subprocess.check_output(["gh", "api", "--method", "GET", path])
 
 
+def verify_upload_job(run_path, run_id, attempt, fetch):
+    response = json.loads(fetch(f"{run_path}/attempts/{attempt}/jobs?per_page=100"))
+    jobs = response["jobs"]
+    uploads = [job for job in jobs if job["name"] == "upload-testflight"]
+    if response["total_count"] != len(jobs) or len(uploads) != 1:
+        raise ValueError("receipt requires exactly one upload-testflight job in the receipt run attempt")
+
+    job = uploads[0]
+    if str(job["run_id"]) != run_id or job["status"] != "completed":
+        raise ValueError("upload-testflight job identity or status mismatch")
+
+    # The upload step writes the receipt only after ASC observes the uploaded build.
+    # Group assignment can fail later in that step, so the receipt publication proves the handoff.
+    for name, conclusions in (
+        ("Upload exact IPA once and prove TestFlight readiness", {"success", "failure"}),
+        ("Retain verified upload receipt", {"success"}),
+    ):
+        steps = [step for step in job["steps"] if step["name"] == name]
+        if len(steps) != 1 or steps[0]["status"] != "completed" or steps[0]["conclusion"] not in conclusions:
+            raise ValueError("upload-testflight did not publish a verified receipt")
+
+
 def read_receipt(repository, run_id, source, build, fetch=github):
     if not (
         re.fullmatch(r"[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+", repository)
@@ -39,13 +61,17 @@ def read_receipt(repository, run_id, source, build, fetch=github):
     ):
         raise ValueError("receipt requires a completed baseline workflow dispatch on main")
 
-    name = f"ios-baseline-upload-receipt-{source}-{build}"
-    arts = json.loads(fetch(f"{run_path}/artifacts?name={name}"))
-    if arts["total_count"] != 1 or len(arts["artifacts"]) != 1:
+    pattern = re.compile(rf"ios-baseline-upload-receipt-{source}-{build}-attempt-([1-9][0-9]*)")
+    arts = json.loads(fetch(f"{run_path}/artifacts?per_page=100"))
+    matches = [
+        (artifact, match[1]) for artifact in arts["artifacts"]
+        if (match := pattern.fullmatch(artifact["name"]))
+    ]
+    if arts["total_count"] != len(arts["artifacts"]) or len(matches) != 1:
         raise ValueError("expected exactly one receipt artifact for the requested source and build")
-    artifact = arts["artifacts"][0]
+    artifact, attempt = matches[0]
     if not (
-        artifact["name"] == name
+        int(attempt) <= run["run_attempt"]
         and artifact["expired"] is False
         and str(artifact["workflow_run"]["id"]) == run_id
         and type(artifact["id"]) is int and artifact["id"] > 0
@@ -53,6 +79,7 @@ def read_receipt(repository, run_id, source, build, fetch=github):
     ):
         raise ValueError("receipt artifact identity mismatch")
 
+    verify_upload_job(run_path, run_id, attempt, fetch)
     archive = fetch(f"{base}/artifacts/{artifact['id']}/zip")
     if len(archive) > 16384 or artifact["digest"] != f"sha256:{hashlib.sha256(archive).hexdigest()}":
         raise ValueError("receipt artifact archive digest mismatch")

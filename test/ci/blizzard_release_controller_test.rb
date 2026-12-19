@@ -47,6 +47,12 @@ class BlizzardReleaseControllerTest < Minitest::Test
     assert_equal RELEASE_VERSION, verify.fetch("env").fetch("EXPECTED_VERSION")
     assert_equal MINIMUM_BUILD, verify.fetch("env").fetch("EXPECTED_MINIMUM_BUILD_NUMBER")
     assert_equal APPROVER, verify.fetch("env").fetch("EXPECTED_APPROVER")
+    assert_equal '${{ env.EXPECTED_REFERENCE_APPROVAL_SHA256 }}',
+                 verify.fetch("env").fetch("EXPECTED_APPROVAL_SHA256")
+    approval_pin = @workflow.fetch("env").fetch("EXPECTED_REFERENCE_APPROVAL_SHA256")
+    if approval_pin == "pending-owner-approval"
+      refute File.exist?(File.join(ROOT, "release/reference-approvals/#{@release_source}.json"))
+    end
     script = verify.fetch("run")
     assert_includes script, 'release/reference-approvals/${EXPECTED_SOURCE_SHA}.json'
     assert_includes script, "scripts/verify_reference_release_approval.py"
@@ -189,7 +195,15 @@ class BlizzardReleaseControllerTest < Minitest::Test
     stage = resume.fetch("steps").find { |step| step["name"] == "Stage the receipt from its trusted upload run" }
     assert_includes stage.fetch("run"), 'stage_ios_baseline_upload_receipt.py "$UPLOAD_RECEIPT_PATH"'
     refute_includes stage.to_s, "APPSTORE_API_PRIVATE_KEY"
-    assert_includes @jobs.fetch("upload-testflight").to_s, "ios-baseline-upload-receipt-"
+    upload_steps = @jobs.fetch("upload-testflight").fetch("steps")
+    script = File.read(File.join(ROOT, "scripts/stage_ios_baseline_upload_receipt.py"))
+    ["Upload exact IPA once and prove TestFlight readiness", "Retain verified upload receipt"].each do |name|
+      assert upload_steps.any? { |step| step["name"] == name }, name
+      assert_includes script, %("#{name}")
+    end
+    receipt = upload_steps.find { |step| step["name"] == "Retain verified upload receipt" }
+    assert_equal 'ios-baseline-upload-receipt-${{ inputs.sourceSHA }}-${{ inputs.buildNumber }}-attempt-${{ github.run_attempt }}',
+                 receipt.fetch("with").fetch("name")
     assert_includes @workflow.fetch("concurrency").fetch("group"), "&& 'delivery'"
   end
 

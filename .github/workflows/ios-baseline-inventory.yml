@@ -6,17 +6,17 @@ on:
       sourceSHA:
         description: Exact reviewed source commit to inspect
         required: true
-        default: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
+        default: cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c
         type: string
 
 permissions: {}
 
 env:
-  TRUSTED_SOURCE_SHA: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
-  SOURCE_TREE: 980e973db6d082537a50e4e2dbb3fe3a3aa46a88
+  TRUSTED_SOURCE_SHA: cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c
+  SOURCE_TREE: 05b4bf6415e8115f8a3a40feefe1689bec2356e7
   ANALYZER_BASELINE_SHA256: dad82d0a84819e963d1c078bf6960c1bbc0400d70b955f9fc48fdd3984350b56
-  QA_EVIDENCE_SHA256: af9ce33dfea1b16cd9822dbc67e17fe57adaca4378fa8baf33ccf647412353f1
-  REFERENCE_APPROVAL_SHA256: 67c94edf37c381b8915554166bf1d8bd18a61a0a51eab952bcd90ed01d44b6bb
+  QA_EVIDENCE_SHA256: 35e832d99c609f1019d3d1bd5aff35605082d2fef835b5bd1cccbcbca3bfc9ab
+  EXPECTED_REFERENCE_APPROVAL_SHA256: pending-owner-approval
   INVENTORY_SCRIPT_SHA256: 008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7
 
 jobs:
@@ -68,9 +68,11 @@ jobs:
         run: |
           {
             echo "$QA_EVIDENCE_SHA256  release/qa-evidence/${TRUSTED_SOURCE_SHA}.json"
-            echo "$REFERENCE_APPROVAL_SHA256  release/reference-approvals/${TRUSTED_SOURCE_SHA}.json"
             echo "$ANALYZER_BASELINE_SHA256  release/analyzer-baselines/hiddify-6.1.0-info-baseline.txt"
           } | shasum -a 256 -c
+          if [[ "$EXPECTED_REFERENCE_APPROVAL_SHA256" != "pending-owner-approval" ]]; then
+            echo "$EXPECTED_REFERENCE_APPROVAL_SHA256  release/reference-approvals/${TRUSTED_SOURCE_SHA}.json" | shasum -a 256 -c
+          fi
 
   inventory:
     if: ${{ github.ref == 'refs/heads/main' && github.repository == 'maikrais98/hiddify-app' }}

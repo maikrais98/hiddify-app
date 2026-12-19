@@ -73,10 +73,19 @@ class UploadReceiptOriginTest(unittest.TestCase):
         self.archive = contents.getvalue()
         self.run = {
             "id": 123, "path": ".github/workflows/ios-baseline.yml@main", "head_branch": "main",
-            "event": "workflow_dispatch", "status": "completed", "head_repository": {"full_name": self.REPO},
+            "event": "workflow_dispatch", "status": "completed", "run_attempt": 1,
+            "head_repository": {"full_name": self.REPO},
         }
+        self.jobs_by_attempt = {1: [{
+            "name": "upload-testflight", "run_id": 123, "status": "completed", "conclusion": "success",
+            "steps": [
+                {"name": "Upload exact IPA once and prove TestFlight readiness",
+                 "status": "completed", "conclusion": "success"},
+                {"name": "Retain verified upload receipt", "status": "completed", "conclusion": "success"},
+            ],
+        }]}
         self.artifact = {
-            "id": 987, "name": f"ios-baseline-upload-receipt-{self.SOURCE}-52", "expired": False,
+            "id": 987, "name": f"ios-baseline-upload-receipt-{self.SOURCE}-52-attempt-1", "expired": False,
             "size_in_bytes": len(self.archive), "digest": "sha256:" + hashlib.sha256(self.archive).hexdigest(),
             "workflow_run": {"id": 123},
         }
@@ -85,7 +94,10 @@ class UploadReceiptOriginTest(unittest.TestCase):
         def fake_api(path):
             if path == f"{self.ROOT}/runs/123":
                 return json.dumps(self.run).encode()
-            if path == f"{self.ROOT}/runs/123/artifacts?name=ios-baseline-upload-receipt-{self.SOURCE}-52":
+            for attempt, jobs in self.jobs_by_attempt.items():
+                if path == f"{self.ROOT}/runs/123/attempts/{attempt}/jobs?per_page=100":
+                    return json.dumps({"total_count": len(jobs), "jobs": jobs}).encode()
+            if path == f"{self.ROOT}/runs/123/artifacts?per_page=100":
                 return json.dumps({"total_count": 1, "artifacts": [self.artifact]}).encode()
             if path == f"{self.ROOT}/artifacts/987/zip":
                 return self.archive
@@ -95,6 +107,39 @@ class UploadReceiptOriginTest(unittest.TestCase):
 
     def test_exact_run_artifact_and_digest_stage_the_receipt(self):
         self.assertEqual(self.payload, self.stage())
+
+    def test_rejects_status_run_even_when_the_artifact_looks_valid(self):
+        self.jobs_by_attempt[1] = [{"name": "status-testflight", "run_id": 123, "status": "completed", "conclusion": "success"}]
+        with self.assertRaisesRegex(ValueError, "exactly one upload-testflight job"):
+            self.stage()
+
+    def test_accepts_published_receipt_after_assignment_failure(self):
+        self.run["conclusion"] = "failure"
+        self.jobs_by_attempt[1][0]["conclusion"] = "failure"
+        self.jobs_by_attempt[1][0]["steps"][0]["conclusion"] = "failure"
+        self.assertEqual(self.payload, self.stage())
+
+    def test_receipt_from_first_attempt_survives_rejected_rerun(self):
+        self.run["run_attempt"] = 2
+        self.run["conclusion"] = "failure"
+        self.jobs_by_attempt[1][0]["conclusion"] = "failure"
+        self.jobs_by_attempt[1][0]["steps"][0]["conclusion"] = "failure"
+        self.jobs_by_attempt[2] = copy.deepcopy(self.jobs_by_attempt[1])
+        self.jobs_by_attempt[2][0]["steps"][1]["conclusion"] = "skipped"
+        self.assertEqual(self.payload, self.stage())
+
+        self.artifact["name"] = f"ios-baseline-upload-receipt-{self.SOURCE}-52-attempt-2"
+        with self.assertRaisesRegex(ValueError, "did not publish"):
+            self.stage()
+
+    def test_rejects_skipped_upload_and_failed_publication(self):
+        for index, outcome in ((0, "skipped"), (1, "failure"), (1, "skipped")):
+            with self.subTest(step=index, outcome=outcome):
+                step = self.jobs_by_attempt[1][0]["steps"][index]
+                step["conclusion"] = outcome
+                with self.assertRaisesRegex(ValueError, "did not publish"):
+                    self.stage()
+                step["conclusion"] = "success"
 
     def test_rejects_receipt_from_another_workflow_ref_repo_or_unfinished_run(self):
         original = copy.deepcopy(self.run)

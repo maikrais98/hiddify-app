@@ -6,7 +6,7 @@ on:
       sourceSHA:
         description: Exact reviewed source commit (metadata uses its separate historical source pin)
         required: true
-        default: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
+        default: cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c
         type: string
       version:
         description: Fixed marketing version
@@ -48,15 +48,15 @@ on:
 permissions: {}
 
 env:
-  SOURCE_TREE: 980e973db6d082537a50e4e2dbb3fe3a3aa46a88
+  SOURCE_TREE: 05b4bf6415e8115f8a3a40feefe1689bec2356e7
   ANALYZER_BASELINE_SHA256: dad82d0a84819e963d1c078bf6960c1bbc0400d70b955f9fc48fdd3984350b56
-  QA_EVIDENCE_SHA256: af9ce33dfea1b16cd9822dbc67e17fe57adaca4378fa8baf33ccf647412353f1
-  REFERENCE_APPROVAL_SHA256: 67c94edf37c381b8915554166bf1d8bd18a61a0a51eab952bcd90ed01d44b6bb
+  QA_EVIDENCE_SHA256: 35e832d99c609f1019d3d1bd5aff35605082d2fef835b5bd1cccbcbca3bfc9ab
+  EXPECTED_REFERENCE_APPROVAL_SHA256: pending-owner-approval
   INVENTORY_SCRIPT_SHA256: 008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7
   UPSTREAM_INFO_BASELINE_COUNT: "57"
   FULL_FLUTTER_MIN_PASSED: "1039"
   FULL_FLUTTER_SKIPPED: "0"
-  APP_CONTRACT_RUNS: "25"
+  APP_CONTRACT_RUNS: "26"
   FLUTTER_VERSION: '3.50.3'
   FLUTTER_FRAMEWORK_REVISION: 493b58a7f990b9f69491a0116208c713946ece77
   COCOAPODS_VERSION: '1.17.0'
@@ -81,7 +81,7 @@ jobs:
           SOURCE_SHA: ${{ inputs.sourceSHA }}
           OPERATION: ${{ inputs.operation }}
           TRUSTED_SOURCE_SHA: 3fb04c73f94c1174a668842ec3e50190abef6e6a
-          TRUSTED_RELEASE_SOURCE_SHA: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
+          TRUSTED_RELEASE_SOURCE_SHA: cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c
         run: |
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR_CODE=INVALID_SOURCE_SHA"; exit 1; }
           [[ "$TRUSTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR_CODE=INVALID_TRUSTED_SOURCE_SHA"; exit 1; }
@@ -243,11 +243,11 @@ jobs:
           REQUESTED_SOURCE_SHA: ${{ inputs.sourceSHA }}
           REQUESTED_VERSION: ${{ inputs.version }}
           REQUESTED_BUILD_NUMBER: ${{ inputs.buildNumber }}
-          EXPECTED_SOURCE_SHA: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
+          EXPECTED_SOURCE_SHA: cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c
           EXPECTED_VERSION: 0.1.0
           EXPECTED_MINIMUM_BUILD_NUMBER: "52"
           EXPECTED_APPROVER: maikrais98
-          EXPECTED_APPROVAL_SHA256: ${{ env.REFERENCE_APPROVAL_SHA256 }}
+          EXPECTED_APPROVAL_SHA256: ${{ env.EXPECTED_REFERENCE_APPROVAL_SHA256 }}
           EXPECTED_EVIDENCE_SHA256: ${{ env.QA_EVIDENCE_SHA256 }}
         run: |
           test "$REQUESTED_SOURCE_SHA" = "$EXPECTED_SOURCE_SHA"
@@ -786,7 +786,7 @@ jobs:
         if: ${{ always() && hashFiles('out/upload-receipt.json') != '' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: ios-baseline-upload-receipt-${{ inputs.sourceSHA }}-${{ inputs.buildNumber }}
+          name: ios-baseline-upload-receipt-${{ inputs.sourceSHA }}-${{ inputs.buildNumber }}-attempt-${{ github.run_attempt }}
           path: out/upload-receipt.json
           if-no-files-found: error
           retention-days: 30

@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VERIFIER = ROOT / "scripts/verify_reference_release_approval.py"
 UI51_SOURCE = "f8ab45ab9fbf8aadce801b314dce2372cc1b8a9a"
-BUILD52_SOURCE = "0ec53a7c6030a9943fd3d7a7b83417e5d2768c47"
-BUILD52_TREE = "980e973db6d082537a50e4e2dbb3fe3a3aa46a88"
+BUILD52_SOURCE = "cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c"
+BUILD52_TREE = "05b4bf6415e8115f8a3a40feefe1689bec2356e7"
 
 
 class Ui51ReferenceReleaseTest(unittest.TestCase):
@@ -43,17 +43,36 @@ class Build52ReferenceReleaseTest(unittest.TestCase):
         self.gate = self.workflow.split("      - name: Verify explicit owner reference-release approval\n", 1)[1]
         self.gate, self.script = self.gate.split("        run: |\n", 1)
         self.script = textwrap.dedent(self.script.split("\n  test-metadata:", 1)[0])
-        self.approval_raw = (ROOT / f"release/reference-approvals/{BUILD52_SOURCE}.json").read_bytes()
+        # Synthetic approval exists only inside tests' temporary release directories.
+        self.approval_raw = json.dumps({
+            "schema": "blizzard-release-reference-approval/v1",
+            "decision": "publish-testflight", "approval_label": "explicit OWNER APPROVAL",
+            "source_sha": BUILD52_SOURCE, "marketing_version": "0.1.0", "minimum_build_number": 52,
+            "approver": {
+                "identity": self.pin("EXPECTED_APPROVER"), "role": "owner", "approval": "explicit",
+                "created_at": "2000-01-01T00:00:00Z",
+            },
+            "visual_acceptance": {
+                "status": "waived-by-owner", "design_parity_claimed": False,
+                "reason": f"Synthetic fixture. evidence-sha256={self.pin('QA_EVIDENCE_SHA256')}",
+            },
+            "reference_scope": "Synthetic fixture to exercise the exact release gate.",
+        }).encode()
         self.evidence_raw = (ROOT / f"release/qa-evidence/{BUILD52_SOURCE}.json").read_bytes()
         self.evidence = json.loads(self.evidence_raw)
 
     def pin(self, name):
         return re.search(rf"^\s+{name}: ['\"]?([^'\"\n]+)['\"]?$", self.workflow, re.MULTILINE).group(1)
 
-    def run_gate(self, *, registered=True, approval=None, evidence=None, repin=False, **changes):
-        approval = self.approval_raw if approval is None else approval
+    def run_gate(self, *, registered=True, synthetic=False, approval=None, evidence=None, repin=False, **changes):
+        approval_path = ROOT / f"release/reference-approvals/{BUILD52_SOURCE}.json"
+        approval_pin = self.pin("EXPECTED_REFERENCE_APPROVAL_SHA256")
+        if synthetic:
+            approval = self.approval_raw if approval is None else approval
+            approval_pin = hashlib.sha256(self.approval_raw).hexdigest()
+        elif approval_path.is_file():
+            approval = approval_path.read_bytes()
         evidence = self.evidence_raw if evidence is None else evidence
-        approval_pin = self.pin("REFERENCE_APPROVAL_SHA256")
         evidence_pin = self.pin("QA_EVIDENCE_SHA256")
         if repin:
             evidence_digest = hashlib.sha256(evidence).hexdigest()
@@ -66,7 +85,7 @@ class Build52ReferenceReleaseTest(unittest.TestCase):
             for folder, raw in (("reference-approvals", approval), ("qa-evidence", evidence)):
                 target = root / "release" / folder / f"{BUILD52_SOURCE}.json"
                 target.parent.mkdir(parents=True, exist_ok=True)
-                if registered:
+                if registered and raw is not None:
                     target.write_bytes(raw)
             env = {
                 **os.environ,
@@ -97,21 +116,31 @@ class Build52ReferenceReleaseTest(unittest.TestCase):
                          self.pin("CORE_ARCHIVE_SHA256"))
         self.assertTrue(self.pin("CORE_ARCHIVE_URL").endswith("/v6.1.0/hiddify-lib-ios.tar.gz"))
 
-    def test_controller_blocks_upload_and_resume_without_fresh_evidence_and_approval(self):
-        self.assertNotEqual(0, self.run_gate(registered=False).returncode)
-        result = self.run_gate(EXPECTED_EVIDENCE_SHA256="pending-owner-approval")
+    def test_controller_blocks_release_while_owner_approval_is_pending(self):
+        pending = "pending-owner-approval"
+        result = self.run_gate(synthetic=True, EXPECTED_APPROVAL_SHA256=pending)
         self.assertNotEqual(0, result.returncode)
         self.assertIn("BUILD_52_OWNER_APPROVAL_REQUIRED", result.stdout)
 
+        # Verify the checked-in gate as well as the synthetic pending case.
+        actual = self.run_gate()
+        if self.pin("EXPECTED_REFERENCE_APPROVAL_SHA256") == pending:
+            self.assertFalse((ROOT / f"release/reference-approvals/{BUILD52_SOURCE}.json").exists())
+            self.assertNotEqual(0, actual.returncode)
+            self.assertIn("BUILD_52_OWNER_APPROVAL_REQUIRED", actual.stdout)
+        else:
+            self.assertEqual(0, actual.returncode, actual.stderr)
+        self.assertNotEqual(0, self.run_gate(synthetic=True, registered=False).returncode)
+
     def test_only_exact_candidate_with_matching_evidence_and_owner_approval_passes(self):
-        result = self.run_gate()
+        result = self.run_gate(synthetic=True)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual({"passed": 1039, "failed": 0, "skipped": 0}, self.evidence["automated"]["full_flutter"])
         self.assertEqual(
             {"errors": 0, "warnings": 0, "new_issues": 0, "upstream_info_baseline": 57, "current_infos": 56},
             self.evidence["automated"]["analyze"],
         )
-        native = self.evidence["native_build_checks"]["initial_compilation"]
+        native = self.evidence["native_archive"]
         self.assertEqual(("succeeded", 0), (native["status"], native["errors"]))
         self.assertIs(type(native["warnings"]), int)
         self.assertGreaterEqual(native["warnings"], 0)
@@ -125,18 +154,18 @@ class Build52ReferenceReleaseTest(unittest.TestCase):
             {"evidence": self.evidence_raw + b" "},
         ):
             with self.subTest(field=next(iter(changes))):
-                self.assertNotEqual(0, self.run_gate(**changes).returncode)
+                self.assertNotEqual(0, self.run_gate(synthetic=True, **changes).returncode)
 
     def test_forged_evidence_link_is_rejected_even_with_recomputed_approval_digest(self):
         approval = self.approval_raw.replace(self.pin("QA_EVIDENCE_SHA256").encode(), b"0" * 64)
-        result = self.run_gate(approval=approval, EXPECTED_APPROVAL_SHA256=hashlib.sha256(approval).hexdigest())
+        result = self.run_gate(synthetic=True, approval=approval, EXPECTED_APPROVAL_SHA256=hashlib.sha256(approval).hexdigest())
         self.assertNotEqual(0, result.returncode)
         self.assertIn("approval evidence digest mismatch", result.stderr)
 
     def test_mismatched_review_pins_are_rejected_for_inventory(self):
         inventory = (ROOT / ".github/workflows/ios-baseline-inventory.yml").read_text()
         for pin in (
-            "SOURCE_TREE", "QA_EVIDENCE_SHA256", "REFERENCE_APPROVAL_SHA256",
+            "SOURCE_TREE", "QA_EVIDENCE_SHA256", "EXPECTED_REFERENCE_APPROVAL_SHA256",
             "ANALYZER_BASELINE_SHA256", "INVENTORY_SCRIPT_SHA256",
         ):
             self.assertIn(f"  {pin}: {self.pin(pin)}\n", inventory)
@@ -146,6 +175,31 @@ class Build52ReferenceReleaseTest(unittest.TestCase):
         records = baseline.read_text().splitlines()
         self.assertEqual(57, len(records))
         self.assertEqual(sorted(records), records)
+
+    def test_inventory_remains_read_only_and_available_without_approval(self):
+        inventory = (ROOT / ".github/workflows/ios-baseline-inventory.yml").read_text()
+        step = inventory.split("      - name: Verify reviewed release evidence pins\n", 1)[1]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1].split("\n  inventory:", 1)[0])
+        env = {
+            **os.environ,
+            "TRUSTED_SOURCE_SHA": BUILD52_SOURCE,
+            "EXPECTED_REFERENCE_APPROVAL_SHA256": "pending-owner-approval",
+            "QA_EVIDENCE_SHA256": self.pin("QA_EVIDENCE_SHA256"),
+            "ANALYZER_BASELINE_SHA256": self.pin("ANALYZER_BASELINE_SHA256"),
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (f"release/qa-evidence/{BUILD52_SOURCE}.json",
+                         "release/analyzer-baselines/hiddify-6.1.0-info-baseline.txt"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / path, root / path)
+            command = ["bash", "-e", "-o", "pipefail", "-c", script]
+            result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+            # A real approval digest still requires a matching file.
+            env["EXPECTED_REFERENCE_APPROVAL_SHA256"] = "0" * 64
+            result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+            self.assertNotEqual(0, result.returncode)
 
     def test_historical_or_incomplete_qa_is_rejected_even_with_recomputed_digests(self):
         original = self.evidence
@@ -161,7 +215,7 @@ class Build52ReferenceReleaseTest(unittest.TestCase):
         ):
             with self.subTest(key=key, value=value):
                 changed = json.dumps({**original, key: value}).encode()
-                self.assertNotEqual(0, self.run_gate(evidence=changed, repin=True).returncode)
+                self.assertNotEqual(0, self.run_gate(synthetic=True, evidence=changed, repin=True).returncode)
 
 
 if __name__ == "__main__":
