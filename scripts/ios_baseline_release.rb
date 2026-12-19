@@ -2,6 +2,7 @@
 # frozen_string_literal: true
 
 require "base64"
+require "digest"
 require "fileutils"
 require "json"
 require "net/http"
@@ -121,6 +122,75 @@ module IOSBaselineRelease
       raise SafeError, "INVALID_#{name}" unless parsed && parsed >= 0 && parsed <= maximum
 
       parsed
+    end
+  end
+
+  # The controller supplies the expected digest separately and downloads the receipt
+  # only from the selected main-branch upload run. JSON values alone confer no trust.
+  class UploadReceipt
+    def initialize(env, config)
+      @path = Config.required(env, "UPLOAD_RECEIPT_PATH")
+      @expected = {
+        "schema" => "ios-baseline-upload-receipt/v1",
+        "source_sha" => input(env, "SOURCE_SHA", /\A[0-9a-f]{40}\z/),
+        "source_tree" => input(env, "SOURCE_TREE", /\A[0-9a-f]{40}\z/),
+        "ipa_sha256" => input(env, "EXPECTED_IPA_SHA256", /\A[0-9a-f]{64}\z/),
+        "upload_run_id" => input(env, "UPLOAD_RUN_ID", /\A[1-9][0-9]*\z/),
+        "version" => config.version,
+        "build_number" => config.build_number,
+        "asc_app_id" => config.app_id,
+        "bundle_id" => config.bundle_id
+      }
+    end
+
+    def verify_ipa!(ipa)
+      raise SafeError, "UPLOAD_IPA_DIGEST_MISMATCH" unless Digest::SHA256.file(ipa).hexdigest == @expected.fetch("ipa_sha256")
+    end
+
+    def read!
+      raise SafeError, "UPLOAD_RECEIPT_MISSING" unless File.file?(@path) && !File.symlink?(@path)
+
+      raw = File.binread(@path, 8193)
+      raise SafeError, "UPLOAD_RECEIPT_INVALID" if raw.bytesize > 8192
+
+      receipt = JSON.parse(raw)
+      unless receipt.is_a?(Hash) && @expected.all? { |key, value| receipt[key] == value }
+        raise SafeError, "UPLOAD_RECEIPT_MISMATCH"
+      end
+      @asc_build_id = valid_build_id!(receipt.fetch("asc_build_id")) if receipt.key?("asc_build_id")
+    rescue JSON::ParserError, SystemCallError
+      raise SafeError, "UPLOAD_RECEIPT_INVALID"
+    end
+
+    def record!(build)
+      @asc_build_id = valid_build_id!(build.fetch("id", nil))
+      File.open(@path, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |output|
+        output.write(JSON.generate(@expected.merge("asc_build_id" => @asc_build_id)) + "\n")
+      end
+    rescue SystemCallError
+      raise SafeError, "UPLOAD_RECEIPT_WRITE_FAILED"
+    end
+
+    def verify_build!(build)
+      id = valid_build_id!(build.fetch("id", nil))
+      if @asc_build_id && @asc_build_id != id
+        raise SafeError, "UPLOAD_RECEIPT_BUILD_ID_MISMATCH"
+      end
+    end
+
+    private
+
+    def input(env, name, pattern)
+      value = Config.required(env, name)
+      Config.validate(value, pattern, name)
+      value
+    end
+
+    def valid_build_id!(id)
+      unless id.is_a?(String) && id.match?(/\A[A-Za-z0-9-]{1,128}\z/)
+        raise SafeError, "UPLOAD_RECEIPT_BUILD_ID_INVALID"
+      end
+      id
     end
   end
 
@@ -439,6 +509,9 @@ module IOSBaselineRelease
       raise SafeError, "INVALID_OPERATION" unless OPERATIONS.include?(operation)
 
       config = Config.from_env(@env, operation: operation)
+      receipt = UploadReceipt.new(@env, config) if %w[upload resume].include?(operation)
+      receipt.read! if operation == "resume"
+      receipt.verify_ipa!(config.ipa_path) if operation == "upload"
       token_provider = JwtProvider.new(
         issuer_id: config.issuer_id,
         key_id: config.key_id,
@@ -464,9 +537,16 @@ module IOSBaselineRelease
           key_id: config.key_id,
           private_key: config.private_key
         )
-        wait_for_delivery!(app.fetch("id"), group)
+        recorded = false
+        wait_for_delivery!(app.fetch("id"), group) do |build|
+          unless recorded
+            receipt.record!(build)
+            recorded = true
+          end
+          receipt.verify_build!(build)
+        end
       when "resume"
-        wait_for_delivery!(app.fetch("id"), group)
+        wait_for_delivery!(app.fetch("id"), group) { |build| receipt.verify_build!(build) }
       when "status"
         read_delivery_status(app.fetch("id"), group.fetch("id"))
       end
@@ -517,8 +597,8 @@ module IOSBaselineRelease
       }
     end
 
-    def wait_for_delivery!(app_id, group)
-      build = wait_for_valid_build!(app_id)
+    def wait_for_delivery!(app_id, group, &verify_uploaded_build)
+      build = wait_for_valid_build!(app_id, &verify_uploaded_build)
       ensure_exact_tester!(group.fetch("id"))
       ensure_assignment!(group.fetch("id"), build.fetch("id"))
       beta_state = wait_for_ready_state!(build.fetch("id"))
@@ -539,6 +619,7 @@ module IOSBaselineRelease
     def wait_for_valid_build!(app_id)
       @config.poll_attempts.times do
         build = exact_build(app_id)
+        yield build if build
         state = build&.dig("attributes", "processingState")
         return build if state == "VALID"
         raise SafeError, "APPLE_PROCESSING_FAILED" if PROCESSING_FAILURE_STATES.include?(state)
