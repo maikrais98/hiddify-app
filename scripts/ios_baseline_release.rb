@@ -157,7 +157,7 @@ module IOSBaselineRelease
       unless receipt.is_a?(Hash) && @expected.all? { |key, value| receipt[key] == value }
         raise SafeError, "UPLOAD_RECEIPT_MISMATCH"
       end
-      @asc_build_id = valid_build_id!(receipt.fetch("asc_build_id")) if receipt.key?("asc_build_id")
+      @asc_build_id = valid_build_id!(receipt["asc_build_id"])
     rescue JSON::ParserError, SystemCallError
       raise SafeError, "UPLOAD_RECEIPT_INVALID"
     end
@@ -173,7 +173,7 @@ module IOSBaselineRelease
 
     def verify_build!(build)
       id = valid_build_id!(build.fetch("id", nil))
-      if @asc_build_id && @asc_build_id != id
+      if @asc_build_id != id
         raise SafeError, "UPLOAD_RECEIPT_BUILD_ID_MISMATCH"
       end
     end

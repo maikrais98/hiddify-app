@@ -151,10 +151,22 @@ class IOSBaselineReleaseTest < Minitest::Test
     assert_equal ["GET"], @apple.requests.map(&:first).uniq
   end
 
-  def test_resume_with_trusted_receipt_without_optional_build_id
+  def test_resume_rejects_receipt_without_build_id_before_network
     @env["RESUME_CONFIRMATION"] = "52"
     File.write(@receipt_path, JSON.generate(receipt.reject { |key| key == "asc_build_id" }))
-    assert_equal "TESTFLIGHT_READY", run_operation("resume").fetch("code")
+    error = assert_raises(IOSBaselineRelease::SafeError) { run_operation("resume") }
+    assert_equal "UPLOAD_RECEIPT_BUILD_ID_INVALID", error.code
+    assert_empty @apple.requests
+  end
+
+  def test_resume_rejects_invalid_receipt_build_ids_before_network
+    @env["RESUME_CONFIRMATION"] = "52"
+    [nil, "", "bad/id", 52].each do |id|
+      write_receipt("asc_build_id" => id)
+      error = assert_raises(IOSBaselineRelease::SafeError) { run_operation("resume") }
+      assert_equal "UPLOAD_RECEIPT_BUILD_ID_INVALID", error.code
+      assert_empty @apple.requests
+    end
   end
 
   def test_upload_mints_receipt_before_assignment_and_keeps_it_if_assignment_is_blocked
