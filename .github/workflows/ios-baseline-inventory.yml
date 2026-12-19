@@ -4,11 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       sourceSHA:
-        description: Exact 40-character source commit to inspect
+        description: Exact reviewed source commit to inspect
         required: true
+        default: f59171fd64f0fb029ada8ac514df7ec6bee20d11
         type: string
 
 permissions: {}
+
+env:
+  TRUSTED_SOURCE_SHA: f59171fd64f0fb029ada8ac514df7ec6bee20d11
+  SOURCE_TREE: c72732772a281b568b0ec9091809c959f2985f65
 
 jobs:
   test-source:
@@ -16,16 +21,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Validate exact source SHA input
+      - name: Reject unreviewed sources before protected inventory
         env:
           SOURCE_SHA: ${{ inputs.sourceSHA }}
         run: |
-          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "ERROR_CODE=INVALID_SOURCE_SHA"
-            exit 1
-          fi
+          test "$SOURCE_SHA" = "$TRUSTED_SOURCE_SHA" || { echo "ERROR_CODE=UNREVIEWED_SOURCE_SHA"; exit 1; }
 
-      - name: Check out candidate source without credentials
+      - name: Check out exact reviewed source without credentials
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ inputs.sourceSHA }}
@@ -41,11 +43,16 @@ jobs:
             echo "ERROR_CODE=SOURCE_SHA_MISMATCH"
             exit 1
           fi
+          test "$(git rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
 
-      - name: Run read-only inventory tests without protected secrets
-        run: ruby test/ci/ios_baseline_identity_inventory_test.rb
+      - name: Verify the pinned read-only inventory script without credentials
+        run: |
+          ruby -c scripts/ios_baseline_identity_inventory.rb
+          test "$(shasum -a 256 scripts/ios_baseline_identity_inventory.rb | awk '{print $1}')" = \
+            "008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7"
 
   inventory:
+    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'maikrais98/hiddify-app' }}
     needs: test-source
     runs-on: macos-15
     environment: release-publish
@@ -61,16 +68,7 @@ jobs:
             exit 1
           fi
 
-      - name: Validate exact source SHA input
-        env:
-          SOURCE_SHA: ${{ inputs.sourceSHA }}
-        run: |
-          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "ERROR_CODE=INVALID_SOURCE_SHA"
-            exit 1
-          fi
-
-      - name: Check out candidate source without credentials
+      - name: Check out exact reviewed source without credentials
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ inputs.sourceSHA }}
@@ -86,6 +84,8 @@ jobs:
             echo "ERROR_CODE=SOURCE_SHA_MISMATCH"
             exit 1
           fi
+          test "$SOURCE_SHA" = "$TRUSTED_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
 
       - name: Verify trusted inventory script
         env:

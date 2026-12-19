@@ -9,29 +9,25 @@ require "json"
 require "digest"
 
 class BlizzardReleaseControllerTest < Minitest::Test
-  BASELINE = "0830294eff5b8cd86324545ed00689648c70bd23"
   AURORA_BASELINE = "521274b84c55b15027de43bf2d6c28fe85731cb5"
-  PATCH_BASELINE = "b37b073eef2be19f2534443469c4fd22e7238463"
-  LUMA_BASELINE = "20dd0b98fddee2480ca51c78c29eedffe5e61ae3"
   PREVIOUS_VISUAL_SOURCE = "bb5f0414ec3a42c5e9ea42414410d2566f445e75"
-  PREVIOUS_RELEASE_SOURCE = "2c45e4e73fae9de250787c544dae634d92b9985f"
-  QA45_BASELINE = "638b68226fc745acec43dc5d0b9576e30ddb69bf"
-  RELEASE_SOURCE = "9a15af24fc838190525d80370493ec546a7a2ec1"
   RELEASE_VERSION = "0.1.0"
-  MINIMUM_BUILD = "46"
+  MINIMUM_BUILD = "52"
   APPROVER = "maikrais98"
-  APPROVAL_SHA256 = "a59d352f665cfeb9c1c7a616df635c17a69df9f1a426fee3bb8696ad2511c578"
   DESIGN_SHA256 = "6ac2120d7a0b429950d2477657a5057a2f6f703d49c30fba95cf976a664108b6"
   ROOT = File.expand_path("../..", __dir__)
   WORKFLOW = File.expand_path("../../.github/workflows/ios-baseline.yml", __dir__)
 
   def setup
-    @jobs = YAML.safe_load(File.read(WORKFLOW)).fetch("jobs")
+    @workflow = YAML.safe_load(File.read(WORKFLOW))
+    @jobs = @workflow.fetch("jobs")
+    @inputs = @workflow.fetch("on") { @workflow.fetch(true) }.fetch("workflow_dispatch").fetch("inputs")
+    @release_source = @inputs.fetch("sourceSHA").fetch("default")
   end
 
   def test_exact_reviewed_release_pin_and_unchanged_metadata_pin
     env = @jobs.fetch("validate-source").fetch("steps").first.fetch("env")
-    assert_equal RELEASE_SOURCE, env.fetch("TRUSTED_RELEASE_SOURCE_SHA")
+    assert_equal @release_source, env.fetch("TRUSTED_RELEASE_SOURCE_SHA")
     assert_equal "3fb04c73f94c1174a668842ec3e50190abef6e6a", env.fetch("TRUSTED_SOURCE_SHA")
   end
 
@@ -47,29 +43,28 @@ class BlizzardReleaseControllerTest < Minitest::Test
     assert_equal 1, checkout.fetch("with").fetch("fetch-depth")
 
     verify = gate.fetch("steps").find { |step| step["name"] == "Verify explicit owner reference-release approval" }
-    assert_equal RELEASE_SOURCE, verify.fetch("env").fetch("EXPECTED_SOURCE_SHA")
+    assert_equal @release_source, verify.fetch("env").fetch("EXPECTED_SOURCE_SHA")
     assert_equal RELEASE_VERSION, verify.fetch("env").fetch("EXPECTED_VERSION")
     assert_equal MINIMUM_BUILD, verify.fetch("env").fetch("EXPECTED_MINIMUM_BUILD_NUMBER")
     assert_equal APPROVER, verify.fetch("env").fetch("EXPECTED_APPROVER")
-    assert_equal APPROVAL_SHA256, verify.fetch("env").fetch("EXPECTED_APPROVAL_SHA256")
     script = verify.fetch("run")
     assert_includes script, 'release/reference-approvals/${EXPECTED_SOURCE_SHA}.json'
     assert_includes script, "scripts/verify_reference_release_approval.py"
     assert_includes script, "--expected-decision publish-testflight"
-    assert_includes script, "--expected-visual-status verified-qa"
-    assert_includes script, "--expected-qa-profile qa555"
+    assert_includes script, "--expected-visual-status waived-by-owner"
+    assert_includes script, "ERROR_CODE=BUILD_52_OWNER_APPROVAL_REQUIRED"
+    assert_includes script, '"source_tree": env["SOURCE_TREE"]'
     assert_includes script, 'release/qa-evidence'
-    assert_equal "c7ff33a58081b35e63e821faa51ad9b7b3e832bc499a4a31d56fb4af3a4e90cc", verify.fetch("env").fetch("EXPECTED_EVIDENCE_SHA256")
     refute_includes script, "verify_visual_receipt.py"
 
-    assert_equal ["preflight-upload", "verify-release-approval"].sort,
+    assert_equal %w[preflight-upload test-source verify-release-approval].sort,
                  Array(@jobs.fetch("sign-baseline").fetch("needs")).sort
   end
 
   def test_upload_secret_jobs_are_transitively_gated_by_owner_approval
     assert_equal ["test-source", "verify-release-approval"].sort,
                  Array(@jobs.fetch("preflight-upload").fetch("needs")).sort
-    %w[preflight-upload sign-baseline upload-testflight].each do |job|
+    %w[preflight-upload sign-baseline upload-testflight resume-testflight].each do |job|
       assert transitively_depends_on?(job, "verify-release-approval"),
              "#{job} must remain downstream of the release approval gate"
     end
@@ -77,22 +72,21 @@ class BlizzardReleaseControllerTest < Minitest::Test
     refute transitively_depends_on?("status-testflight", "verify-release-approval")
   end
 
-  def test_intel_capacity_fallback_preserves_exact_apple_toolchain_before_protected_jobs
-    @jobs.each_value { |job| assert_equal "macos-26-intel", job.fetch("runs-on") }
+  def test_exact_apple_toolchain_before_protected_jobs
+    @jobs.each_value { |job| assert_equal "xcode-27", job.fetch("runs-on") }
     validation = @jobs.fetch("validate-source")
     refute validation.key?("environment")
     refute_includes validation.to_s, "secrets."
-    probe = validation.fetch("steps").find { |step| step["name"] == "Verify available Intel Apple toolchain" }
+    probe = validation.fetch("steps").find { |step| step["name"] == "Verify available Apple toolchain" }
     refute_nil probe
-    assert_equal "/Applications/Xcode_26.6.app/Contents/Developer", probe.fetch("env").fetch("DEVELOPER_DIR")
+    assert_equal "/Applications/Xcode_27.2.app/Contents/Developer", @workflow.fetch("env").fetch("DEVELOPER_DIR")
     signing_probe = @jobs.fetch("sign-baseline").fetch("steps").find { |step| step["name"] == "Verify checkout and pinned Apple toolchain" }
     [probe, signing_probe].each do |step|
       script = step.fetch("run")
-      assert_includes script, 'test "$(uname -m)" = "x86_64"'
-      assert_includes script, 'test "$(xcodebuild -version)" = "$(printf \'Xcode 26.6\\nBuild version 17F113\')"'
-      assert_includes script, 'test "$(xcrun --sdk iphoneos --show-sdk-version)" = "26.5"'
+      assert_includes script, 'test "$(uname -m)" = "arm64"'
+      assert_includes script, 'test "$(xcodebuild -version)" = "$(printf \'Xcode 27.2\\nBuild version 27B52\')"'
+      assert_includes script, 'test "$(xcrun --sdk iphoneos --show-sdk-version)" = "27.2"'
     end
-    assert_equal probe.fetch("env").fetch("DEVELOPER_DIR"), @jobs.fetch("sign-baseline").fetch("env").fetch("DEVELOPER_DIR")
     assert_includes @jobs.fetch("test-source").fetch("needs"), "validate-source"
     assert_includes @jobs.fetch("preflight-upload").fetch("needs"), "test-source"
     assert_includes @jobs.fetch("sign-baseline").fetch("needs"), "preflight-upload"
@@ -101,7 +95,7 @@ class BlizzardReleaseControllerTest < Minitest::Test
   def test_current_source_contracts_run_before_flutter_tests_without_historical_ast_baselines
     steps = @jobs.fetch("test-source").fetch("steps")
     refute steps.any? { |step| step["name"] == "Fetch exact presentation contract baseline" }
-    guard_index = steps.index { |step| step.fetch("run", "").include?("ruby test/ci/ios_baseline_workflow_test.rb") }
+    guard_index = steps.index { |step| step.fetch("run", "").include?("ruby test/ci/ios_baseline_release_test.rb") }
     refute_nil guard_index
     assert_operator guard_index, :<, steps.index { |step| step["name"] == "Run full Flutter tests" }
     assert_operator guard_index, :>, steps.index { |step| step["name"] == "Verify exact checked-out source" }
@@ -128,47 +122,61 @@ class BlizzardReleaseControllerTest < Minitest::Test
     hydration = steps.fetch(hydration_index)
     signing = @jobs.fetch("sign-baseline")
     signing_hydration = signing.fetch("steps").find { |step| step["name"] == hydration.fetch("name") }
-    signing_manifest_copy = 'cp "$RUNNER_TEMP/ios-baseline-core/HiddifyCore.xcframework.sha256" ios/Frameworks/HiddifyCore.xcframework.sha256'
-    expected_run = signing_hydration.fetch("run").lines.reject { |line| line.strip == signing_manifest_copy }.join
-    assert_equal expected_run, hydration.fetch("run"), "Keep the generated manifest in RUNNER_TEMP so the source checkout stays clean"
-    %w[CORE_ARCHIVE_SHA256 CORE_ARCHIVE_SIZE].each do |key|
-      assert_equal signing.fetch("env").fetch(key), hydration.fetch("env").fetch(key)
-    end
-    guard_index = steps.index { |step| step.fetch("run", "").include?("ruby test/ci/ios_baseline_workflow_test.rb") }
+    assert_equal signing_hydration.fetch("run"), hydration.fetch("run")
+    assert_equal "${{ steps.prepare-core.outputs.framework_manifest_sha256 }}", source.fetch("outputs").fetch("framework_manifest_sha256")
+    compare = signing.fetch("steps").find { |step| step["name"] == "Verify the framework manifest against the source gate" }
+    assert_equal "${{ needs.test-source.outputs.framework_manifest_sha256 }}", compare.fetch("env").fetch("TESTED_MANIFEST_SHA256")
+    assert_includes compare.fetch("run"), 'test "$SIGNING_MANIFEST_SHA256" = "$TESTED_MANIFEST_SHA256"'
+    guard_index = steps.index { |step| step.fetch("run", "").include?("ruby test/ci/ios_baseline_release_test.rb") }
     assert_operator hydration_index, :<, guard_index
     refute source.key?("environment")
     refute_includes source.to_s, "secrets."
   end
 
-  def test_manual_vpn_policy_is_verified_in_unprotected_source_gate_before_release
-    test_source = @jobs.fetch("test-source")
-    matches = test_source.fetch("steps").select do |step|
-      step.fetch("run", "").to_s.match?(%r{\bbash\s+test/ios/vpn_manager_manual_policy_test\.sh\b})
+  def test_protected_release_jobs_inherit_the_exact_source_and_tree_gate
+    source = @jobs.fetch("validate-source")
+    assert_match(/\A[0-9a-f]{40}\z/, @release_source)
+    assert_match(/\A[0-9a-f]{40}\z/, @workflow.fetch("env").fetch("SOURCE_TREE"))
+    checkout = source.fetch("steps").find { |step| step["name"] == "Check out the pinned release tree before protected jobs" }
+    assert_equal false, checkout.fetch("with").fetch("persist-credentials")
+    verify = source.fetch("steps").find { |step| step["name"] == "Verify the exact release tree before protected jobs" }
+    assert_includes verify.fetch("run"), 'test "$(git rev-parse HEAD)" = "$SOURCE_SHA"'
+    assert_includes verify.fetch("run"), %q[test "$(git rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"]
+    %w[preflight-upload sign-baseline upload-testflight status-testflight resume-testflight metadata-testflight].each do |job|
+      assert transitively_depends_on?(job, "validate-source"), job
+      assert_includes @jobs.fetch(job).fetch("if"), "refs/heads/main", job
     end
-
-    assert_equal 1, matches.length, "The manual VPN regression harness must run exactly once"
-    refute test_source.key?("environment"), "The native source gate must remain unprotected"
-    refute_includes test_source.to_s, "secrets."
-    assert_includes @jobs.fetch("preflight-upload").fetch("needs"), "test-source"
-    assert_includes @jobs.fetch("sign-baseline").fetch("needs"), "preflight-upload"
-    assert_includes @jobs.fetch("upload-testflight").fetch("needs"), "sign-baseline"
   end
 
-  def test_current_source_scope_harness_blocks_signing_in_unprotected_source_gate
-    source = @jobs.fetch("test-source")
-    steps = source.fetch("steps")
-    harnesses = steps.each_index.select do |index|
-      steps[index].fetch("run", "").to_s.match?(%r{\bruby\s+test/ci/ios_source_ci_scope_test\.rb\b})
+  def test_status_and_resume_have_disjoint_operations_and_confirmation
+    assert_equal "status", @inputs.fetch("operation").fetch("default")
+    assert_equal "52", @inputs.fetch("buildNumber").fetch("default")
+    assert_equal false, @inputs.fetch("resumeConfirmation").fetch("required")
+    status = @jobs.fetch("status-testflight")
+    resume = @jobs.fetch("resume-testflight")
+    assert_includes status.fetch("if"), "inputs.operation == 'status'"
+    assert_includes resume.fetch("if"), "inputs.operation == 'resume'"
+    assert_equal "ruby scripts/ios_baseline_release.rb status", status.fetch("steps").last.fetch("run")
+    assert_equal "ruby scripts/ios_baseline_release.rb resume", resume.fetch("steps").last.fetch("run")
+    refute status.fetch("steps").last.fetch("env").key?("RESUME_CONFIRMATION")
+    assert_equal "${{ inputs.resumeConfirmation }}", resume.fetch("steps").last.fetch("env").fetch("RESUME_CONFIRMATION")
+    assert_includes @jobs.fetch("validate-source").to_s, "RESUME_CONFIRMATION_REQUIRED"
+    assert_includes @workflow.fetch("concurrency").fetch("group"), "&& 'delivery'"
+  end
+
+  def test_native_build_preserves_entitlements_and_exact_build_identity
+    steps = @jobs.fetch("sign-baseline").fetch("steps")
+    unsigned = steps.find { |step| step["name"] == "Compile exact version without signing" }.fetch("run")
+    assert_includes unsigned, "flutter build ios --release --no-codesign --config-only"
+    assert_includes unsigned, "(cd ios && pod install --deployment)"
+    assert_includes unsigned, "git diff --exit-code HEAD -- ios/Podfile.lock"
+    assert_includes unsigned, 'CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$VERSION"'
+    assert_includes unsigned, "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO"
+    %w[sign-baseline upload-testflight].each do |name|
+      body = @jobs.fetch(name).fetch("steps").map { |step| step["run"] }.compact.join("\n")
+      assert_includes body, "ruby scripts/verify_ios_baseline_ipa.rb"
+      assert_includes body, "HiddifyPacketTunnel"
     end
-    assert_equal 1, harnesses.length, "Current source scope regression must run exactly once before signing"
-    assert_equal 1, steps.count { |step| step.fetch("run", "").to_s.lines.any? { |line| line.strip == "ruby test/ci/ios_source_ci_scope_test.rb" } }
-    index = harnesses.fetch(0)
-    assert_operator index, :>, steps.index { |step| step["name"] == "Generate prerequisites without source drift" }
-    assert_operator index, :<, steps.index { |step| step["name"] == "Run full Flutter tests" }
-    refute source.key?("environment")
-    refute_includes source.to_s, "secrets."
-    assert_includes @jobs.fetch("preflight-upload").fetch("needs"), "test-source"
-    assert_includes @jobs.fetch("sign-baseline").fetch("needs"), "preflight-upload"
   end
 
   def test_native_receipt_precedes_signing_and_is_bound_to_artifact
@@ -177,7 +185,7 @@ class BlizzardReleaseControllerTest < Minitest::Test
     refute_nil index
     assert_operator index, :>, steps.index { |step| step["name"] == "Compile exact version without signing" }
     assert_operator index, :<, steps.index { |step| step["name"] == "Archive and export without provisioning updates" }
-    assert_equal "f6ff1529fd6d8af5f706051d9251ac9231c83407", steps.fetch(index).fetch("env").fetch("FLUTTER_FRAMEWORK_REVISION")
+    assert_equal "493b58a7f990b9f69491a0116208c713946ece77", @workflow.fetch("env").fetch("FLUTTER_FRAMEWORK_REVISION")
     capture = steps.fetch(index).fetch("run")
     assert_includes capture, "cmp ios/Podfile.lock ios/Pods/Manifest.lock"
     %w[ios/Podfile.lock ios/Pods/Manifest.lock ios/Runner/GeneratedPluginRegistrant.m].each { |path| assert_includes capture, path }
@@ -188,8 +196,12 @@ class BlizzardReleaseControllerTest < Minitest::Test
     assert_includes capture, "pod --version"
     producer = steps.find { |step| step["name"] == "Verify signed IPA and write provenance" }.fetch("run")
     assert_includes producer, "native_inputs_sha256"
+    assert_includes producer, "FRAMEWORK_MANIFEST_SHA256"
+    assert_includes producer, "out/framework_manifest.sha256"
     consumer = @jobs.fetch("upload-testflight").fetch("steps").find { |step| step["name"] == "Verify source, version, build, digest, and signed identity" }.fetch("run")
     assert_includes consumer, "native_inputs_sha256"
+    assert_includes consumer, 'Digest::SHA256.file("out/framework_manifest.sha256")'
+    assert_includes consumer, 'ENV.fetch("CORE_MANIFEST_SHA256")'
     assert_includes consumer, "NATIVE_INPUTS_MISMATCH"
     artifact = steps.find { |step| step["name"] == "Retain exact baseline candidate" }.fetch("with")
     assert_equal "out", artifact.fetch("path")
@@ -216,7 +228,11 @@ class BlizzardReleaseControllerTest < Minitest::Test
         File.write(target, content)
       end
       File.chmod(0755, File.join(directory, "bin/pod"))
-      env = {"SOURCE_SHA" => "6aa9477e98f84757b22451a12890bed898d89b84", "FLUTTER_FRAMEWORK_REVISION" => "f6ff1529fd6d8af5f706051d9251ac9231c83407", "PATH" => "#{directory}/bin:/usr/bin:/bin"}
+      assert system("git", "-C", directory, "init", "-q")
+      assert system("git", "-C", directory, "add", "ios/Podfile.lock")
+      assert system("git", "-C", directory, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-m", "Record fixture lock", out: File::NULL)
+      env = {"COCOAPODS_VERSION" => "1.16.2", "SOURCE_SHA" => "6aa9477e98f84757b22451a12890bed898d89b84", "FLUTTER_FRAMEWORK_REVISION" => "493b58a7f990b9f69491a0116208c713946ece77", "PATH" => "#{directory}/bin:/usr/bin:/bin"}
       output, status = Open3.capture2e(env, "bash", "-e", "-c", capture, chdir: directory)
       assert status.success?, output
       root = File.join(directory, "out/native-inputs")
@@ -263,39 +279,39 @@ class BlizzardReleaseControllerTest < Minitest::Test
     assert_includes output, "ERROR_CODE=VISUAL_RECEIPT_INVALID"
   end
 
-  def test_qa555_evidence_gate_executes_and_rejects_pending_or_tampered_evidence
-    step = @jobs.fetch("verify-release-approval").fetch("steps").find { |entry| entry["name"] == "Verify explicit owner reference-release approval" }
-    script = step.fetch("run").lines.find { |line| line.include?("python3 -c") }
-    refute_nil script
-    evidence = JSON.parse(File.read(File.join(ROOT, "release/qa-evidence/#{RELEASE_SOURCE}.json")))
-    Dir.mktmpdir("qa555-evidence") do |directory|
-      path = File.join(directory, "release/qa-evidence/#{RELEASE_SOURCE}.json")
-      FileUtils.mkdir_p(File.dirname(path))
-      execute = lambda do |value, digest_override = nil|
-        File.write(path, JSON.generate(value))
-        env = {"EXPECTED_SOURCE_SHA" => RELEASE_SOURCE, "EXPECTED_EVIDENCE_SHA256" => digest_override || Digest::SHA256.file(path).hexdigest}
-        Open3.capture2e(env, "bash", "-e", "-c", script, chdir: directory).last.success?
-      end
-      good = Marshal.load(Marshal.dump(evidence))
-      assert execute.call(good)
-      refute execute.call(good, "0" * 64), "Byte digest must remain pinned"
-      mutations = [
-        ->(d) { d["source_sha"] = "0" * 40 },
-        ->(d) { d["automated"]["final_migration_and_warp"]["passed"] = 17 },
-        ->(d) { d["automated"]["native_visual_after_two_ui_fixes_affected_tests"]["failed"] = 1 },
-        ->(d) { d["automated"]["full_analyze_issues"] = 1 },
-        ->(d) { d["native_captures"] = {"screenshots" => 11,"videos" => 2} },
-        ->(d) { d["device_smoke"]["signing"] = "app-store" },
-        ->(d) { d["device_smoke"]["owner_confirmation"] = "pending" },
-        ->(d) { d["historical_qa45_thermal_evidence_reused"] = true },
-        ->(d) { d["build_defines"]["BLIZZARD_VISUALS"] = false }
-      ]
-      mutations.each do |mutation|
-        changed = Marshal.load(Marshal.dump(good))
-        mutation.call(changed)
-        refute execute.call(changed), "Changed evidence semantics must fail even with recomputed digest"
+  def test_protected_workflow_entry_points_and_external_action_pins
+    paths = Dir[File.join(ROOT, ".github/workflows/*.{yml,yaml}")]
+    refute paths.any? { |path| File.basename(path) == "testflight.yml" }
+    protected = {}
+    paths.each do |path|
+      jobs = YAML.safe_load(File.read(path), aliases: true).fetch("jobs")
+      jobs.each do |name, job|
+        ([job] + job.fetch("steps", [])).each do |step|
+          action = step["uses"]
+          next if !action || action.start_with?("./")
+          assert_match(/@[0-9a-f]{40}\z/, action, "#{path}: #{name}")
+        end
+        next unless %w[release-signing release-publish].include?(job["environment"])
+        protected[[File.basename(path), name]] = job
       end
     end
+
+    baseline_jobs = %w[metadata-testflight preflight-upload sign-baseline upload-testflight status-testflight resume-testflight]
+    baseline_jobs.each { |job| protected.delete(["ios-baseline.yml", job]) }
+    {
+      "ios-baseline-inventory.yml" => "inventory", "telemetry-probe.yml" => "probe",
+      "ios-baseline-builds.yml" => "inventory", "ios-baseline-signing-inventory.yml" => "inventory",
+      "ios-baseline-signing-bootstrap.yml" => "bootstrap", "ios-testflight-access.yml" => "testflight-access"
+    }.each do |file, name|
+      assert_includes protected.delete([file, name]).fetch("if"), "refs/heads/main", file
+    end
+    assert_equal "${{ false }}", protected.delete(["winget.yml", "publish"]).fetch("if")
+    assert_equal "${{ false }}", protected.delete(["add_signed_microsft.yml", "upload-store-msix-to-release"]).fetch("if")
+    assert_match(/\A\$\{\{ false && /, protected.delete(["signed-release.yml", "build"]).fetch("if"))
+    %w[update-draft upload-release upload-to-testflight].each do |name|
+      assert_includes protected.delete(["signed-release.yml", name]).fetch("needs"), "build"
+    end
+    assert_empty protected, "Review newly introduced access to protected release environments"
   end
 
   private

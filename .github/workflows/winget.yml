@@ -10,6 +10,7 @@ permissions: {}
 
 jobs:
   publish:
+    if: ${{ false }} # Disabled on the iOS release controller.
     environment: release-publish
     permissions:
       contents: read

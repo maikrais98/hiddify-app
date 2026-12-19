@@ -668,6 +668,8 @@ module IOSBaselineManualSigning
   end
 
   class SignedArtifactVerifier
+    APP_PRODUCTS = %w[Runner.app Hiddify.app].freeze
+
     def initialize(project_root:, pinned_certificate_sha256:, runner: CommandRunner.new)
       @project_root = File.expand_path(project_root)
       @pinned_certificate_sha256 = pinned_certificate_sha256.to_s.downcase
@@ -676,8 +678,15 @@ module IOSBaselineManualSigning
     end
 
     def verify!
-      archive_app = File.join(@project_root,
-        "build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app")
+      archive_products = File.join(@project_root, "build/ios/archive/Runner.xcarchive/Products/Applications")
+      archive_apps = Dir.glob(File.join(archive_products, "*.app"))
+      raise SafeError, "SIGNED_ARCHIVE_APP_MISSING" if archive_apps.empty?
+      raise SafeError, "SIGNED_ARCHIVE_APP_COUNT_INVALID" unless archive_apps.length == 1
+
+      archive_app = archive_apps.first
+      product = File.basename(archive_app)
+      raise SafeError, "SIGNED_ARCHIVE_APP_PRODUCT_INVALID" unless APP_PRODUCTS.include?(product)
+
       verify_app_and_extension!(archive_app, "SIGNED_ARCHIVE")
 
       ipa_files = Dir.glob(File.join(@project_root, "build/ios/ipa/*.ipa"))
@@ -689,6 +698,7 @@ module IOSBaselineManualSigning
           code: "SIGNED_IPA_EXTRACTION_FAILED")
         apps = Dir.glob(File.join(extraction_root, "Payload/*.app"))
         raise SafeError, "SIGNED_IPA_APP_COUNT_INVALID" unless apps.length == 1
+        raise SafeError, "SIGNED_IPA_APP_PRODUCT_MISMATCH" unless File.basename(apps.first) == product
 
         verify_app_and_extension!(apps.first, "SIGNED_IPA")
       ensure

@@ -25,7 +25,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-source:
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_SHA: ${{ inputs.sourceSHA }}
+      VERSION: ${{ inputs.version }}
+      TARGET_BUILD: ${{ inputs.targetBuild }}
+    steps:
+      - name: Validate reviewed source and probe inputs
+        env:
+          TRUSTED_SOURCE_SHA: 19092ea5bdcec9b16a38dc792b66af45b29787a7
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$SOURCE_SHA" = "$TRUSTED_SOURCE_SHA"
+          [[ "$VERSION" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]
+          [[ "$TARGET_BUILD" =~ ^[1-9][0-9]{0,8}$ ]]
   probe:
+    needs: validate-source
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment: release-signing
@@ -47,16 +63,10 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 1
-      - name: Validate reviewed source and controller
+      - name: Verify trusted controller checkout
         env:
-          TRUSTED_SOURCE_SHA: 19092ea5bdcec9b16a38dc792b66af45b29787a7
           CONTROLLER_SHA: ${{ github.sha }}
-        run: |
-          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          test "$SOURCE_SHA" = "$TRUSTED_SOURCE_SHA"
-          test "$(git rev-parse HEAD)" = "$CONTROLLER_SHA"
-          [[ "$VERSION" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]
-          [[ "$TARGET_BUILD" =~ ^[1-9][0-9]{0,8}$ ]]
+        run: test "$(git rev-parse HEAD)" = "$CONTROLLER_SHA"
       - name: Send one closed ingestion probe
         id: probe
         env:

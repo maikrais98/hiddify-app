@@ -26,16 +26,24 @@ class TelemetryProbeWorkflowTest < Minitest::Test
   def test_readiness_and_exact_provenance_precede_ingestion_credentials
     steps = workflow.fetch("jobs").fetch("probe").fetch("steps")
     guard = steps.index { |step| step["name"] == "Require protected probe readiness" }
-    provenance = steps.index { |step| step["name"] == "Validate reviewed source and controller" }
+    provenance = steps.index { |step| step["name"] == "Verify trusted controller checkout" }
     send = steps.index { |step| step["id"] == "probe" }
     assert guard && provenance && send
     assert_operator guard, :<, send
     assert_operator provenance, :<, send
     assert_equal "${{ vars.TELEMETRY_PROBE_READY }}", steps[guard].fetch("env").fetch("PROBE_READY")
     assert_includes steps[guard].fetch("run"), 'test "$PROBE_READY" = "true"'
-    assert_equal "19092ea5bdcec9b16a38dc792b66af45b29787a7", steps[provenance].fetch("env").fetch("TRUSTED_SOURCE_SHA")
-    assert_includes steps[provenance].fetch("run"), 'test "$SOURCE_SHA" = "$TRUSTED_SOURCE_SHA"'
     assert_includes steps[provenance].fetch("run"), 'test "$(git rev-parse HEAD)" = "$CONTROLLER_SHA"'
+
+    jobs = workflow.fetch("jobs")
+    assert_equal "validate-source", jobs.fetch("probe").fetch("needs")
+    gate = jobs.fetch("validate-source")
+    refute gate.key?("environment")
+    refute_includes gate.to_s, "secrets."
+    source = gate.fetch("steps").first
+    assert_equal "19092ea5bdcec9b16a38dc792b66af45b29787a7", source.fetch("env").fetch("TRUSTED_SOURCE_SHA")
+    assert_includes source.fetch("run"), 'test "$SOURCE_SHA" = "$TRUSTED_SOURCE_SHA"'
+
   end
 
   def test_exposes_only_existing_ingestion_credentials

@@ -602,8 +602,9 @@ class IOSBaselineManualSigningTest < Minitest::Test
   end
 
   class SignedArtifactFixtureRunner
-    def initialize(certificates)
-      @certificates = certificates
+    def initialize(app:, extension:, app_name: "Runner.app")
+      @certificates = {app: app, extension: extension}
+      @app_name = app_name
     end
 
     def run!(*command, code:)
@@ -616,7 +617,7 @@ class IOSBaselineManualSigningTest < Minitest::Test
         File.binwrite("#{prefix}0", @certificates.fetch(role))
       elsif command.first == "/usr/bin/ditto"
         destination = command.last
-        app = File.join(destination, "Payload/Runner.app")
+        app = File.join(destination, "Payload", @app_name)
         FileUtils.mkdir_p(File.join(app, "PlugIns/HiddifyPacketTunnel.appex"))
       end
     end
@@ -646,18 +647,42 @@ class IOSBaselineManualSigningTest < Minitest::Test
   def test_signed_artifact_verifier_pins_archive_and_exported_ipa_certificates
     certificate = distribution_certificate
     digest = Digest::SHA256.hexdigest(certificate.to_der)
-    runner = SignedArtifactFixtureRunner.new(app: certificate.to_der, extension: certificate.to_der)
-    Dir.mktmpdir("signed-artifact") do |root|
-      archive_app = File.join(root, "build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app")
-      FileUtils.mkdir_p(File.join(archive_app, "PlugIns/HiddifyPacketTunnel.appex"))
-      FileUtils.mkdir_p(File.join(root, "build/ios/ipa"))
-      File.binwrite(File.join(root, "build/ios/ipa/Runner.ipa"), "fixture")
+    %w[Runner.app Hiddify.app].each do |app_name|
+      runner = SignedArtifactFixtureRunner.new(app: certificate.to_der, extension: certificate.to_der,
+        app_name: app_name)
+      Dir.mktmpdir("signed-artifact") do |root|
+        products = File.join(root, "build/ios/archive/Runner.xcarchive/Products/Applications")
+        FileUtils.mkdir_p(File.join(products, app_name, "PlugIns/HiddifyPacketTunnel.appex"))
+        FileUtils.mkdir_p(File.join(root, "build/ios/ipa"))
+        File.binwrite(File.join(root, "build/ios/ipa/candidate.ipa"), "fixture")
 
+        verifier = implementation::SignedArtifactVerifier.new(
+          project_root: root, pinned_certificate_sha256: digest, runner: runner
+        )
+
+        assert verifier.verify!, app_name
+      end
+    end
+  end
+
+  def test_signed_artifact_verifier_rejects_ambiguous_archive_or_mismatched_export
+    bytes = distribution_certificate.to_der
+    runner = SignedArtifactFixtureRunner.new(app: bytes, extension: bytes)
+    Dir.mktmpdir("signed-artifact") do |root|
+      products = File.join(root, "build/ios/archive/Runner.xcarchive/Products/Applications")
+      FileUtils.mkdir_p(File.join(products, "Hiddify.app/PlugIns/HiddifyPacketTunnel.appex"))
+      FileUtils.mkdir_p(File.join(root, "build/ios/ipa"))
+      File.binwrite(File.join(root, "build/ios/ipa/candidate.ipa"), "fixture")
       verifier = implementation::SignedArtifactVerifier.new(
-        project_root: root, pinned_certificate_sha256: digest, runner: runner
+        project_root: root, pinned_certificate_sha256: Digest::SHA256.hexdigest(bytes), runner: runner
       )
 
-      assert verifier.verify!
+      error = assert_raises(implementation::SafeError) { verifier.verify! }
+      assert_equal "SIGNED_IPA_APP_PRODUCT_MISMATCH", error.code
+
+      FileUtils.mkdir_p(File.join(products, "Runner.app"))
+      error = assert_raises(implementation::SafeError) { verifier.verify! }
+      assert_equal "SIGNED_ARCHIVE_APP_COUNT_INVALID", error.code
     end
   end
 
