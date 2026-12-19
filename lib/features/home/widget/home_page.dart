@@ -261,12 +261,11 @@ class HomePage extends HookConsumerWidget {
 }
 
 /// The logo, the app's name and its version, at the top of the home page.
-class HomeTitle extends ConsumerWidget {
+class HomeTitle extends StatelessWidget {
   const HomeTitle({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(translationsProvider).requireValue;
+  Widget build(BuildContext context) {
     return Row(
       children: [
         // Both sides: bootstrap precaches the SVG (#2800), but when that fails or times out it is
@@ -275,12 +274,12 @@ class HomeTitle extends ConsumerWidget {
         // the logo arrived (#2789).
         Assets.images.logo.svg(width: 24, height: 24),
         const Gap(8),
-        Text.rich(
+        const Text.rich(
           TextSpan(
             children: [
-              TextSpan(text: t.common.appTitle),
-              const TextSpan(text: " "),
-              const WidgetSpan(child: AppVersionLabel(), alignment: PlaceholderAlignment.middle),
+              TextSpan(text: Constants.appName),
+              TextSpan(text: " "),
+              WidgetSpan(child: AppVersionLabel(), alignment: PlaceholderAlignment.middle),
             ],
           ),
         ),
