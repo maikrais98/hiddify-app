@@ -3,9 +3,14 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/router/adaptive_layout/blizzard_dock.dart';
 import 'package:hiddify/core/router/adaptive_layout/shell_route_action.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
 import 'package:hiddify/core/router/go_router/routing_config_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_native_connection_control.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_scene.dart';
 import 'package:hiddify/features/stats/widget/side_bar_stats_overview.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,18 +58,14 @@ class MyAdaptiveLayout extends HookConsumerWidget {
         HardwareKeyboard.instance.removeHandler(handler);
       };
     }, [isMobileBreakpoint, showProfilesAction, navigationShell.currentIndex]);
-    // Owns the system back press for the whole shell.
-    //
-    // It has to sit here, on the visible shell, and nowhere else. A PopScope
-    // inside a branch stays mounted after the user leaves that branch, and go
-    // router then lets it answer presses meant for another branch, which locks
-    // the back button for good (flutter/flutter#193098).
-    //
-    // canPop is always false so the platform always routes the press to us.
-    // Otherwise Android closes the app without calling into Flutter at all, and
-    // no callback of ours ever runs. A press that a branch can handle is popped
-    // by go router before it reaches here, so this only sees presses at the
-    // root of a branch.
+    final blizzard = BlizzardPresentation.isActive(context) && isMobileBreakpoint;
+    final rootRoute = ModalRoute.of(context);
+    final rootRouteVisible = rootRoute?.isCurrent ?? true;
+    final snowVisible =
+        blizzard &&
+        isMobileBreakpoint &&
+        navigationShell.currentIndex == 0 &&
+        GoRouterState.of(context).uri.path == '/home';
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -91,49 +92,79 @@ class MyAdaptiveLayout extends HookConsumerWidget {
           const NavigationNotification(canHandlePop: true).dispatch(context);
           return true;
         },
-        child: Material(
-          child: Scaffold(
-            body: isMobileBreakpoint
-                ? navigationShell
-                : Row(
-                    children: [
-                      FocusScope(
-                        node: navScopeNode,
-                        child: NavigationRail(
-                          extended: Breakpoint(context).isDesktop(),
-                          destinations: _navRailDests(_actions(t, showProfilesAction, isMobileBreakpoint)),
-                          selectedIndex: navigationShell.currentIndex,
-                          onDestinationSelected: (index) => _onTap(context, index),
-                          trailing: Breakpoint(context).isDesktop()
-                              ? const Expanded(
-                                  child: Align(
-                                    alignment: Alignment.bottomCenter,
-                                    child: SizedBox(width: 220, child: SideBarStatsOverview()),
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                      // Keeps the rail visible to screen readers (#2097).
-                      //
-                      // Every page route draws a modal barrier, and its
-                      // BlockSemantics drops all the semantics painted before
-                      // it, up to the nearest container. Without this boundary
-                      // that reached the rail, so NVDA saw no sidebar at all
-                      // (flutter/flutter#135656).
-                      Expanded(child: Semantics(container: true, child: navigationShell)),
-                    ],
-                  ),
-            bottomNavigationBar: isMobileBreakpoint
-                ? FocusScope(
-                    node: navScopeNode,
-                    child: NavigationBar(
-                      selectedIndex: navigationShell.currentIndex <= 1 ? navigationShell.currentIndex : 0,
-                      destinations: _navDests(_actions(t, showProfilesAction, isMobileBreakpoint)),
-                      onDestinationSelected: (index) => _onTap(context, index),
+        child: BlizzardRootRouteVisibility(
+          visible: rootRouteVisible,
+          homeVisible: navigationShell.currentIndex == 0,
+          route: rootRoute,
+          child: Material(
+            color: blizzard ? BlizzardPalette.background : null,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: TickerMode(
+                    key: const ValueKey('blizzard_shell_root_route_gate'),
+                    enabled: rootRouteVisible,
+                    child: TickerMode(
+                      key: const ValueKey('blizzard_shell_motion_gate'),
+                      enabled: snowVisible,
+                      child: snowVisible
+                          ? const BlizzardScene(
+                              key: ValueKey('blizzard_shell_snowfall'),
+                              preset: BlizzardParticlePreset.staticHero,
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                  )
-                : null,
+                  ),
+                ),
+                Scaffold(
+                  backgroundColor: blizzard ? Colors.transparent : null,
+                  // Keep route content, including journal filters, above the dock.
+                  body: isMobileBreakpoint
+                      ? TickerMode(enabled: !blizzard || rootRouteVisible, child: navigationShell)
+                      : Row(
+                          children: [
+                            FocusScope(
+                              node: navScopeNode,
+                              child: NavigationRail(
+                                extended: Breakpoint(context).isDesktop(),
+                                destinations: _navRailDests(_actions(t, showProfilesAction, isMobileBreakpoint)),
+                                selectedIndex: navigationShell.currentIndex,
+                                onDestinationSelected: (index) => _onTap(context, index),
+                                trailing: Breakpoint(context).isDesktop()
+                                    ? const Expanded(
+                                        child: Align(
+                                          alignment: Alignment.bottomCenter,
+                                          child: SizedBox(width: 220, child: SideBarStatsOverview()),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                            ),
+                            Expanded(child: Semantics(container: true, child: navigationShell)),
+                          ],
+                        ),
+                  bottomNavigationBar: isMobileBreakpoint
+                      ? Builder(
+                          builder: (dockContext) => FocusScope(
+                            node: navScopeNode,
+                            child: blizzard
+                                ? BlizzardDock(
+                                    actions: _actions(t, showProfilesAction, isMobileBreakpoint),
+                                    selectedIndex: navigationShell.currentIndex <= 1 ? navigationShell.currentIndex : 0,
+                                    onDestinationSelected: (index) => _onTap(context, index),
+                                  )
+                                : NavigationBar(
+                                    selectedIndex: navigationShell.currentIndex <= 1 ? navigationShell.currentIndex : 0,
+                                    destinations: _navDests(_actions(t, showProfilesAction, isMobileBreakpoint)),
+                                    onDestinationSelected: (index) => _onTap(context, index),
+                                  ),
+                          ),
+                        )
+                      : null,
+                ),
+              ],
+            ),
           ),
         ),
       ),

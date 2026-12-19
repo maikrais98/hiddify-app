@@ -4,6 +4,9 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_backdrop.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
 import 'package:hiddify/features/kill_switch/widget/kill_switch_page.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
@@ -59,7 +62,9 @@ class SettingsPage extends HookConsumerWidget {
     //   },
     // );
 
-    return Scaffold(
+    final aurora = BlizzardPresentation.isActive(context);
+    final page = Scaffold(
+      backgroundColor: aurora ? Colors.transparent : null,
       appBar: AppBar(
         title: Text(t.pages.settings.title),
         actions: [
@@ -217,6 +222,7 @@ class SettingsPage extends HookConsumerWidget {
         ],
       ),
     );
+    return aurora ? BlizzardBackdrop(child: page) : page;
   }
 }
 
@@ -269,7 +275,7 @@ class SettingsSection extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
-      leading: Icon(icon),
+      leading: BlizzardSystemSymbol(icon: icon),
       title: Text(title),
       subtitle: subtitle,
       trailing: trailing ?? const Icon(Icons.chevron_right_rounded),

@@ -159,3 +159,10 @@ Makefile passes the SDK that Flutter wrote in `android/local.properties` (`sdk.d
   match between Dart, Kotlin, Swift and Go.
 - A platform change is verified on that platform, and on Android plus one desktop platform when it
   touches shared code.
+
+### Aurora UIKit views
+
+`AppDelegate.didInitializeImplicitFlutterEngine` registers the Aurora glass, tab bar, connection
+control and symbol bindings alongside Hiddify's platform handlers. The
+`app.blizzard/environment` method channel supplies the initial Reduce Transparency and Low Power
+Mode values, and its `/changes` event channel updates them while the engine is running.

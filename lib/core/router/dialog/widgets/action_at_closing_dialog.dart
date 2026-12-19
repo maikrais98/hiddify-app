@@ -2,6 +2,8 @@ import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/actions_at_closing.dart';
 import 'package:hiddify/core/widget/arrow_keys_move_focus.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,25 +13,23 @@ class ActionsAtClosingDialog extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
-    return SimpleDialog(
-      title: Text(t.pages.settings.general.actionAtClosing),
-      children: [
-        RadioGroup<ActionsAtClosing>(
-          groupValue: selected,
-          onChanged: context.pop,
-          child: ArrowKeysMoveFocus(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: ActionsAtClosing.values
-                  .map(
-                    (e) =>
-                        RadioListTile<ActionsAtClosing>(title: Text(e.present(t)), value: e, autofocus: e == selected),
-                  )
-                  .toList(),
-            ),
-          ),
+    final title = Text(t.pages.settings.general.actionAtClosing);
+    final choices = RadioGroup<ActionsAtClosing>(
+      groupValue: selected,
+      onChanged: context.pop,
+      child: ArrowKeysMoveFocus(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: ActionsAtClosing.values
+              .map(
+                (e) => RadioListTile<ActionsAtClosing>(title: Text(e.present(t)), value: e, autofocus: e == selected),
+              )
+              .toList(),
         ),
-      ],
+      ),
     );
+    return BlizzardPresentation.isActive(context)
+        ? BlizzardAlertDialog(title: title, content: choices, scrollable: true)
+        : SimpleDialog(title: title, children: [choices]);
   }
 }

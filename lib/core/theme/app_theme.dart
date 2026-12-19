@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/gen/fonts.gen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +36,10 @@ class AppTheme {
       scaffoldBackgroundColor: mode.trueBlack ? Colors.black : scheme.surface,
       fontFamily: fontFamily,
       fontFamilyFallback: fontFamilyFallback,
-      extensions: const <ThemeExtension<dynamic>>{ConnectionButtonTheme.light},
+      extensions: <ThemeExtension<dynamic>>{
+        ConnectionButtonTheme.light,
+        BlizzardEligibility(mode: mode),
+      },
     );
   }
 

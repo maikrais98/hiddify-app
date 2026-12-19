@@ -24,6 +24,7 @@ import 'package:hiddify/core/router/dialog/widgets/telegram_channel_dialog.dart'
 import 'package:hiddify/core/router/dialog/widgets/unknown_domains_warning_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/window_closing_dialog.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/app_update/model/remote_version_entity.dart';
 import 'package:hiddify/features/common/qr_code_dialog.dart';
 import 'package:hiddify/features/common/qr_code_scanner_screen.dart';
@@ -61,12 +62,13 @@ class DialogNotifier extends _$DialogNotifier {
     final context = rootNavKey.currentContext;
     if (context == null) return null;
     // ref.read(popupCountNotifierProvider.notifier).increase();
-    return await Navigator.of(context).push<T>(DialogRoute(context: context, builder: (context) => child)).then((
-      value,
-    ) {
-      // ref.read(popupCountNotifierProvider.notifier).decrease();
-      return value;
-    });
+    return Navigator.of(context).push<T>(
+      DialogRoute(
+        context: context,
+        animationStyle: BlizzardPopupTransition.styleOf(context),
+        builder: (context) => child,
+      ),
+    );
   }
 
   /// [hint] says which code to scan.
@@ -418,6 +420,7 @@ class DialogNotifier extends _$DialogNotifier {
     final route = DialogRoute<VpnAdminBgDialogResult>(
       context: context,
       barrierDismissible: false,
+      animationStyle: BlizzardPopupTransition.styleOf(context),
       builder: (context) => const VpnAdminBgServiceDialog(waiting: true),
     );
     final dialogFuture = navigator.push<VpnAdminBgDialogResult>(route);

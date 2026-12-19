@@ -20,8 +20,12 @@ import 'package:hiddify/core/theme/system_color_schemes.dart';
 import 'package:hiddify/core/theme/theme_preferences.dart';
 import 'package:hiddify/core/utils/low_battery.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_scene_glass.dart';
 import 'package:hiddify/features/app_based_routing/overview/app_based_routing_notifier.dart';
 import 'package:hiddify/features/app_update/notifier/app_update_notifier.dart';
+import 'package:hiddify/features/app_update/widget/store_upgrade_alert.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/connection/widget/connection_wrapper.dart';
 import 'package:hiddify/features/crash_report/notifier/crash_report_notifier.dart';
@@ -38,7 +42,6 @@ import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:upgrader/upgrader.dart';
 
 bool _debugAccessibility = false;
 bool isOnPauseCalled = false;
@@ -205,22 +208,28 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
                   // once those packages move to material_ui.
                   // ignore: deprecated_member_use
                   final page = MaterialUiCompatibilityBridge(delegates: const [], child: child ?? const SizedBox());
-                  final content = SnackBarHost(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (upgrader == null)
-                          page
-                        else
-                          UpgradeAlert(
-                            upgrader: upgrader,
-                            navigatorKey: router.routerDelegate.navigatorKey,
-                            child: page,
+                  final content = BlizzardEnvironment(
+                    child: BlizzardPresentation(
+                      child: BlizzardSceneViewport(
+                        child: SnackBarHost(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (upgrader == null)
+                                page
+                              else
+                                StoreUpgradeAlert(
+                                  upgrader: upgrader,
+                                  navigatorKey: router.routerDelegate.navigatorKey,
+                                  child: page,
+                                ),
+                              // a manual "update all" sent to the background, above every page and
+                              // under the SnackBars, which show where it sits
+                              const ProfilesUpdatePill(),
+                            ],
                           ),
-                        // a manual "update all" sent to the background, above every page and
-                        // under the SnackBars, which show where it sits
-                        const ProfilesUpdatePill(),
-                      ],
+                        ),
+                      ),
                     ),
                   );
                   if (kDebugMode && _debugAccessibility) {
@@ -233,9 +242,7 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
                     // (#2532).
                     value: SystemUiOverlayStyle(
                       systemNavigationBarColor: theme.scaffoldBackgroundColor,
-                      statusBarIconBrightness: theme.brightness == Brightness.dark
-                          ? Brightness.light
-                          : Brightness.dark,
+                      statusBarIconBrightness: theme.brightness == Brightness.dark ? Brightness.light : Brightness.dark,
                       systemNavigationBarIconBrightness: theme.brightness == Brightness.dark
                           ? Brightness.light
                           : Brightness.dark,

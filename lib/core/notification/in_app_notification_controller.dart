@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -11,6 +13,20 @@ part 'in_app_notification_controller.g.dart';
 
 /// The app's [ScaffoldMessenger], so a notification can be shown without a [BuildContext].
 final appScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+final _instantSnackBars = Expando<bool>();
+
+AnimationStyle? _snackBarTransition(ScaffoldMessengerState messenger) {
+  final style = BlizzardPopupTransition.styleOf(messenger.context);
+  final instant = style != null;
+  final wasInstant = _instantSnackBars[messenger];
+  // ScaffoldMessenger shares one controller across bars. Finish removing the
+  // old bar before changing the controller, for example after rotation.
+  if (wasInstant != null && wasInstant != instant) messenger.removeCurrentSnackBar();
+  _instantSnackBars[messenger] = instant;
+  // Passing null keeps the last controller. Restore Flutter's default once
+  // when leaving the instant presentation.
+  return style ?? (wasInstant == true ? const AnimationStyle(duration: Duration(milliseconds: 250)) : null);
+}
 
 @Riverpod(keepAlive: true)
 InAppNotificationController inAppNotificationController(Ref ref) {
@@ -52,6 +68,7 @@ void showAppSnackBar(
   NotificationType type = NotificationType.info,
   ToastAction? action,
 }) {
+  final aurora = BlizzardPresentation.isActive(messenger.context);
   final side = math.max(16.0, (MediaQuery.sizeOf(messenger.context).width - 480) / 2);
   // 4 s, a Material 3 snackbar's time; 8 s with a button, to read it and reach the button
   final duration = Duration(seconds: action == null ? 4 : 8);
@@ -86,7 +103,7 @@ void showAppSnackBar(
                           message,
                           maxLines: 6,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w500),
+                          style: TextStyle(fontWeight: FontWeight.w500, color: aurora ? BlizzardPalette.primary : null),
                         ),
                       ),
                     ),
@@ -102,7 +119,7 @@ void showAppSnackBar(
                           // small enough to keep a one-line SnackBar at 40
                           padding: const EdgeInsets.all(2),
                           constraints: const BoxConstraints(),
-                          color: Theme.of(context).colorScheme.onInverseSurface,
+                          color: aurora ? BlizzardPalette.secondary : Theme.of(context).colorScheme.onInverseSurface,
                           onPressed: messenger.hideCurrentSnackBar,
                           icon: Icon(Icons.close, semanticLabel: MaterialLocalizations.of(context).closeButtonTooltip),
                         ),
@@ -114,16 +131,23 @@ void showAppSnackBar(
           },
         ),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: aurora ? null : RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         // a padding of its own replaces the SnackBar's 14 above and below the content
         padding: EdgeInsetsDirectional.fromSTEB(16, 2, action == null ? 8 : 4, 2),
         // at most 480 wide, 16 from the sides on a narrow screen. A margin instead of a width: SnackBar
         // takes only one of them. On a phone it clears the 80 high bottom bar by 12.
         margin: EdgeInsets.fromLTRB(side, 0, side, snackBarBottomGap(messenger.context)),
-        action: action == null ? null : SnackBarAction(label: action.label, onPressed: action.onPressed),
+        action: action == null
+            ? null
+            : SnackBarAction(
+                label: action.label,
+                onPressed: action.onPressed,
+                textColor: aurora ? BlizzardPalette.accent : null,
+              ),
         // the timer above closes it: SnackBar's own can't stop while the pointer is on it
         persist: true,
       ),
+      snackBarAnimationStyle: _snackBarTransition(messenger),
     );
 }
 

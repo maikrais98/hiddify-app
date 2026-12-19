@@ -1,5 +1,6 @@
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/model/profile_sort_enum.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -14,7 +15,7 @@ class SortProfilesDialog extends HookConsumerWidget {
     final theme = Theme.of(context);
     final sort = ref.watch(profilesSortNotifierProvider);
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       title: Text(t.dialogs.sortProfiles.title),
       content: ConstrainedBox(
         constraints: AlertDialogConst.boxConstraints,
@@ -29,10 +30,7 @@ class SortProfilesDialog extends HookConsumerWidget {
                   dense: true,
                   title: Text(e.present(t)),
                   subtitle: selected && direction != null
-                      ? Text(
-                          direction,
-                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
-                        )
+                      ? Text(direction, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary))
                       : null,
                   onTap: () {
                     if (selected) {

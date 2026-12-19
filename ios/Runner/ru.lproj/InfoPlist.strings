@@ -1,0 +1,2 @@
+"NSCameraUsageDescription" = "Luma использует камеру для сканирования QR-кодов VPN-профилей.";
+"NSPhotoLibraryUsageDescription" = "Luma считывает QR-коды VPN-профилей с выбранных вами фотографий.";

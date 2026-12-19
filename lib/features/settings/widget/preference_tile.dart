@@ -1,6 +1,9 @@
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/utils/preferences_utils.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
 import 'package:hiddify/features/proxy/active/ip_widget.dart';
 import 'package:hiddify/features/settings/notifier/battery_optimization/battery_optimizations_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -37,33 +40,39 @@ class ValuePreferenceWidget<T> extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(presentValue?.call(value) ?? value.toString()),
-      leading: icon != null ? Icon(icon) : null,
-      trailing: trailing,
-      // material: (context, platform) => MaterialListTileData(
-      enabled: enabled,
+    return BlizzardPresentation(
+      child: ListTile(
+        title: Text(title),
+        subtitle: Text(presentValue?.call(value) ?? value.toString()),
+        leading: icon != null ? BlizzardSystemSymbol(icon: icon!) : null,
+        trailing:
+            trailing ??
+            (enabled && BlizzardPresentation.isActive(context)
+                ? const BlizzardSystemSymbol(icon: Icons.chevron_right_rounded, color: BlizzardPalette.secondary)
+                : null),
+        // material: (context, platform) => MaterialListTileData(
+        enabled: enabled,
 
-      // ),
-      onTap: () async {
-        final inputValue = await ref
-            .read(dialogNotifierProvider.notifier)
-            .showSettingInput(
-              title: title,
-              initialValue: value,
-              validator: validateInput,
-              valueFormatter: formatInputValue,
-              onReset: preferences.reset,
-              digitsOnly: digitsOnly,
-              mapTo: inputToValue,
-              possibleValues: preferences.possibleValues,
-            );
-        if (inputValue == null) {
-          return;
-        }
-        await preferences.update(inputValue);
-      },
+        // ),
+        onTap: () async {
+          final inputValue = await ref
+              .read(dialogNotifierProvider.notifier)
+              .showSettingInput(
+                title: title,
+                initialValue: value,
+                validator: validateInput,
+                valueFormatter: formatInputValue,
+                onReset: preferences.reset,
+                digitsOnly: digitsOnly,
+                mapTo: inputToValue,
+                possibleValues: preferences.possibleValues,
+              );
+          if (inputValue == null) {
+            return;
+          }
+          await preferences.update(inputValue);
+        },
+      ),
     );
   }
 }
@@ -114,30 +123,36 @@ class ChoicePreferenceWidget<T> extends HookConsumerWidget {
   final ValueChanged<T>? onChanged;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(presentChoice(selected)),
-      leading: icon != null ? Icon(icon) : null,
-      trailing: showFlag ? flagByTitle(presentChoice(selected), size: 40) : null,
-      enabled: enabled,
-      onTap: () async {
-        final selection = await ref
-            .read(dialogNotifierProvider.notifier)
-            .showSettingPicker<T>(
-              title: title,
-              showFlag: showFlag,
-              selected: selected,
-              options: choices,
-              getTitle: (e) => presentChoice(e),
-              onReset: preferences.reset,
-            );
-        if (selection == null) return;
-        if (autoUpdate) {
-          final out = await preferences.update(selection);
-          return out;
-        }
-        onChanged?.call(selection);
-      },
+    return BlizzardPresentation(
+      child: ListTile(
+        title: Text(title),
+        subtitle: Text(presentChoice(selected)),
+        leading: icon != null ? BlizzardSystemSymbol(icon: icon!) : null,
+        trailing: showFlag
+            ? flagByTitle(presentChoice(selected), size: 40)
+            : enabled && BlizzardPresentation.isActive(context)
+            ? const BlizzardSystemSymbol(icon: Icons.chevron_right_rounded, color: BlizzardPalette.secondary)
+            : null,
+        enabled: enabled,
+        onTap: () async {
+          final selection = await ref
+              .read(dialogNotifierProvider.notifier)
+              .showSettingPicker<T>(
+                title: title,
+                showFlag: showFlag,
+                selected: selected,
+                options: choices,
+                getTitle: (e) => presentChoice(e),
+                onReset: preferences.reset,
+              );
+          if (selection == null) return;
+          if (autoUpdate) {
+            final out = await preferences.update(selection);
+            return out;
+          }
+          onChanged?.call(selection);
+        },
+      ),
     );
   }
 
@@ -169,7 +184,7 @@ class BatteryOptimizationWidget extends HookConsumerWidget {
           : ListTile(
               title: Text(t.pages.settings.general.ignoreBatteryOptimizations),
               subtitle: Text(t.pages.settings.general.ignoreBatteryOptimizationsMsg),
-              leading: const Icon(Icons.battery_saver_rounded),
+              leading: const BlizzardSystemSymbol(icon: Icons.battery_saver_rounded),
               onTap: () async {
                 await ref.read(batteryOptimizationNotifierProvider.notifier).requestToIgnore();
               },

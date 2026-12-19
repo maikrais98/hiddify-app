@@ -1,0 +1,2 @@
+"NSCameraUsageDescription" = "Luma uses the camera to scan QR codes for VPN profiles.";
+"NSPhotoLibraryUsageDescription" = "Luma reads QR codes for VPN profiles from photos you select.";

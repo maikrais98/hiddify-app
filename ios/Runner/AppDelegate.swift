@@ -16,6 +16,28 @@ import Flutter
     func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
         GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
         registerHandlers(engineBridge.pluginRegistry)
+        let registry = engineBridge.pluginRegistry
+        registry.registrar(forPlugin: "BlizzardNativeGlass")?.register(
+            BlizzardNativeGlassFactory(), withId: "app.blizzard/native-liquid-glass"
+        )
+        if let connectionControlRegistrar = registry.registrar(forPlugin: "BlizzardNativeConnectionControl") {
+            connectionControlRegistrar.register(
+                BlizzardNativeConnectionControlFactory(messenger: connectionControlRegistrar.messenger()),
+                withId: "app.blizzard/native-connection-control"
+            )
+        }
+        if let nativeTabBarRegistrar = registry.registrar(forPlugin: "BlizzardNativeTabBar") {
+            nativeTabBarRegistrar.register(
+                BlizzardNativeTabBarFactory(messenger: nativeTabBarRegistrar.messenger()),
+                withId: "app.blizzard/native-tab-bar"
+            )
+        }
+        if let environmentRegistrar = registry.registrar(forPlugin: "BlizzardEnvironment") {
+            BlizzardEnvironmentChannel.register(with: environmentRegistrar)
+        }
+        if let symbolsRegistrar = registry.registrar(forPlugin: "BlizzardSystemSymbols") {
+            BlizzardSystemSymbols.register(with: symbolsRegistrar)
+        }
     }
     
     func setupFileManager() {

@@ -1,10 +1,60 @@
 import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef AdaptiveMenuBuilder = Widget Function(BuildContext context, void Function() toggleVisibility, Widget? child);
+
+/// Transparent gap at each side of an anchored menu: MenuAnchor pushes a menu that does not fit under
+/// its button flush against the screen edge, so the gap keeps it clear of it, like the page's elements.
+const blizzardMenuEdgeGap = 12.0;
+
+MenuThemeData get blizzardPopupMenuTheme => const MenuThemeData(
+  style: MenuStyle(
+    backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+    surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
+    shadowColor: WidgetStatePropertyAll(Colors.transparent),
+    elevation: WidgetStatePropertyAll(0),
+    padding: WidgetStatePropertyAll(EdgeInsets.zero),
+  ),
+);
+
+/// Applies one material to an anchored menu, including all its items.
+class BlizzardPopupMenuSurface extends StatelessWidget {
+  const BlizzardPopupMenuSurface({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+    final viewport = MediaQuery.of(context);
+    // SubmenuButton lays out its child without a cross-axis constraint. Match
+    // MenuAnchor's available width, including its 8-point reserve on each side.
+    final width = viewport.size.width - viewport.padding.horizontal - 16;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width.clamp(0, double.infinity)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: blizzardMenuEdgeGap),
+        child: BlizzardPopupMaterial(radius: BlizzardRadii.menu, role: BlizzardPopupRole.menu, child: body),
+      ),
+    );
+  }
+}
 
 class AdaptiveMenuItem<T> {
   AdaptiveMenuItem({
@@ -56,6 +106,7 @@ class AdaptiveMenu extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final surfaced = theme.extension<BlizzardEligibility>()?.applied ?? false;
     Widget label(AdaptiveMenuItem item) {
       final subtitle = item.subtitle;
       if (subtitle == null) return Text(item.title);
@@ -82,7 +133,7 @@ class AdaptiveMenu extends HookConsumerWidget {
           final subItems = buildMenuItems(item.subItems!);
           menuItems.add(
             SubmenuButton(
-              menuChildren: subItems,
+              menuChildren: surfaced ? [BlizzardPopupMenuSurface(children: subItems)] : subItems,
               leadingIcon: item.leadingIcon,
               trailingIcon: item.trailingIcon,
               child: label(item),
@@ -115,6 +166,7 @@ class AdaptiveMenu extends HookConsumerWidget {
     // the menu opens, once it has been laid out.
     final systemBars = useState(const <DisplayFeature>[]);
 
+    final menuItems = buildMenuItems(items);
     final menu = MenuAnchor(
       builder: (context, controller, child) => builder(context, () {
         if (controller.isOpen) {
@@ -124,7 +176,7 @@ class AdaptiveMenu extends HookConsumerWidget {
           controller.open();
         }
       }, child),
-      menuChildren: buildMenuItems(items),
+      menuChildren: surfaced ? [BlizzardPopupMenuSurface(children: menuItems)] : menuItems,
       child: child,
     );
 
@@ -132,7 +184,7 @@ class AdaptiveMenu extends HookConsumerWidget {
     final mediaQuery = MediaQuery.of(context);
     return MediaQuery(
       data: mediaQuery.copyWith(displayFeatures: [...mediaQuery.displayFeatures, ...systemBars.value]),
-      child: menu,
+      child: surfaced ? MenuTheme(data: blizzardPopupMenuTheme, child: menu) : menu,
     );
   }
 

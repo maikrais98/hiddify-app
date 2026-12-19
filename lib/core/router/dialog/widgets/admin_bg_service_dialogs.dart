@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,7 +47,7 @@ class VpnAdminBgServiceDialog extends ConsumerWidget {
           ? (Icons.laptop_mac_outlined, d.waitingMac)
           : (Icons.computer_outlined, d.waitingLinux);
       final theme = Theme.of(context);
-      return AlertDialog(
+      return BlizzardAlertDialog(
         icon: const Icon(Icons.admin_panel_settings_outlined),
         title: Text(d.waitingTitle),
         content: ConstrainedBox(
@@ -79,7 +81,7 @@ class VpnAdminBgServiceDialog extends ConsumerWidget {
 
     // three modes side by side need more room than a dialog's usual width
     final wide = router && systemProxy;
-    return AlertDialog(
+    return BlizzardAlertDialog(
       constraints: wide ? const BoxConstraints(minWidth: AlertDialogConst.minWidth, maxWidth: 860) : null,
       icon: const Icon(Icons.shield_outlined),
       title: Text(d.title),
@@ -298,6 +300,7 @@ class _ModeCard extends StatelessWidget {
                 onPressed: () async {
                   final use = await showDialog<bool>(
                     context: context,
+                    animationStyle: BlizzardPopupTransition.styleOf(context),
                     builder: (context) => _ModeHelpDialog(icon: icon, title: title, help: help, action: action),
                   );
                   if (use ?? false) onTap();
@@ -453,7 +456,7 @@ class _ModeHelpDialog extends StatelessWidget {
       ],
     );
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       icon: Icon(icon),
       title: Text(title),
       content: ConstrainedBox(
@@ -518,7 +521,7 @@ class _ProxyAdminBgServiceDialogState extends ConsumerState<ProxyAdminBgServiceD
     final t = ref.watch(translationsProvider).requireValue;
     final d = t.dialogs.adminBgService.proxyNeedsAdmin;
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       title: Text(widget.elevationFailed ? d.elevationFailedTitle : d.title),
       content: SingleChildScrollView(
         child: SizedBox(
