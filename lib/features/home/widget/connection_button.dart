@@ -130,6 +130,11 @@ class ConnectionButton extends HookConsumerWidget {
         ? null
         : () => ref.read(dialogNotifierProvider.notifier).showCustomAlertFromErr(failure.present(t));
     final onHold = holdToStop ? stop : null;
+    final holdStatusChanges = useMemoized(() => ValueNotifier(0));
+    useEffect(() => holdStatusChanges.dispose, [holdStatusChanges]);
+    ref.listen(connectionNotifierProvider, (previous, next) {
+      if (previous != next) holdStatusChanges.value++;
+    });
 
     if (BlizzardPresentation.isActive(context)) {
       final statusLabel = look == _Look.disconnected ? t.dialogs.keepTags.offlineTitle : label;
@@ -204,7 +209,7 @@ class ConnectionButton extends HookConsumerWidget {
           _AuroraConnectionLens(
             action: action,
             state: state,
-            holdStatus: status,
+            holdStatusChanges: holdStatusChanges,
             stopLabel: t.connection.disconnect,
             onTap: onTap,
             onHold: onHold == null
@@ -382,7 +387,7 @@ class _AuroraConnectionLens extends StatefulWidget {
   const _AuroraConnectionLens({
     required this.action,
     required this.state,
-    required this.holdStatus,
+    required this.holdStatusChanges,
     required this.stopLabel,
     this.onTap,
     this.onHold,
@@ -390,7 +395,7 @@ class _AuroraConnectionLens extends StatefulWidget {
 
   final String action;
   final String state;
-  final AsyncValue<ConnectionStatus> holdStatus;
+  final Listenable holdStatusChanges;
   final String stopLabel;
   final VoidCallback? onTap;
   final VoidCallback? onHold;
@@ -416,6 +421,7 @@ class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
     _hold = AnimationController(vsync: this, duration: _holdDuration, animationBehavior: AnimationBehavior.preserve);
     _lifecycle = WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    widget.holdStatusChanges.addListener(_cancel);
   }
 
   @override
@@ -428,7 +434,12 @@ class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
   @override
   void didUpdateWidget(covariant _AuroraConnectionLens oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.onHold == null || widget.holdStatus != oldWidget.holdStatus) _cancel();
+    if (widget.holdStatusChanges != oldWidget.holdStatusChanges) {
+      oldWidget.holdStatusChanges.removeListener(_cancel);
+      widget.holdStatusChanges.addListener(_cancel);
+      _cancel();
+    }
+    if (widget.onHold == null) _cancel();
   }
 
   @override
@@ -447,6 +458,7 @@ class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
 
   @override
   void dispose() {
+    widget.holdStatusChanges.removeListener(_cancel);
     WidgetsBinding.instance.removeObserver(this);
     _hold.dispose();
     super.dispose();

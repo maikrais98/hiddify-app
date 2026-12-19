@@ -108,7 +108,9 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(_lens));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
+    // The core can emit a transition and return to the same status before Flutter draws a frame.
     connection.report(const Waiting());
+    connection.report(const Connecting());
     await tester.pump();
     await tester.pump(_hold);
     expect(_progress(tester), 0);
