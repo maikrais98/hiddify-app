@@ -58,7 +58,7 @@ class VerifyIOSBaselineIPATest < Minitest::Test
   def inspect_ipa(extra_extension: false, app_group: GROUP, extension_id: EXTENSION_ID, version: "0.1.0", build: "52",
                   signed: true, vpn_policy: true)
     Dir.mktmpdir("fixture-ipa-") do |dir|
-      app = File.join(dir, "Payload", "Hiddify.app")
+      app = File.join(dir, "Payload", "Luma.app")
       extension = File.join(app, "PlugIns", "HiddifyPacketTunnel.appex")
       FileUtils.mkdir_p(extension)
       FileUtils.mkdir_p(File.join(app, "PlugIns", "HiddifyWidget.appex")) if extra_extension

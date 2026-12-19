@@ -94,3 +94,5 @@ must bring the proxies back.
   (ping 0) stays.
 - Protocol: the first part of the proxy's display type (`VLESS` in `VLESS · XHTTP · REALITY`). `REALITY` is one of the choices, beside the protocols: it matches every proxy whose display type has a `REALITY` part (the core writes it, `ProxyDetail`, so no core field is needed).
 - Groups and the selected proxy always stay.
+
+The compact latency indicator uses three independent bars (three below 300 ms, two below 800 ms, one thereafter). Its separate test action exposes the measured delay to assistive technology. Reduced Motion and Low Power Mode keep its decorative cycle still.

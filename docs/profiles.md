@@ -170,3 +170,5 @@ deletion dialog labels its confirmation button Delete.
   it is merged into the settings by `ConfigOptionRepository.fullOptionsOverrided`
   ([settings.md](settings.md)).
 - The schema and its migrations: [lib/core/db/README.md](../lib/core/db/README.md).
+
+On iOS, Luma registers both the luma:// and hiddify:// profile links. Both use the same import confirmation and source handling.

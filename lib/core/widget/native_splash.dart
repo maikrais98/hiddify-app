@@ -4,13 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/utils/platform_utils.dart';
 
-const _logo = 'assets/images/logo.svg';
+final _logo = Assets.images.lumaMark.path;
 const _light = Color(0xFFFBF8FF);
 const _dark = Color(0xFF121318);
 
-/// The native splash, the Hiddify logo on the app's background, from the tap until the app shows its first
+/// The native splash, the Luma mark on the app's background, from the tap until the app shows its first
 /// screen. Removed once: removing it twice fails an assertion.
 ///
 /// Desktop has no native splash: the window is shown during bootstrap, long before the app's first screen,

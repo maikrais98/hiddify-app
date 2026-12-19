@@ -58,7 +58,9 @@ class QrCodeDialog extends HookConsumerWidget {
               const Gap(16),
               Text(title, style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
               const Gap(12),
-              Row(
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.end,
                 children: [
                   TextButton(
                     onPressed: () {
@@ -71,7 +73,6 @@ class QrCodeDialog extends HookConsumerWidget {
                       alignment: Alignment.center,
                     ),
                   ),
-                  const Spacer(),
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(MaterialLocalizations.of(context).closeButtonLabel),
@@ -1751,11 +1752,11 @@ class _QrCode extends HookConsumerWidget {
               height: logoSize,
               padding: EdgeInsets.all(logoSize * 0.18),
               decoration: BoxDecoration(
-                color: colors.primary,
+                color: const Color(0xFF050810),
                 borderRadius: BorderRadius.circular(logoSize * 0.3),
                 border: Border.all(color: Colors.white, width: 3),
               ),
-              child: Assets.images.logo.svg(colorFilter: ColorFilter.mode(colors.onPrimary, BlendMode.srcIn)),
+              child: Assets.images.lumaMark.svg(),
             ),
         ],
       ),

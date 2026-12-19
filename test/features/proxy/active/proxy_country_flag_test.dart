@@ -126,6 +126,66 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('DE.*IR')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('signal has three bars, latency semantics and a static testing state', (tester) async {
+    SharedPreferences.setMockInitialValues({'proxies_ping_style': 'signal'});
+    final container = ProviderContainer(
+      overrides: [
+        translationsProvider.overrideWith((ref) => AppLocale.en.buildSync()),
+        activeProfileProvider.overrideWith(_NoActiveProfile.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(sharedPreferencesProvider.future);
+
+    final signal = find.byKey(const ValueKey('proxy-signal-bars'));
+    List<Color> barColors() => tester
+        .widgetList<Container>(find.descendant(of: signal, matching: find.byType(Container)))
+        .map((bar) => (bar.decoration! as BoxDecoration).color!)
+        .toList();
+
+    Future<void> show(int delay, {bool testing = false}) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            builder: (context, child) =>
+                MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
+            home: Scaffold(
+              body: ProxyTile(
+                OutboundInfo(tag: 'Fixture', type: 'VLESS', urlTestDelay: delay),
+                selected: false,
+                onTap: () {},
+                testing: testing,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    for (final (delay, lit) in [(299, 3), (300, 2), (799, 2), (800, 1)]) {
+      await show(delay);
+      expect(tester.getSize(signal), const Size.square(13));
+      expect(barColors(), hasLength(3));
+      expect(barColors().where((color) => color.a == 1), hasLength(lit));
+      final ping = find.ancestor(of: signal, matching: find.byType(InkWell)).first;
+      expect(tester.getSize(ping).shortestSide, greaterThanOrEqualTo(44));
+      final target = find.ancestor(
+        of: signal,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.value == 'Delay: ${delay}ms',
+        ),
+      );
+      expect(target, findsOneWidget);
+    }
+    await show(299, testing: true);
+    final colors = barColors();
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(barColors(), colors);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _NoActiveProfile extends ActiveProfile {

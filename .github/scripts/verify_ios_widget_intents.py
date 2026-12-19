@@ -59,7 +59,7 @@ def verify_widget_intents(widget: Path) -> None:
 
 def main() -> None:
     if len(sys.argv) != 2:
-        fail("usage: verify_ios_widget_intents.py path/to/Hiddify.app")
+        fail("usage: verify_ios_widget_intents.py path/to/Luma.app")
     app = Path(sys.argv[1]).resolve()
     if not app.is_dir():
         fail(f"{app} is missing")

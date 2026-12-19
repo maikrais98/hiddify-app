@@ -169,6 +169,7 @@ flutter:
     # - assets/core/geoip.db
     # - assets/core/geosite.db
     - assets/images/logo.svg
+    - assets/images/luma_mark.svg
     - assets/images/blizzard_wave_envelope.png
     - assets/images/luma_aurora_glow.png
     - assets/images/luma_aurora_popup.png

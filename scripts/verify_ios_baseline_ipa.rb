@@ -236,7 +236,7 @@ module IosBaselineSignedEntitlements
       fail!("IPA_INVALID") if Dir.glob(File.join(dir, "**", "*"), File::FNM_DOTMATCH).any? { |p| File.symlink?(p) }
       apps = Dir.glob(File.join(dir, "Payload", "*.app"))
       fail!("APP_COUNT_MISMATCH") unless apps.length == 1
-      fail!("APP_PRODUCT_MISMATCH") unless File.basename(apps.first) == "Hiddify.app"
+      fail!("APP_PRODUCT_MISMATCH") unless File.basename(apps.first) == "Luma.app"
       extensions = Dir.glob(File.join(apps.first, "PlugIns", "*.appex"))
       fail!("EXTENSION_COUNT_MISMATCH") unless extensions.length == 1
       app, app_profile, app_info = inspect_bundle!(apps.first, app_identifier, version, build_number)

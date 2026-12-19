@@ -8,6 +8,7 @@ import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/core/widget/unique_keys_layout.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
@@ -19,7 +20,6 @@ import 'package:hiddify/features/proxy/widget/insecure_proxy.dart';
 import 'package:hiddify/features/proxy/widget/proxy_type_label.dart';
 import 'package:hiddify/features/proxy/widget/server_upgrade.dart';
 import 'package:hiddify/features/proxy/widget/upload_speed.dart';
-import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/utils/custom_loggers.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -60,13 +60,14 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final still = quiet || MediaQuery.disableAnimationsOf(context) || BlizzardEnvironment.lowPowerModeOf(context);
     final t = ref.watch(translationsProvider).requireValue;
     final style = ref.watch(proxyPingStyleNotifierProvider);
     final flagMode = ref.watch(proxyFlagNotifierProvider);
     final state = proxy.rowState;
     // pops play when a value arrives in this row, not when the row is first built or scrolled in
     final previousState = usePrevious(state);
-    final arrived = !quiet && previousState != null && previousState != state;
+    final arrived = !still && previousState != null && previousState != state;
     final previousHasIp = usePrevious(proxy.hasIp);
     final colors = _RowColors.of(context);
     // the proxy gave up, or rests: the row fades; of one that gave up the red word stays bright
@@ -107,8 +108,8 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
       child: !showPing
           ? const SizedBox.shrink()
           : testing
-          ? _Signal(_Logo.loading(colors.accent))
-          : _ping(context, state, style, colors, t, arrived: arrived),
+          ? _Signal(_SignalBars.loading(colors.accent))
+          : _ping(context, state, style, colors, t, arrived: arrived, still: still),
     );
 
     final tile = ListTile(
@@ -210,6 +211,15 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
           ? Semantics(
               button: testable,
               label: t.pages.proxies.testDelay,
+              value: switch ((testing, state)) {
+                (true, _) || (_, ProxyRowState.untested) => t.pages.proxies.delay.testing,
+                (_, ProxyRowState.ready) => t.pages.proxies.delay.result(delay: proxy.urlTestDelay),
+                (_, ProxyRowState.pingFailed) => t.pages.proxies.delay.timeout,
+                (_, ProxyRowState.resting) when ConnectionConst.isValidDelay(_lastDelay) =>
+                  '${t.pages.proxies.status.resting}, ${t.pages.proxies.delay.result(delay: _lastDelay)}',
+                (_, ProxyRowState.resting) => t.pages.proxies.status.resting,
+                _ => null,
+              },
               child: BlizzardTooltip(
                 message: t.pages.proxies.testDelay,
                 child: InkWell(
@@ -228,7 +238,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
                       child: Align(
                         widthFactor: 1,
                         heightFactor: 1,
-                        child: quiet ? ping : _switching(ping, const Duration(milliseconds: 250)),
+                        child: still ? ping : _switching(ping, const Duration(milliseconds: 250)),
                       ),
                     ),
                   ),
@@ -242,7 +252,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
       onLongPress: () async => await ref.read(dialogNotifierProvider.notifier).showProxyInfo(outboundInfo: proxy),
       horizontalTitleGap: 4,
     );
-    return _Quiet(quiet: quiet, child: tile);
+    return _Quiet(quiet: still, child: tile);
   }
 
   Widget _ping(
@@ -252,12 +262,13 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
     _RowColors colors,
     Translations t, {
     required bool arrived,
+    required bool still,
   }) {
     final delay = proxy.urlTestDelay;
     final number = style == ProxyPingStyle.number;
     // a value that just arrived pops in (value 1 starts the pop at its end: it only plays for
     // one that just arrived); in a quiet list it is just there
-    Widget pop(Widget child, Duration duration) => quiet
+    Widget pop(Widget child, Duration duration) => still
         ? child
         : child
               .animate(value: arrived ? 0 : 1)
@@ -267,16 +278,16 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
       ProxyRowState.ready => pop(
         number
             ? _PingNumber(delay, color: delayColor(context, delay))
-            : _Signal(_Logo.lit(delayColor(context, delay), bars: delay < 300 ? 3 : (delay < 800 ? 2 : 1))),
+            : _Signal(_SignalBars.lit(delayColor(context, delay), bars: delay < 300 ? 3 : (delay < 800 ? 2 : 1))),
         450.ms,
       ),
       ProxyRowState.pingFailed => pop(
         number
             ? Icon(Icons.close_rounded, size: 18, color: colors.red)
-            : _Signal(_Logo.lit(colors.red, bars: 0), badge: _Badge(colors.red, Icons.close_rounded)),
+            : _Signal(_SignalBars.lit(colors.red, bars: 0), badge: _Badge(colors.red, Icons.close_rounded)),
         350.ms,
       ),
-      ProxyRowState.untested => _Signal(_Logo.loading(colors.wait)),
+      ProxyRowState.untested => _Signal(_SignalBars.loading(colors.wait)),
       // asleep: nothing is coming, so nothing moves. Its last ping stays, dim, beside the moon
       // icon: of this run, else of the one before; a tap on it wakes and tests it
       ProxyRowState.resting => Tooltip(
@@ -293,14 +304,14 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
           ],
         ),
       ),
-      ProxyRowState.connecting || ProxyRowState.registering => _Signal(_Logo.loading(colors.accent)),
+      ProxyRowState.connecting || ProxyRowState.registering => _Signal(_SignalBars.loading(colors.accent)),
       ProxyRowState.searching => _Searching(colors.accent),
       // number style: the last ping stays, faded, while the flag wears the badge
       ProxyRowState.reconnecting when number =>
         delay > 0 && delay < 65535
             ? Opacity(opacity: .4, child: _PingNumber(delay, color: delayColor(context, delay)))
             : const SizedBox.shrink(),
-      ProxyRowState.reconnecting => _Signal(_Logo.loading(colors.amber), badge: _Badge(colors.amber, null)),
+      ProxyRowState.reconnecting => _Signal(_SignalBars.loading(colors.amber), badge: _Badge(colors.amber, null)),
       ProxyRowState.failed => pop(
         Text(
           t.pages.proxies.status.failed,
@@ -413,21 +424,21 @@ class _PingNumber extends StatelessWidget {
   );
 }
 
-/// The signal: the logo at the row end in every state, a badge on its top start corner.
+/// The signal at the row end, with an optional badge on its top start corner.
 class _Signal extends StatelessWidget {
-  const _Signal(this.logo, {this.badge});
-  final Widget logo;
+  const _Signal(this.bars, {this.badge});
+  final Widget bars;
   final Widget? badge;
 
   @override
   Widget build(BuildContext context) => Directionality(
     // a signal rises to the right, also in Persian
     textDirection: TextDirection.ltr,
-    // only the logo takes room, so the tap area hugs it; the badge sits over its top start corner
+    // only the signal takes room, so the tap area hugs it; the badge sits over its top start corner
     child: Stack(
       clipBehavior: Clip.none,
       children: [
-        logo,
+        bars,
         if (badge case final badge?) Positioned(left: -9, top: -5, child: badge),
       ],
     ),
@@ -515,13 +526,13 @@ class _PinBadge extends StatelessWidget {
   }
 }
 
-/// The Hiddify logo as the signal: its three columns light like a phone's three bars.
-class _Logo extends StatelessWidget {
-  const _Logo(this.colors);
+/// Three vertical bars visualize latency independently of the app mark.
+class _SignalBars extends StatelessWidget {
+  const _SignalBars(this.colors);
   final List<Color> colors;
 
   /// The first [bars] columns in [color], the rest faint.
-  factory _Logo.lit(Color color, {required int bars}) => _Logo([
+  factory _SignalBars.lit(Color color, {required int bars}) => _SignalBars([
     for (var b = 0; b < 3; b++)
       if (b < bars) color else color.withValues(alpha: .25),
   ]);
@@ -537,44 +548,31 @@ class _Logo extends StatelessWidget {
         return up * (1 - down);
       }
 
-      return _Logo([for (var b = 0; b < 3; b++) color.withValues(alpha: .25 + .65 * lit(b))]);
+      return _SignalBars([for (var b = 0; b < 3; b++) color.withValues(alpha: .25 + .65 * lit(b))]);
     },
   );
 
   static const size = 13.0;
 
-  // where the logo's columns split, as parts of its width (assets/images/logo.svg, 64 wide)
-  static const _cuts = [0.0, 17.6 / 64, 45.6 / 64, 1.0];
+  static const _heights = [5.0, 9.0, 13.0];
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
+    key: const ValueKey('proxy-signal-bars'),
     dimension: size,
-    child: Stack(
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        for (var b = 0; b < 3; b++)
-          ClipRect(
-            clipper: _ColumnClip(_cuts[b], _cuts[b + 1]),
-            child: Assets.images.logo.svg(
-              width: size,
-              height: size,
-              colorFilter: ColorFilter.mode(colors[b], BlendMode.srcIn),
-            ),
+        for (var index = 0; index < _heights.length; index++)
+          Container(
+            width: 3,
+            height: _heights[index],
+            decoration: BoxDecoration(color: colors[index], borderRadius: BorderRadius.circular(1)),
           ),
       ],
     ),
   );
-}
-
-class _ColumnClip extends CustomClipper<Rect> {
-  const _ColumnClip(this.from, this.to);
-  final double from;
-  final double to;
-
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(size.width * from, 0, size.width * to, size.height);
-
-  @override
-  bool shouldReclip(_ColumnClip old) => old.from != from || old.to != to;
 }
 
 /// Searching: a magnifier circling slowly.

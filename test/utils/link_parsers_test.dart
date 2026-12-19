@@ -2,49 +2,55 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hiddify/utils/link_parsers.dart';
 
 void main() {
-  group("LinkParser.deep - hiddify scheme", () {
-    test("path form uses the fragment as the name", () {
-      final link = LinkParser.deep("hiddify://import/https://sub.com/x#MyProfile");
-      expect(link, isNotNull);
-      expect(link!.url, equals("https://sub.com/x"));
-      expect(link.name, equals("MyProfile"));
-    });
+  for (final scheme in ['luma', 'hiddify']) {
+    group("LinkParser.deep - $scheme scheme", () {
+      test("missing payload returns null", () {
+        expect(LinkParser.parse("$scheme://install-config"), isNull);
+      });
 
-    test("path form without a fragment has an empty name", () {
-      final link = LinkParser.deep("hiddify://import/https://sub.com/x");
-      expect(link, isNotNull);
-      expect(link!.url, equals("https://sub.com/x"));
-      expect(link.name, equals(""));
-    });
+      test("path form uses the fragment as the name", () {
+        final link = LinkParser.deep("$scheme://import/https://sub.com/x#MyProfile");
+        expect(link, isNotNull);
+        expect(link!.url, equals("https://sub.com/x"));
+        expect(link.name, equals("MyProfile"));
+      });
 
-    test("path form keeps the inner query string", () {
-      final link = LinkParser.deep("hiddify://import/https://sub.com/x?token=abc#Name");
-      expect(link, isNotNull);
-      expect(link!.url, equals("https://sub.com/x?token=abc"));
-      expect(link.name, equals("Name"));
-    });
+      test("path form without a fragment has an empty name", () {
+        final link = LinkParser.deep("$scheme://import/https://sub.com/x");
+        expect(link, isNotNull);
+        expect(link!.url, equals("https://sub.com/x"));
+        expect(link.name, equals(""));
+      });
 
-    test("url-param form falls back to the fragment for the name (#8)", () {
-      final link = LinkParser.deep("hiddify://install-config?url=https%3A%2F%2Fsub.com%2Fx#MyProfile");
-      expect(link, isNotNull);
-      expect(link!.url, equals("https://sub.com/x"));
-      expect(link.name, equals("MyProfile"));
-    });
+      test("path form keeps the inner query string", () {
+        final link = LinkParser.deep("$scheme://import/https://sub.com/x?token=abc#Name");
+        expect(link, isNotNull);
+        expect(link!.url, equals("https://sub.com/x?token=abc"));
+        expect(link.name, equals("Name"));
+      });
 
-    test("url-param form prefers an explicit name= over the fragment", () {
-      final link = LinkParser.deep("hiddify://install-config?url=https%3A%2F%2Fsub.com%2Fx&name=Explicit#Fragment");
-      expect(link, isNotNull);
-      expect(link!.url, equals("https://sub.com/x"));
-      expect(link.name, equals("Explicit"));
-    });
+      test("url-param form falls back to the fragment for the name (#8)", () {
+        final link = LinkParser.deep("$scheme://install-config?url=https%3A%2F%2Fsub.com%2Fx#MyProfile");
+        expect(link, isNotNull);
+        expect(link!.url, equals("https://sub.com/x"));
+        expect(link.name, equals("MyProfile"));
+      });
 
-    test("url-param form with neither name= nor fragment has an empty name", () {
-      final link = LinkParser.deep("hiddify://install-config?url=https%3A%2F%2Fsub.com%2Fx");
-      expect(link, isNotNull);
-      expect(link!.url, equals("https://sub.com/x"));
-      expect(link.name, equals(""));
+      test("url-param form prefers an explicit name= over the fragment", () {
+        final link = LinkParser.deep("$scheme://install-config?url=https%3A%2F%2Fsub.com%2Fx&name=Explicit#Fragment");
+        expect(link, isNotNull);
+        expect(link!.url, equals("https://sub.com/x"));
+        expect(link.name, equals("Explicit"));
+      });
+
+      test("url-param form with neither name= nor fragment has an empty name", () {
+        final link = LinkParser.deep("$scheme://install-config?url=https%3A%2F%2Fsub.com%2Fx");
+        expect(link, isNotNull);
+        expect(link!.url, equals("https://sub.com/x"));
+        expect(link.name, equals(""));
+      });
     });
-  });
+  }
 
   group("LinkParser.deep - other panel schemes", () {
     test("v2ray with a url param", () {

@@ -179,3 +179,5 @@ from that ID. Profile and Release use automatic signing for the Luma team. Suppl
 version and build number to Runner and the tunnel when archiving. The local IPA verifier
 (`scripts/verify_ios_baseline_ipa.rb`) checks `Payload/Hiddify.app`, its packet tunnel, the shared
 App Group and the signatures against their provisioning profiles.
+
+The iOS Runner product is Luma.app. New VPN configurations take their display name from the app display name. The existing bundle and tunnel identifiers still identify the same app and extension.

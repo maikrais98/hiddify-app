@@ -292,7 +292,7 @@
         "share": "Share",
         "edit": "Edit",
         "shareTitle": "Share proxy",
-        "configHint": "This proxy alone, and any proxy it connects through. Hiddify imports it like any config.",
+        "configHint": "This proxy alone, and any proxy it connects through. Luma imports it like any config.",
         "editTitle": "Edit as a new profile",
         "editMsg": "“${name}” is copied to a new profile that you can edit. The original stays as it is, since a subscription replaces its proxies on every update.",
         "editConfirm": "Copy and edit",
@@ -414,7 +414,7 @@
         "unsupported": "This desktop doesn’t let apps capture the screen. Save the QR code as an image and add it with File.",
         "permission": {
           "title": "Allow screen recording",
-          "message": "Turn on Hiddify in System Settings.",
+          "message": "Turn on Luma in System Settings.",
           "openSettings": "Open Settings"
         }
       },
@@ -470,7 +470,7 @@
         "unlock": "Unlock with password",
         "unlockMsg": "Enter the decryption password the provider gave you to turn this profile into a normal one.",
         "unlocked": "The profile is now a normal profile",
-        "cannotOpen": "This build of Hiddify cannot open configs encrypted for the app. Use an official build.",
+        "cannotOpen": "This build of Luma cannot open configs encrypted for the app. Use an official build.",
         "notALinkOrConfig": "The encrypted content could not be opened: ${reason}",
         "persian": "Persian",
         "english": "English",
@@ -1286,9 +1286,9 @@
           "sni": "SNI spoof (experimental)",
           "off": "Off",
           "method": "SNI spoof method",
-          "needsAdmin": "Needs administrator (root) permission. Hiddify asks for it when you connect, unless you chose to connect without it; without it the SNI spoof stays off.",
-          "needsRoot": "Needs root permission, which Hiddify does not have on this device: the SNI spoof stays off.",
-          "needsVpnMode": "Needs root permission, which Hiddify has only in VPN mode: in proxy mode the SNI spoof stays off.",
+          "needsAdmin": "Needs administrator (root) permission. Luma asks for it when you connect, unless you chose to connect without it; without it the SNI spoof stays off.",
+          "needsRoot": "Needs root permission, which Luma does not have on this device: the SNI spoof stays off.",
+          "needsVpnMode": "Needs root permission, which Luma has only in VPN mode: in proxy mode the SNI spoof stays off.",
           "ttl": "SNI spoof TTL",
           "ttlDefault": "Default (8)",
           "fakeTtlInfo": "fake-ttl needs no root permission. The fake is sent with a small TTL so it never reaches the server: set the TTL lower than the number of hops to the server. If connections fail, lower it.",
@@ -1580,7 +1580,7 @@
         "disconnectedMsg": "The test checks what sites can learn about you while you’re connected.",
         "waiting": "Waiting for the connection…",
         "noTestPort": "The test can’t reach the connection",
-        "noTestPortMsg": "Android keeps Hiddify itself outside the VPN, so the test goes through a private port of the connection, and it didn’t open. Reconnect, then test again."
+        "noTestPortMsg": "Android keeps Luma itself outside the VPN, so the test goes through a private port of the connection, and it didn’t open. Reconnect, then test again."
       },
       "route": {
         "you": "You",
@@ -1625,7 +1625,7 @@
         "leakTipProxy": "In proxy mode, apps that aren’t set to use the proxy look up names themselves. VPN mode sends the DNS of every app through the proxy.",
         "leakTipVpn": "Names are looked up outside the proxy. Set the remote DNS to a public server, such as 1.1.1.1.",
         "notAnswered": "Your DNS server isn’t the one answering",
-        "notAnsweredTip": "${server} didn’t answer through your proxy, so Hiddify asked a fallback DNS server. Your lookups still go through the proxy. Check the address, or pick another DNS server.",
+        "notAnsweredTip": "${server} didn’t answer through your proxy, so Luma asked a fallback DNS server. Your lookups still go through the proxy. Check the address, or pick another DNS server.",
         "yourServer": "Your DNS server",
         "answered": "Answers your lookups, through your proxy",
         "notAnsweredShort": "Didn’t answer: a fallback server did",
@@ -1720,7 +1720,7 @@
         "open": "Open in torrent app",
         "port": "Port ${port}",
         "unsureTip": "If ${org} is your internet provider, your torrent client goes around the proxy.",
-        "leakTip": "Your torrent client goes around the proxy. Use VPN mode, or set the client’s proxy to Hiddify’s local proxy.",
+        "leakTip": "Your torrent client goes around the proxy. Use VPN mode, or set the client’s proxy to Luma’s local proxy.",
         "noAnswer": "ipleak.net didn’t answer. Trying again…"
       },
       "services": {
@@ -1798,7 +1798,7 @@
         "vpn": "Runs in VPN mode with strict routes, so every app goes through the tunnel.",
         "region": "Sites of your region go through the proxy too, not around it.",
         "customRouting": "Custom routing is on: sites of your region and those your routing rules send direct go around the proxy and see your own IP.",
-        "drop": "While the VPN connects, and if it drops or Hiddify stops by itself, traffic is blocked instead of going out directly."
+        "drop": "While the VPN connects, and if it drops or Luma stops by itself, traffic is blocked instead of going out directly."
       },
       "options": "Options",
       "firewall": "Firewall block",
@@ -1822,12 +1822,12 @@
       "quick": "Show in quick settings",
       "quickSubtitle": "Always shown there while it's on.",
       "alwaysOn": "Always-on VPN",
-      "alwaysOnSubtitle": "Also turn on Block connections without VPN in Android's settings, so traffic stays blocked even when Hiddify isn't running.",
+      "alwaysOnSubtitle": "Also turn on Block connections without VPN in Android's settings, so traffic stays blocked even when Luma isn't running.",
       "leakTest": "Check for leaks",
       "leakTestSubtitle": "See what sites can learn about you",
       "warning": {
         "title": "Turn on the kill switch?",
-        "intro": "Hiddify will keep every byte inside the VPN. That also means:",
+        "intro": "Luma will keep every byte inside the VPN. That also means:",
         "noInternet": "If the VPN drops or can't connect, you have no internet until it connects again or you turn the kill switch off.",
         "vpnMode": "VPN mode is required and can't be changed while it's on.",
         "admin": "On this computer it runs with administrator rights, to keep a firewall rule in place.",
@@ -1840,7 +1840,7 @@
       "bySystemSubtitle": "Apple's VPN sends all traffic into the tunnel and blocks it while the tunnel is down. No firewall rule or administrator rights needed.",
       "releaseFailed": {
         "title": "The firewall is still on",
-        "msg": "Hiddify couldn't remove the kill switch firewall, so your internet may still be blocked. Hiddify keeps trying in the background. Try again now?",
+        "msg": "Luma couldn't remove the kill switch firewall, so your internet may still be blocked. Luma keeps trying in the background. Try again now?",
         "retry": "Try again"
       }
     }
@@ -1925,7 +1925,7 @@
       "updateNow": "Update now",
       "downloading": "Downloading…",
       "installing": "Starting the installer…",
-      "allowInstall": "Allow Hiddify to install apps in the settings that opened, then try again.",
+      "allowInstall": "Allow Luma to install apps in the settings that opened, then try again.",
       "failed": "The update could not be installed.",
       "openPage": "Open the release page",
       "tryAgain": "Try again"
@@ -1959,7 +1959,7 @@
       },
       "addProfileFromFilesWarning": {
         "title": "Add profiles from files?",
-        "message": "These files were opened with Hiddify:\n${names}\nAdd them as profiles?"
+        "message": "These files were opened with Luma:\n${names}\nAdd them as profiles?"
       },
       "importRouteRuleByDeepLinkWarning": {
         "title": "Import route rule?",
@@ -1976,7 +1976,7 @@
         "someApps": "Browsers and most apps",
         "switched": "Switched to system proxy mode. You can change it in Settings.",
         "waitingTitle": "Waiting for administrator permission",
-        "waitingMsg": "Hiddify is waiting for you to allow VPN mode.",
+        "waitingMsg": "Luma is waiting for you to allow VPN mode.",
         "waitingWhere": "In the window that opened:",
         "waitingWindows": "Click “Yes”.",
         "waitingMac": "Enter your Mac password and confirm.",
@@ -1993,22 +1993,22 @@
         "helpProsTitle": "Good points",
         "helpConsTitle": "Keep in mind",
         "helpVpn": {
-          "what": "Hiddify adds a virtual network to your computer, and every app's internet traffic goes through it on its own: browsers, Telegram, games, updates and the rest. Nothing has to be set up in each app.",
+          "what": "Luma adds a virtual network to your computer, and every app's internet traffic goes through it on its own: browsers, Telegram, games, updates and the rest. Nothing has to be set up in each app.",
           "pros": [
-            "Every app goes through Hiddify, with no settings in each app.",
+            "Every app goes through Luma, with no settings in each app.",
             "Apps that ignore proxy settings, such as Telegram and games, work too.",
-            "Name lookups (DNS) go through Hiddify as well, so sites blocked that way open too."
+            "Name lookups (DNS) go through Luma as well, so sites blocked that way open too."
           ],
           "cons": [
-            "The first time, your computer asks for administrator permission, to install Hiddify's background service. After that it connects without asking.",
+            "The first time, your computer asks for administrator permission, to install Luma's background service. After that it connects without asking.",
             "Turn off other VPN apps while you use it: two at once get in each other's way."
           ]
         },
         "helpSystemProxy": {
-          "what": "Hiddify changes your computer's proxy setting. Apps that follow that setting, such as web browsers, send their traffic through Hiddify; the rest connect directly, as if Hiddify were off.",
+          "what": "Luma changes your computer's proxy setting. Apps that follow that setting, such as web browsers, send their traffic through Luma; the rest connect directly, as if Luma were off.",
           "pros": [
             "No administrator permission needed.",
-            "Quick to turn on and off, and Hiddify puts the setting back when you disconnect.",
+            "Quick to turn on and off, and Luma puts the setting back when you disconnect.",
             "Works next to other network tools on your computer."
           ],
           "cons": [
@@ -2020,9 +2020,9 @@
         "routerCovers": "This computer and the devices that use it as their gateway",
         "useRouter": "Use router mode",
         "helpRouter": {
-          "what": "VPN mode for a whole network: Hiddify also carries the traffic of the phones, TVs and computers whose gateway is this computer, with nothing to set up on them.",
+          "what": "VPN mode for a whole network: Luma also carries the traffic of the phones, TVs and computers whose gateway is this computer, with nothing to set up on them.",
           "pros": [
-            "Every device behind this computer goes through Hiddify.",
+            "Every device behind this computer goes through Luma.",
             "Uses nftables, so it is fast and keeps working for apps that ignore proxies."
           ],
           "cons": [
@@ -2224,18 +2224,18 @@
       "scrubSecrets": "Removing IPs, domains and keys",
       "encryptingLogs": "Encrypting logs",
       "notEncrypted": "Logs are not encrypted",
-      "title": "Hiddify crashed last time",
+      "title": "Luma crashed last time",
       "msg": "Send a report so we can fix it. The logs come along.",
       "sendHiddify": "Send to Hiddify",
       "sendHiddifyMsg": "The app uploads the report itself",
       "sent": "Report sent. Thank you!",
       "sendFailed": "Could not send the report. Try email or Telegram instead.",
-      "subject": "Hiddify crash report",
+      "subject": "Luma crash report",
       "problemTitle": "Report a problem",
       "problemMsg": "Tell us what went wrong. The logs come along.",
       "description": "What happened? (optional)",
       "descriptionHint": "What you did, what you expected, what you saw instead",
-      "problemSubject": "Hiddify problem report",
+      "problemSubject": "Luma problem report",
       "back": "Back",
       "chooseHow": "How do you want to send it?",
       "steps": {
@@ -2270,7 +2270,7 @@
         "step1Msg": "It turns itself off after that",
         "step2": "Connect again and make the problem happen",
         "step2Msg": "Do exactly what you did when it went wrong",
-        "step2Connected": "Hiddify reconnects by itself to start logging. Now do what went wrong before.",
+        "step2Connected": "Luma reconnects by itself to start logging. Now do what went wrong before.",
         "step3": "Come back here and send your report",
         "step3Msg": "Report a problem again, then describe what you saw",
         "privacy": "IPs, domains and keys are removed before anything leaves your device. Logging returns to normal after $minutes minutes.",
@@ -2356,7 +2356,7 @@
         "Open the app's proxy settings",
         "Choose SOCKS5 or HTTP",
         "Enter the values below · tap to copy",
-        "Keep Hiddify connected"
+        "Keep Luma connected"
       ],
       "hint": "Proxy mode · how to use",
       "setPassword": "Set password",
@@ -2377,16 +2377,16 @@
     },
     "dbNewerThanApp": {
       "title": "Saved data is from a newer version",
-      "msg": "Your profiles and settings were saved by a newer version of Hiddify, and this older version cannot read them. Install the latest version to keep them, or delete them to use this version.",
+      "msg": "Your profiles and settings were saved by a newer version of Luma, and this older version cannot read them. Install the latest version to keep them, or delete them to use this version.",
       "deleteData": "Wipe data",
       "deleteConfirm": "The saved data is wiped. Your subscriptions and local profiles are added back where possible; anything else saved by the newer version is lost.",
       "downloadLatest": "Download latest version"
     },
     "dbBroken": {
       "title": "Saved data can't be opened",
-      "msg": "Hiddify couldn't open its saved profiles. Wipe the saved data to start again: your subscriptions and local profiles are added back where possible, and your settings are kept.",
+      "msg": "Luma couldn't open its saved profiles. Wipe the saved data to start again: your subscriptions and local profiles are added back where possible, and your settings are kept.",
       "wipeData": "Wipe data",
-      "wipeConfirm": "The saved data is wiped and Hiddify starts again. Profiles that can still be read are added back; the rest can't be recovered.",
+      "wipeConfirm": "The saved data is wiped and Luma starts again. Profiles that can still be read are added back; the rest can't be recovered.",
       "copyError": "Copy error"
     },
     "telegramChannel": {
@@ -2424,8 +2424,8 @@
     "errorDetails": "Error details",
     "reconnect": "Reconnect",
     "reconnectMsg": "Reconnecting to apply changes…",
-    "linkConnectAsk": "A link asks Hiddify to connect. Connect now?",
-    "linkDisconnectAsk": "A link asks Hiddify to disconnect. Disconnect now?",
+    "linkConnectAsk": "A link asks Luma to connect. Connect now?",
+    "linkDisconnectAsk": "A link asks Luma to disconnect. Disconnect now?",
     "health": {
       "title": "Connection check",
       "allGood": "Your traffic gets through",
@@ -2477,11 +2477,11 @@
         },
         "unreadable": {
           "title": "No server found in the subscription",
-          "why": "Hiddify could not read any server in what it received."
+          "why": "Luma could not read any server in what it received."
         },
         "tips": [
           "Get the link again from your VPN provider and copy it whole",
-          "The link may be made for another app: ask your VPN provider for a link that works in Hiddify"
+          "The link may be made for another app: ask your VPN provider for a link that works in Luma"
         ],
         "received": "What was received",
         "headers": "Headers",

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 bundle_id="apple.hiddify.com"
-app_bundle="build/ios/iphonesimulator/Hiddify.app"
+app_bundle="build/ios/iphonesimulator/Luma.app"
 
 make ios-simulator-validate
 
