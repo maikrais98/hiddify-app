@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VERIFIER = ROOT / "scripts/verify_reference_release_approval.py"
 UI51_SOURCE = "f8ab45ab9fbf8aadce801b314dce2372cc1b8a9a"
-BUILD52_SOURCE = "cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c"
-BUILD52_TREE = "05b4bf6415e8115f8a3a40feefe1689bec2356e7"
+BUILD52_SOURCE = "3e62bd56bf31549e834f4f22fbc7743278a936f3"
+BUILD52_TREE = "88e7a087f3d0cc71f04a861235273f7c47bb129c"
 
 
 class Ui51ReferenceReleaseTest(unittest.TestCase):

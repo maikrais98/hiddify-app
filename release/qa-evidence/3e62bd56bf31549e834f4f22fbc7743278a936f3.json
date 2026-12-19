@@ -1,0 +1,67 @@
+{
+  "schema": "luma-qa-evidence/v2",
+  "qa_profile": "hiddify610-build52",
+  "source_sha": "3e62bd56bf31549e834f4f22fbc7743278a936f3",
+  "source_tree": "88e7a087f3d0cc71f04a861235273f7c47bb129c",
+  "source_tree_sha": "88e7a087f3d0cc71f04a861235273f7c47bb129c",
+  "native_captures": {
+    "screenshots": 0,
+    "videos": 0
+  },
+  "native_acceptance": "pending-testflight-install",
+  "historical_qa_evidence_reused": false,
+  "delivery": "testflight",
+  "app_store_submission": false,
+  "build_defines": {
+    "BLIZZARD_VISUALS": true
+  },
+  "automated": {
+    "full_flutter": {
+      "passed": 1039,
+      "failed": 0,
+      "skipped": 0
+    },
+    "analyze": {
+      "errors": 0,
+      "warnings": 0,
+      "new_issues": 0,
+      "upstream_info_baseline": 57,
+      "current_infos": 56
+    },
+    "release_contracts": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0,
+      "suites": 4,
+      "assertions": 150
+    }
+  },
+  "native_archive": {
+    "kind": "unsigned-arm64-build",
+    "compiled": true,
+    "xcode": "27.2 (27B52)",
+    "sdk": "iphoneos27.2",
+    "status": "succeeded",
+    "errors": 0,
+    "warnings": 0
+  },
+  "native_build_checks": {
+    "final_build_mode": "restored ios/Podfile.lock to upstream Hiddify v6.1.0 (3a662ae) to match GitHub Actions xcode-27 CocoaPods 1.17.0; Dart/Swift/native code identical to cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c (verified in CI run 50526609063 and local Xcode 27.2 unsigned arm64 build)",
+    "app": "Hiddify.app",
+    "extensions": [
+      "HiddifyPacketTunnel.appex"
+    ],
+    "architecture": "arm64",
+    "version": "0.1.0",
+    "build_number": 52,
+    "signed": false,
+    "podfile_lock_verified": true,
+    "source_sha": "3e62bd56bf31549e834f4f22fbc7743278a936f3"
+  },
+  "core": {
+    "version": "6.1.0",
+    "archive_sha256": "4e38009c17e2383ae51ad70778fee3d240ee0783d751fd5424a666c023afb02b",
+    "archive_size": 174032038,
+    "manifest_sha256": "75f8d34c47d8cee2d5e29a22c34aebe0846f90c80645aef7b540e8b90b9690c2"
+  }
+}

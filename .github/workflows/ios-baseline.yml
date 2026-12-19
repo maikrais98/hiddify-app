@@ -6,7 +6,7 @@ on:
       sourceSHA:
         description: Exact reviewed source commit (metadata uses its separate historical source pin)
         required: true
-        default: cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c
+        default: 3e62bd56bf31549e834f4f22fbc7743278a936f3
         type: string
       version:
         description: Fixed marketing version
@@ -48,10 +48,10 @@ on:
 permissions: {}
 
 env:
-  SOURCE_TREE: 05b4bf6415e8115f8a3a40feefe1689bec2356e7
+  SOURCE_TREE: 88e7a087f3d0cc71f04a861235273f7c47bb129c
   ANALYZER_BASELINE_SHA256: dad82d0a84819e963d1c078bf6960c1bbc0400d70b955f9fc48fdd3984350b56
-  QA_EVIDENCE_SHA256: 35e832d99c609f1019d3d1bd5aff35605082d2fef835b5bd1cccbcbca3bfc9ab
-  EXPECTED_REFERENCE_APPROVAL_SHA256: 8e2e0778428deeecefe1be5278745477b9348920ec48537bb96d2a407688e308
+  QA_EVIDENCE_SHA256: 145033d856e3a093207267999a518902c2419f66959ddfe8d936be44f5454c84
+  EXPECTED_REFERENCE_APPROVAL_SHA256: 0255669b62e397f48cd2d187ff0297ad14801b0ba24da00ccb2452b817746530
   INVENTORY_SCRIPT_SHA256: 008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7
   UPSTREAM_INFO_BASELINE_COUNT: "57"
   FULL_FLUTTER_MIN_PASSED: "1039"
@@ -81,7 +81,7 @@ jobs:
           SOURCE_SHA: ${{ inputs.sourceSHA }}
           OPERATION: ${{ inputs.operation }}
           TRUSTED_SOURCE_SHA: 3fb04c73f94c1174a668842ec3e50190abef6e6a
-          TRUSTED_RELEASE_SOURCE_SHA: cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c
+          TRUSTED_RELEASE_SOURCE_SHA: 3e62bd56bf31549e834f4f22fbc7743278a936f3
         run: |
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR_CODE=INVALID_SOURCE_SHA"; exit 1; }
           [[ "$TRUSTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR_CODE=INVALID_TRUSTED_SOURCE_SHA"; exit 1; }
@@ -243,7 +243,7 @@ jobs:
           REQUESTED_SOURCE_SHA: ${{ inputs.sourceSHA }}
           REQUESTED_VERSION: ${{ inputs.version }}
           REQUESTED_BUILD_NUMBER: ${{ inputs.buildNumber }}
-          EXPECTED_SOURCE_SHA: cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c
+          EXPECTED_SOURCE_SHA: 3e62bd56bf31549e834f4f22fbc7743278a936f3
           EXPECTED_VERSION: 0.1.0
           EXPECTED_MINIMUM_BUILD_NUMBER: "52"
           EXPECTED_APPROVER: maikrais98
