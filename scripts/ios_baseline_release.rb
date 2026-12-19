@@ -519,6 +519,7 @@ module IOSBaselineRelease
 
     def wait_for_delivery!(app_id, group)
       build = wait_for_valid_build!(app_id)
+      ensure_exact_tester!(group.fetch("id"))
       ensure_assignment!(group.fetch("id"), build.fetch("id"))
       beta_state = wait_for_ready_state!(build.fetch("id"))
       unless assigned?(group.fetch("id"), build.fetch("id"))

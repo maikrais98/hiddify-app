@@ -6,6 +6,7 @@ require_relative "../../scripts/ios_baseline_release"
 class IOSBaselineReleaseTest < Minitest::Test
   class AppleFixture
     attr_reader :requests
+    attr_writer :tester_joins_after_processing
 
     def initialize
       @requests = []
@@ -29,10 +30,11 @@ class IOSBaselineReleaseTest < Minitest::Test
       when "/v1/betaGroups"
         [{ id: "group", attributes: { isInternalGroup: true } }]
       when "/v1/betaGroups/group/betaTesters"
-        [{ id: "tester" }]
+        @extra_tester ? [{ id: "tester" }, { id: "other" }] : [{ id: "tester" }]
       when "/v1/preReleaseVersions"
         [{ id: "version", attributes: { version: "0.1.0", platform: "IOS" } }]
       when "/v1/builds"
+        @extra_tester = @tester_joins_after_processing
         [{ id: "build", attributes: { version: "52", processingState: "VALID" } }]
       when "/v1/betaGroups/group/builds"
         @assigned ? [{ id: "build" }] : []
@@ -82,6 +84,14 @@ class IOSBaselineReleaseTest < Minitest::Test
       assert_equal "RESUME_CONFIRMATION_REQUIRED", error.code
       assert_empty @apple.requests
     end
+  end
+
+  def test_resume_rechecks_tester_before_assigning_the_processed_build
+    @env["RESUME_CONFIRMATION"] = "52"
+    @apple.tester_joins_after_processing = true
+    error = assert_raises(IOSBaselineRelease::SafeError) { run_operation("resume") }
+    assert_equal "TESTER_MEMBERSHIP_MISMATCH", error.code
+    assert_equal ["GET"], @apple.requests.map(&:first).uniq
   end
 
   def test_confirmed_resume_assigns_once_and_status_reports_readiness
