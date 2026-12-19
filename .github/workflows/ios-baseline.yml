@@ -6,7 +6,7 @@ on:
       sourceSHA:
         description: Exact reviewed source commit (metadata uses its separate historical source pin)
         required: true
-        default: f59171fd64f0fb029ada8ac514df7ec6bee20d11
+        default: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
         type: string
       version:
         description: Fixed marketing version
@@ -26,6 +26,14 @@ on:
         description: Re-enter the exact build number to confirm TestFlight assignment with resume
         required: false
         type: string
+      resumeUploadRunId:
+        description: Completed upload run on main containing the receipt for the exact build
+        required: false
+        type: string
+      resumeIpaSHA256:
+        description: SHA-256 from the signed IPA provenance for that upload run
+        required: false
+        type: string
       operation:
         description: Read status or metadata, upload once, or confirm assignment of an existing build
         required: true
@@ -40,7 +48,15 @@ on:
 permissions: {}
 
 env:
-  SOURCE_TREE: c72732772a281b568b0ec9091809c959f2985f65
+  SOURCE_TREE: 980e973db6d082537a50e4e2dbb3fe3a3aa46a88
+  ANALYZER_BASELINE_SHA256: dad82d0a84819e963d1c078bf6960c1bbc0400d70b955f9fc48fdd3984350b56
+  QA_EVIDENCE_SHA256: af9ce33dfea1b16cd9822dbc67e17fe57adaca4378fa8baf33ccf647412353f1
+  REFERENCE_APPROVAL_SHA256: 67c94edf37c381b8915554166bf1d8bd18a61a0a51eab952bcd90ed01d44b6bb
+  INVENTORY_SCRIPT_SHA256: 008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7
+  UPSTREAM_INFO_BASELINE_COUNT: "57"
+  FULL_FLUTTER_MIN_PASSED: "1039"
+  FULL_FLUTTER_SKIPPED: "0"
+  APP_CONTRACT_RUNS: "25"
   FLUTTER_VERSION: '3.50.3'
   FLUTTER_FRAMEWORK_REVISION: 493b58a7f990b9f69491a0116208c713946ece77
   COCOAPODS_VERSION: '1.17.0'
@@ -65,7 +81,7 @@ jobs:
           SOURCE_SHA: ${{ inputs.sourceSHA }}
           OPERATION: ${{ inputs.operation }}
           TRUSTED_SOURCE_SHA: 3fb04c73f94c1174a668842ec3e50190abef6e6a
-          TRUSTED_RELEASE_SOURCE_SHA: f59171fd64f0fb029ada8ac514df7ec6bee20d11
+          TRUSTED_RELEASE_SOURCE_SHA: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
         run: |
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR_CODE=INVALID_SOURCE_SHA"; exit 1; }
           [[ "$TRUSTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR_CODE=INVALID_TRUSTED_SOURCE_SHA"; exit 1; }
@@ -82,6 +98,8 @@ jobs:
           BUILD_NUMBER: ${{ inputs.buildNumber }}
           OPERATION: ${{ inputs.operation }}
           RESUME_CONFIRMATION: ${{ inputs.resumeConfirmation }}
+          RESUME_UPLOAD_RUN_ID: ${{ inputs.resumeUploadRunId }}
+          RESUME_IPA_SHA256: ${{ inputs.resumeIpaSHA256 }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "ERROR_CODE=INVALID_VERSION"; exit 1; }
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "ERROR_CODE=INVALID_BUILD_NUMBER"; exit 1; }
@@ -89,9 +107,12 @@ jobs:
             test "$VERSION" = "0.1.0" || { echo "ERROR_CODE=UNAPPROVED_VERSION"; exit 1; }
             test "$BUILD_NUMBER" -ge 52 || { echo "ERROR_CODE=BUILD_BELOW_APPROVED_MINIMUM"; exit 1; }
           fi
-          if [[ "$OPERATION" == "resume" && "$RESUME_CONFIRMATION" != "$BUILD_NUMBER" ]]; then
-            echo "ERROR_CODE=RESUME_CONFIRMATION_REQUIRED"
-            exit 1
+          if [[ "$OPERATION" == "resume" ]]; then
+            [[ "$RESUME_CONFIRMATION" == "$BUILD_NUMBER" ]] || { echo "ERROR_CODE=RESUME_CONFIRMATION_REQUIRED"; exit 1; }
+            [[ "$RESUME_UPLOAD_RUN_ID" =~ ^[1-9][0-9]*$ && "$RESUME_IPA_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
+              echo "ERROR_CODE=RESUME_UPLOAD_RECEIPT_REQUIRED"
+              exit 1
+            }
           fi
       - name: Check out the pinned release tree before protected jobs
         if: ${{ inputs.operation != 'metadata' }}
@@ -119,6 +140,9 @@ jobs:
     if: ${{ inputs.operation == 'upload' }}
     needs: validate-source
     runs-on: xcode-27
+    defaults:
+      run:
+        working-directory: source
     permissions:
       contents: read
     env:
@@ -132,6 +156,7 @@ jobs:
           ref: ${{ inputs.sourceSHA }}
           fetch-depth: 1
           persist-credentials: false
+          path: source
       - name: Verify exact checked-out source
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
@@ -149,8 +174,8 @@ jobs:
       - name: Generate prerequisites without source drift
         run: |
           flutter pub get --enforce-lockfile
-          dart --suppress-analytics run build_runner build --delete-conflicting-outputs
           dart --suppress-analytics run slang
+          dart --suppress-analytics run build_runner build --delete-conflicting-outputs
           git diff --exit-code -- lib pubspec.lock
       - name: Prepare digest-bound official iOS core
         id: prepare-core
@@ -166,13 +191,36 @@ jobs:
           echo "framework_manifest_sha256=$manifest_sha256" >> "$GITHUB_OUTPUT"
       - name: Run release and signed-artifact contract tests
         run: |
-          ruby -c scripts/ios_baseline_identity_inventory.rb
-          ruby -c scripts/verify_ios_baseline_ipa.rb
-          ruby test/ci/ios_baseline_release_test.rb
+          test "$(shasum -a 256 scripts/ios_baseline_identity_inventory.rb | awk '{print $1}')" = "$INVENTORY_SCRIPT_SHA256"
+          shopt -s nullglob
+          contracts=(test/ci/*.rb)
+          test "${#contracts[@]}" -gt 0
+          for contract in "${contracts[@]}"; do ruby "$contract"; done
+      - name: Check out exact QA controller without credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: qa-controller
       - name: Analyze application
-        run: flutter analyze --no-pub
+        run: |
+          analysis="$RUNNER_TEMP/ios-baseline-analyze.log"
+          if ! flutter analyze --no-pub --no-fatal-infos --fatal-warnings > "$analysis" 2>&1; then
+            cat "$analysis"
+            exit 1
+          fi
+          python3 ../qa-controller/scripts/verify_ios_baseline_qa.py analyze "$analysis" \
+            ../qa-controller/release/analyzer-baselines/hiddify-6.1.0-info-baseline.txt "$ANALYZER_BASELINE_SHA256"
       - name: Run full Flutter tests
-        run: flutter test
+        run: |
+          results="$RUNNER_TEMP/ios-baseline-flutter-test.jsonl"
+          if ! flutter test --machine > "$results"; then
+            tail -200 "$results"
+            exit 1
+          fi
+          python3 ../qa-controller/scripts/verify_ios_baseline_qa.py flutter "$results" \
+            "../qa-controller/release/qa-evidence/${SOURCE_SHA}.json" "$QA_EVIDENCE_SHA256"
 
   verify-release-approval:
     if: ${{ inputs.operation == 'upload' || inputs.operation == 'resume' }}
@@ -195,12 +243,12 @@ jobs:
           REQUESTED_SOURCE_SHA: ${{ inputs.sourceSHA }}
           REQUESTED_VERSION: ${{ inputs.version }}
           REQUESTED_BUILD_NUMBER: ${{ inputs.buildNumber }}
-          EXPECTED_SOURCE_SHA: f59171fd64f0fb029ada8ac514df7ec6bee20d11
+          EXPECTED_SOURCE_SHA: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
           EXPECTED_VERSION: 0.1.0
           EXPECTED_MINIMUM_BUILD_NUMBER: "52"
           EXPECTED_APPROVER: maikrais98
-          EXPECTED_APPROVAL_SHA256: pending-owner-approval
-          EXPECTED_EVIDENCE_SHA256: pending-owner-approval
+          EXPECTED_APPROVAL_SHA256: ${{ env.REFERENCE_APPROVAL_SHA256 }}
+          EXPECTED_EVIDENCE_SHA256: ${{ env.QA_EVIDENCE_SHA256 }}
         run: |
           test "$REQUESTED_SOURCE_SHA" = "$EXPECTED_SOURCE_SHA"
           test "$REQUESTED_VERSION" = "$EXPECTED_VERSION"
@@ -223,6 +271,7 @@ jobs:
           expected = {
               "schema": "luma-qa-evidence/v2", "qa_profile": "hiddify610-build52",
               "source_sha": source, "source_tree": env["SOURCE_TREE"],
+              "source_tree_sha": env["SOURCE_TREE"],
               "native_captures": {"screenshots": 0, "videos": 0},
               "native_acceptance": "pending-testflight-install",
               "historical_qa_evidence_reused": False, "delivery": "testflight",
@@ -233,15 +282,33 @@ jobs:
           automated = record["automated"]
           full = automated["full_flutter"]
           affected = automated["release_contracts"]
-          if (type(full["passed"]) is not int or full["passed"] < 1 or full["failed"] != 0
-                  or type(full["skipped"]) is not int or full["skipped"] < 0
-                  or type(affected["passed"]) is not int or affected["passed"] < 1
-                  or affected["failed"] != 0 or automated["full_analyze_issues"] != 0):
+          analysis = automated["analyze"]
+          expected_full = {
+              "passed": int(env["FULL_FLUTTER_MIN_PASSED"]), "failed": 0, "skipped": int(env["FULL_FLUTTER_SKIPPED"]),
+          }
+          expected_analysis = {
+              "errors": 0, "warnings": 0, "new_issues": 0, "upstream_info_baseline": int(env["UPSTREAM_INFO_BASELINE_COUNT"]),
+          }
+          if (full != expected_full or any(type(value) is not int for value in full.values())
+                  or any(type(analysis.get(key)) is not int or analysis[key] != value for key, value in expected_analysis.items())
+                  or type(analysis.get("current_infos")) is not int
+                  or not 0 <= analysis["current_infos"] <= expected_analysis["upstream_info_baseline"]
+                  or type(affected["passed"]) is not int or affected["passed"] != int(env["APP_CONTRACT_RUNS"])
+                  or affected["failed"] != 0 or affected["skipped"] != 0):
               raise SystemExit("ERROR_CODE=QA_EVIDENCE_TESTS_INCOMPLETE")
+          if (record["native_archive"] != {
+              "kind": "unsigned-arm64-build", "compiled": True, "xcode": "27.2 (27B52)", "sdk": "iphoneos27.2",
+              "status": "succeeded", "errors": 0, "warnings": 0,
+          } or record["core"] != {
+              "version": "6.1.0", "archive_sha256": env["CORE_ARCHIVE_SHA256"],
+              "archive_size": int(env["CORE_ARCHIVE_SIZE"]), "manifest_sha256": env["CORE_MANIFEST_SHA256"],
+          }):
+              raise SystemExit("ERROR_CODE=QA_EVIDENCE_NATIVE_INPUTS_MISMATCH")
           PYRELEASE
           python3 scripts/verify_reference_release_approval.py \
             --approval "release/reference-approvals/${EXPECTED_SOURCE_SHA}.json" \
             --expected-approval-sha256 "$EXPECTED_APPROVAL_SHA256" \
+            --expected-evidence-sha256 "$EXPECTED_EVIDENCE_SHA256" \
             --expected-source-sha "$EXPECTED_SOURCE_SHA" \
             --expected-version "$EXPECTED_VERSION" \
             --expected-minimum-build-number "$EXPECTED_MINIMUM_BUILD_NUMBER" \
@@ -463,8 +530,8 @@ jobs:
       - name: Resolve Flutter and CocoaPods dependencies
         run: |
           flutter pub get --enforce-lockfile
-          dart --suppress-analytics run build_runner build --delete-conflicting-outputs
           dart --suppress-analytics run slang
+          dart --suppress-analytics run build_runner build --delete-conflicting-outputs
           git diff --exit-code -- lib pubspec.lock
           flutter precache --ios
           test "$(pod --version)" = "$COCOAPODS_VERSION"
@@ -477,6 +544,7 @@ jobs:
             --build-name "$VERSION" \
             --build-number "$BUILD_NUMBER" \
             --dart-define=BLIZZARD_VISUALS=true
+          git diff --exit-code HEAD -- ios/Podfile.lock
           (cd ios && pod install --deployment)
           git diff --exit-code HEAD -- ios/Podfile.lock
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
@@ -655,6 +723,7 @@ jobs:
           name: ios-baseline-${{ inputs.sourceSHA }}-${{ inputs.buildNumber }}
           path: out
       - name: Verify source, version, build, digest, and signed identity
+        id: candidate
         run: |
           actual_ipa_sha="$(shasum -a 256 out/ios-baseline.ipa | awk '{print $1}')"
           ACTUAL_IPA_SHA="$actual_ipa_sha" ruby -rjson -rdigest <<'PROVENANCE'
@@ -700,6 +769,7 @@ jobs:
             --app-group group.com.womaninred.baseline \
             --version "$VERSION" \
             --build-number "$BUILD_NUMBER"
+          echo "ipa_sha256=$actual_ipa_sha" >> "$GITHUB_OUTPUT"
       - name: Upload exact IPA once and prove TestFlight readiness
         env:
           APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
@@ -708,8 +778,21 @@ jobs:
           TESTER_GROUP_ID: ${{ secrets.IOS_BASELINE_TESTER_GROUP_ID }}
           TESTER_ID: ${{ secrets.IOS_BASELINE_SELF_TESTER_ID }}
           IPA_PATH: out/ios-baseline.ipa
+          EXPECTED_IPA_SHA256: ${{ steps.candidate.outputs.ipa_sha256 }}
+          UPLOAD_RUN_ID: ${{ github.run_id }}
+          UPLOAD_RECEIPT_PATH: out/upload-receipt.json
         run: ruby scripts/ios_baseline_release.rb upload
+      - name: Retain verified upload receipt
+        if: ${{ always() && hashFiles('out/upload-receipt.json') != '' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ios-baseline-upload-receipt-${{ inputs.sourceSHA }}-${{ inputs.buildNumber }}
+          path: out/upload-receipt.json
+          if-no-files-found: error
+          retention-days: 30
 
+  # The status implementation is GET-only. It authenticates to Apple with the shared
+  # APPSTORE_API_PRIVATE_KEY until the owner provisions a separate read-only credential.
   status-testflight:
     if: ${{ github.ref == 'refs/heads/main' && inputs.operation == 'status' }}
     needs: validate-source
@@ -755,6 +838,7 @@ jobs:
     environment: release-publish
     timeout-minutes: 70
     permissions:
+      actions: read
       contents: read
     env:
       SOURCE_SHA: ${{ inputs.sourceSHA }}
@@ -762,6 +846,9 @@ jobs:
       BUILD_NUMBER: ${{ inputs.buildNumber }}
       BUNDLE_ID: com.womaninred.baseline
       ASC_APP_ID: ${{ vars.IOS_BASELINE_ASC_APP_ID }}
+      EXPECTED_IPA_SHA256: ${{ inputs.resumeIpaSHA256 }}
+      UPLOAD_RUN_ID: ${{ inputs.resumeUploadRunId }}
+      UPLOAD_RECEIPT_PATH: ios-baseline-upload-receipt.json
     steps:
       - name: Require protected publish environment readiness
         env:
@@ -777,6 +864,17 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
+      - name: Check out exact receipt controller without credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: .receipt-controller
+      - name: Stage the receipt from its trusted upload run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .receipt-controller/scripts/stage_ios_baseline_upload_receipt.py "$UPLOAD_RECEIPT_PATH"
       - name: Assign the confirmed existing TestFlight build
         env:
           APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}

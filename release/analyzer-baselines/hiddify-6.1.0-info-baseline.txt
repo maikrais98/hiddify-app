@@ -1,0 +1,57 @@
+lib/core/router/go_router/routing_config_notifier.dart	directives_ordering	Sort directive sections alphabetically. Try sorting the directives
+lib/core/theme/system_color_schemes.dart	deprecated_member_use	'CorePalette' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement
+lib/core/theme/system_color_schemes.dart	deprecated_member_use	'CorePalette' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement
+lib/core/theme/system_color_schemes.dart	deprecated_member_use	'CorePalette.fromList' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement
+lib/core/widget/native_splash.dart	prefer_const_constructors	Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation
+lib/features/desktop_control/desktop_actions.dart	unnecessary_async	Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier
+lib/features/desktop_control/desktop_actions.dart	unnecessary_raw_strings	Unnecessary use of a raw string. Try using a normal string
+lib/features/filternet/notifier/filternet_report_notifier.dart	cancel_subscriptions	Uncancelled instance of 'StreamSubscription'. Try invoking 'cancel' in the function in which the 'StreamSubscription' was created
+lib/features/home/widget/home_page.dart	directives_ordering	Sort directive sections alphabetically. Try sorting the directives
+lib/features/home_widget/home_widget_sync.dart	avoid_bool_literals_in_conditional_expressions	Conditional expressions with a 'bool' literal can be simplified. Try rewriting the expression to use either '&&' or '||'
+lib/features/leak_test/model/leak_test_result.dart	prefer_constructors_over_static_methods	Static method should be a constructor. Try converting the method into a constructor
+lib/features/profile/config_editor/model/config_document.dart	prefer_if_elements_to_conditional_expressions	Use an 'if' element to conditionally add elements. Try using an 'if' element rather than a conditional expression
+lib/features/profile/data/profile_credentials.dart	unnecessary_raw_strings	Unnecessary use of a raw string. Try using a normal string
+lib/features/profile/widget/credentials_dialog.dart	unnecessary_import	The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:material_ui/material_ui.dart'. Try removing the import directive
+lib/features/proxy/keep_top/keep_tags_dialog.dart	unnecessary_import	The import of 'package:protobuf/protobuf.dart' is unnecessary because all of the used elements are also provided by the import of 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart'. Try removing the import directive
+lib/features/proxy/model/proxy_entity.dart	unintended_html_in_doc_comment	Angle brackets will be interpreted as HTML. Try using backticks around the content with angle brackets, or try replacing `<` with `&lt;` and `>` with `&gt;`
+lib/features/route_rules/model/proxy_filter.dart	prefer_constructors_over_static_methods	Static method should be a constructor. Try converting the method into a constructor
+lib/features/shortcut/shortcut_wrapper.dart	unnecessary_async	Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier
+lib/utils/validators.dart	unnecessary_raw_strings	Unnecessary use of a raw string. Try using a normal string
+test/core/router/proxy_info_dialog_test.dart	avoid_escaping_inner_quotes	Unnecessary escape of '''. Try changing the outer quotes to '"'
+test/core/theme/system_color_schemes_test.dart	deprecated_member_use	'CorePalette' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement
+test/core/theme/system_color_schemes_test.dart	deprecated_member_use	'CorePalette' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement
+test/core/theme/system_color_schemes_test.dart	deprecated_member_use	'CorePalette.fromList' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement
+test/core/theme/system_color_schemes_test.dart	deprecated_member_use	'CorePalette.fromList' is deprecated and shouldn't be used. Use [DynamicScheme] for color scheme generation.Use [CorePalettes] for core palettes container class. Try replacing the use of the deprecated member with the replacement
+test/core/theme/system_color_schemes_test.dart	directives_ordering	Sort directive sections alphabetically. Try sorting the directives
+test/features/app_update/update_digest_test.dart	use_super_parameters	Parameter 'ref' could be a super parameter. Trying converting 'ref' to a super parameter
+test/features/crash_report/notifier/crash_report_offer_test.dart	unnecessary_import	The import of 'package:protobuf/protobuf.dart' is unnecessary because all of the used elements are also provided by the import of 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart'. Try removing the import directive
+test/features/hotkeys/global_hotkeys_notifier_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/global_hotkeys_notifier_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/global_hotkeys_notifier_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	prefer_const_literals_to_create_immutables	Use 'const' literals as arguments to constructors of '@immutable' classes. Try adding 'const' before the literal
+test/features/hotkeys/hotkey_test.dart	unnecessary_import	The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive
+test/features/profile/data/profile_dao_manual_order_test.dart	avoid_redundant_argument_values	The value of the argument is redundant because it matches the default value. Try removing the argument
+test/features/profile/data/profile_dao_manual_order_test.dart	avoid_redundant_argument_values	The value of the argument is redundant because it matches the default value. Try removing the argument
+test/features/profile/data/profile_dao_manual_order_test.dart	avoid_redundant_argument_values	The value of the argument is redundant because it matches the default value. Try removing the argument
+test/features/profile/data/profile_dao_manual_order_test.dart	avoid_redundant_argument_values	The value of the argument is redundant because it matches the default value. Try removing the argument
+test/features/profile/data/profile_dao_manual_order_test.dart	avoid_redundant_argument_values	The value of the argument is redundant because it matches the default value. Try removing the argument
+test/features/profile/data/profile_dao_manual_order_test.dart	eol_at_end_of_file	Too many newlines at the end of the file. Try removing the extra newlines at the end of the file
+test/features/proxy/proxies_overview_notifier_test.dart	avoid_escaping_inner_quotes	Unnecessary escape of '''. Try changing the outer quotes to '"'
+test/features/settings/data/certificate_store_test.dart	avoid_escaping_inner_quotes	Unnecessary escape of '''. Try changing the outer quotes to '"'
+test/features/settings/data/certificate_store_test.dart	avoid_escaping_inner_quotes	Unnecessary escape of '''. Try changing the outer quotes to '"'
+test/hiddifycore/front_core_calls_test.dart	unnecessary_async	Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier
+test/hiddifycore/front_core_calls_test.dart	unnecessary_async	Don't make a function 'async' if it doesn't use 'await'. Try removing the 'async' modifier
+test/hiddifycore/front_core_transfer_test.dart	directives_ordering	Place 'package:' imports before relative imports. Try sorting the directives
+test/hiddifycore/front_core_transfer_test.dart	directives_ordering	Place 'package:' imports before relative imports. Try sorting the directives
+test/hiddifycore/front_core_transfer_test.dart	directives_ordering	Place 'package:' imports before relative imports. Try sorting the directives
+test/utils/validators_test.dart	unnecessary_raw_strings	Unnecessary use of a raw string. Try using a normal string
+test/utils/validators_test.dart	unnecessary_raw_strings	Unnecessary use of a raw string. Try using a normal string

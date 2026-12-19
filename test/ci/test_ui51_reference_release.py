@@ -1,4 +1,3 @@
-import copy
 import hashlib
 import json
 import os
@@ -14,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VERIFIER = ROOT / "scripts/verify_reference_release_approval.py"
 UI51_SOURCE = "f8ab45ab9fbf8aadce801b314dce2372cc1b8a9a"
-BUILD52_SOURCE = "f59171fd64f0fb029ada8ac514df7ec6bee20d11"
-BUILD52_TREE = "c72732772a281b568b0ec9091809c959f2985f65"
+BUILD52_SOURCE = "0ec53a7c6030a9943fd3d7a7b83417e5d2768c47"
+BUILD52_TREE = "980e973db6d082537a50e4e2dbb3fe3a3aa46a88"
 
 
 class Ui51ReferenceReleaseTest(unittest.TestCase):
@@ -44,49 +43,41 @@ class Build52ReferenceReleaseTest(unittest.TestCase):
         self.gate = self.workflow.split("      - name: Verify explicit owner reference-release approval\n", 1)[1]
         self.gate, self.script = self.gate.split("        run: |\n", 1)
         self.script = textwrap.dedent(self.script.split("\n  test-metadata:", 1)[0])
-        self.approval = json.loads((ROOT / f"release/reference-approvals/{UI51_SOURCE}.json").read_bytes())
-        self.approval.update(source_sha=BUILD52_SOURCE, minimum_build_number=52)
-        self.evidence = {
-            "schema": "luma-qa-evidence/v2", "qa_profile": "hiddify610-build52",
-            "source_sha": BUILD52_SOURCE, "source_tree": BUILD52_TREE,
-            "native_captures": {"screenshots": 0, "videos": 0},
-            "native_acceptance": "pending-testflight-install",
-            "historical_qa_evidence_reused": False, "delivery": "testflight",
-            "app_store_submission": False, "build_defines": {"BLIZZARD_VISUALS": True},
-            "automated": {
-                "full_flutter": {"passed": 10, "failed": 0, "skipped": 0},
-                "release_contracts": {"passed": 4, "failed": 0}, "full_analyze_issues": 0,
-            },
-        }
+        self.approval_raw = (ROOT / f"release/reference-approvals/{BUILD52_SOURCE}.json").read_bytes()
+        self.evidence_raw = (ROOT / f"release/qa-evidence/{BUILD52_SOURCE}.json").read_bytes()
+        self.evidence = json.loads(self.evidence_raw)
 
     def pin(self, name):
         return re.search(rf"^\s+{name}: ['\"]?([^'\"\n]+)['\"]?$", self.workflow, re.MULTILINE).group(1)
 
-    def run_gate(self, *, registered=True, **changes):
+    def run_gate(self, *, registered=True, approval=None, evidence=None, repin=False, **changes):
+        approval = self.approval_raw if approval is None else approval
+        evidence = self.evidence_raw if evidence is None else evidence
+        approval_pin = self.pin("REFERENCE_APPROVAL_SHA256")
+        evidence_pin = self.pin("QA_EVIDENCE_SHA256")
+        if repin:
+            evidence_digest = hashlib.sha256(evidence).hexdigest()
+            approval = approval.replace(evidence_pin.encode(), evidence_digest.encode())
+            approval_pin, evidence_pin = hashlib.sha256(approval).hexdigest(), evidence_digest
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "scripts").mkdir()
             shutil.copyfile(VERIFIER, root / "scripts" / VERIFIER.name)
-            digests = {}
-            for name, folder, data in (
-                ("APPROVAL", "reference-approvals", self.approval),
-                ("EVIDENCE", "qa-evidence", self.evidence),
-            ):
+            for folder, raw in (("reference-approvals", approval), ("qa-evidence", evidence)):
                 target = root / "release" / folder / f"{BUILD52_SOURCE}.json"
                 target.parent.mkdir(parents=True, exist_ok=True)
-                raw = json.dumps(data).encode()
                 if registered:
                     target.write_bytes(raw)
-                digests[f"EXPECTED_{name}_SHA256"] = (
-                    hashlib.sha256(raw).hexdigest() if registered else self.pin(f"EXPECTED_{name}_SHA256")
-                )
             env = {
-                **os.environ, **digests, "SOURCE_TREE": self.pin("SOURCE_TREE"),
-                "EXPECTED_SOURCE_SHA": self.pin("EXPECTED_SOURCE_SHA"),
-                "REQUESTED_SOURCE_SHA": BUILD52_SOURCE, "REQUESTED_VERSION": "0.1.0",
-                "REQUESTED_BUILD_NUMBER": "52", "EXPECTED_APPROVER": self.pin("EXPECTED_APPROVER"),
-                "EXPECTED_VERSION": self.pin("EXPECTED_VERSION"),
-                "EXPECTED_MINIMUM_BUILD_NUMBER": self.pin("EXPECTED_MINIMUM_BUILD_NUMBER"),
+                **os.environ,
+                "EXPECTED_APPROVAL_SHA256": approval_pin, "EXPECTED_EVIDENCE_SHA256": evidence_pin,
+                "REQUESTED_SOURCE_SHA": BUILD52_SOURCE, "REQUESTED_VERSION": "0.1.0", "REQUESTED_BUILD_NUMBER": "52",
+                **{name: self.pin(name) for name in (
+                    "SOURCE_TREE", "EXPECTED_SOURCE_SHA", "EXPECTED_APPROVER", "EXPECTED_VERSION",
+                    "EXPECTED_MINIMUM_BUILD_NUMBER", "FULL_FLUTTER_MIN_PASSED", "FULL_FLUTTER_SKIPPED",
+                    "APP_CONTRACT_RUNS", "UPSTREAM_INFO_BASELINE_COUNT", "CORE_ARCHIVE_SHA256",
+                    "CORE_ARCHIVE_SIZE", "CORE_MANIFEST_SHA256",
+                )},
                 **changes,
             }
             return subprocess.run(
@@ -106,36 +97,71 @@ class Build52ReferenceReleaseTest(unittest.TestCase):
                          self.pin("CORE_ARCHIVE_SHA256"))
         self.assertTrue(self.pin("CORE_ARCHIVE_URL").endswith("/v6.1.0/hiddify-lib-ios.tar.gz"))
 
-    def test_controller_blocks_upload_and_resume_pending_fresh_evidence_and_approval(self):
-        result = self.run_gate(registered=False)
+    def test_controller_blocks_upload_and_resume_without_fresh_evidence_and_approval(self):
+        self.assertNotEqual(0, self.run_gate(registered=False).returncode)
+        result = self.run_gate(EXPECTED_EVIDENCE_SHA256="pending-owner-approval")
         self.assertNotEqual(0, result.returncode)
-        if any(self.pin(name) == "pending-owner-approval"
-               for name in ("EXPECTED_APPROVAL_SHA256", "EXPECTED_EVIDENCE_SHA256")):
-            self.assertIn("BUILD_52_OWNER_APPROVAL_REQUIRED", result.stdout)
+        self.assertIn("BUILD_52_OWNER_APPROVAL_REQUIRED", result.stdout)
 
     def test_only_exact_candidate_with_matching_evidence_and_owner_approval_passes(self):
         result = self.run_gate()
         self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual({"passed": 1039, "failed": 0, "skipped": 0}, self.evidence["automated"]["full_flutter"])
+        self.assertEqual(
+            {"errors": 0, "warnings": 0, "new_issues": 0, "upstream_info_baseline": 57, "current_infos": 56},
+            self.evidence["automated"]["analyze"],
+        )
+        native = self.evidence["native_build_checks"]["initial_compilation"]
+        self.assertEqual(("succeeded", 0), (native["status"], native["errors"]))
+        self.assertIs(type(native["warnings"]), int)
+        self.assertGreaterEqual(native["warnings"], 0)
         for changes in (
             {"REQUESTED_SOURCE_SHA": UI51_SOURCE},
             {"REQUESTED_BUILD_NUMBER": "51"},
             {"REQUESTED_VERSION": "6.1.0"},
             {"EXPECTED_APPROVAL_SHA256": "0" * 64},
             {"EXPECTED_EVIDENCE_SHA256": "0" * 64},
+            {"approval": self.approval_raw + b" "},
+            {"evidence": self.evidence_raw + b" "},
         ):
-            with self.subTest(changes=changes):
+            with self.subTest(field=next(iter(changes))):
                 self.assertNotEqual(0, self.run_gate(**changes).returncode)
 
-    def test_historical_or_incomplete_qa_is_rejected_even_with_matching_digest(self):
-        original = copy.deepcopy(self.evidence)
+    def test_forged_evidence_link_is_rejected_even_with_recomputed_approval_digest(self):
+        approval = self.approval_raw.replace(self.pin("QA_EVIDENCE_SHA256").encode(), b"0" * 64)
+        result = self.run_gate(approval=approval, EXPECTED_APPROVAL_SHA256=hashlib.sha256(approval).hexdigest())
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("approval evidence digest mismatch", result.stderr)
+
+    def test_mismatched_review_pins_are_rejected_for_inventory(self):
+        inventory = (ROOT / ".github/workflows/ios-baseline-inventory.yml").read_text()
+        for pin in (
+            "SOURCE_TREE", "QA_EVIDENCE_SHA256", "REFERENCE_APPROVAL_SHA256",
+            "ANALYZER_BASELINE_SHA256", "INVENTORY_SCRIPT_SHA256",
+        ):
+            self.assertIn(f"  {pin}: {self.pin(pin)}\n", inventory)
+        self.assertIn(f"TRUSTED_SOURCE_SHA: {BUILD52_SOURCE}", inventory)
+        baseline = ROOT / "release/analyzer-baselines/hiddify-6.1.0-info-baseline.txt"
+        self.assertEqual(self.pin("ANALYZER_BASELINE_SHA256"), hashlib.sha256(baseline.read_bytes()).hexdigest())
+        records = baseline.read_text().splitlines()
+        self.assertEqual(57, len(records))
+        self.assertEqual(sorted(records), records)
+
+    def test_historical_or_incomplete_qa_is_rejected_even_with_recomputed_digests(self):
+        original = self.evidence
+        automated = original["automated"]
         for key, value in (
             ("source_tree", "0" * 40), ("historical_qa_evidence_reused", True),
             ("native_acceptance", "verified"), ("native_captures", {"screenshots": 1, "videos": 0}),
-            ("app_store_submission", True), ("automated", {**original["automated"], "full_analyze_issues": 1}),
+            ("app_store_submission", True), ("core", {**original["core"], "archive_size": 0}),
+            ("automated", {**automated, "analyze": {**automated["analyze"], "new_issues": 1}}),
+            ("automated", {**automated, "analyze": {**automated["analyze"], "warnings": 1}}),
+            ("automated", {**automated, "full_flutter": {**automated["full_flutter"], "skipped": 1}}),
+            ("automated", {**automated, "full_flutter": {**automated["full_flutter"], "passed": 10}}),
         ):
-            with self.subTest(key=key):
-                self.evidence = {**original, key: value}
-                self.assertNotEqual(0, self.run_gate().returncode)
+            with self.subTest(key=key, value=value):
+                changed = json.dumps({**original, key: value}).encode()
+                self.assertNotEqual(0, self.run_gate(evidence=changed, repin=True).returncode)
 
 
 if __name__ == "__main__":

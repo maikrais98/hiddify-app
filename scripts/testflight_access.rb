@@ -39,12 +39,21 @@ module LumaTestFlightAccess
     build_number = env["BUILD_NUMBER"].to_s
     raise SafeError, "INVALID_BUILD_NUMBER" unless BUILD_NUMBER.match?(build_number)
 
-    build = exact_valid_build(client, app_id, build_number)
-    if operation == "beta-review"
-      return submit_beta_review(client, app_id, build.fetch("id"), build_number)
+    confirmation = env["CONFIRM_BUILD_ACTION"].to_s
+    if build_number.to_i >= 52 && !confirmation.match?(/\A#{Regexp.escape(operation)}:[A-Za-z0-9-]{1,128}\z/)
+      raise SafeError, "BUILD_ACTION_CONFIRMATION_REQUIRED"
     end
 
-    invite(client, env, app_id, build.fetch("id"), build_number)
+    build_id = exact_valid_build(client, app_id, build_number).fetch("id")
+    if build_number.to_i >= 52 && confirmation != "#{operation}:#{build_id}"
+      raise SafeError, "BUILD_ACTION_CONFIRMATION_MISMATCH"
+    end
+
+    if operation == "beta-review"
+      return submit_beta_review(client, app_id, build_id, build_number)
+    end
+
+    invite(client, env, app_id, build_id, build_number)
   end
 
   def exact_app(client)

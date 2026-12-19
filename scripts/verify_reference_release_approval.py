@@ -121,6 +121,11 @@ def verify(args: argparse.Namespace) -> None:
         raise ApprovalError("approval must not claim design parity")
     if not isinstance(visual["reason"], str) or not visual["reason"].strip():
         raise ApprovalError("visual acceptance reason is required")
+    if args.expected_evidence_sha256:
+        expected_digest = args.expected_evidence_sha256
+        evidence_pins = re.findall(r"\bevidence-sha256=([0-9a-f]{64})\b", visual["reason"])
+        if not SHA256_RE.fullmatch(expected_digest) or evidence_pins != [expected_digest]:
+            raise ApprovalError("approval evidence digest mismatch")
     if args.expected_visual_status == "verified-qa":
         if args.expected_decision != "publish-testflight":
             raise ApprovalError("verified QA requires a TestFlight decision")
@@ -139,6 +144,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--approval", required=True)
     parser.add_argument("--expected-approval-sha256", required=True)
+    parser.add_argument("--expected-evidence-sha256")
     parser.add_argument("--expected-source-sha", required=True)
     parser.add_argument("--expected-version", required=True)
     parser.add_argument("--expected-minimum-build-number", required=True, type=positive_integer)

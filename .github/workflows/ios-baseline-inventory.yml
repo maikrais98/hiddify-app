@@ -6,14 +6,18 @@ on:
       sourceSHA:
         description: Exact reviewed source commit to inspect
         required: true
-        default: f59171fd64f0fb029ada8ac514df7ec6bee20d11
+        default: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
         type: string
 
 permissions: {}
 
 env:
-  TRUSTED_SOURCE_SHA: f59171fd64f0fb029ada8ac514df7ec6bee20d11
-  SOURCE_TREE: c72732772a281b568b0ec9091809c959f2985f65
+  TRUSTED_SOURCE_SHA: 0ec53a7c6030a9943fd3d7a7b83417e5d2768c47
+  SOURCE_TREE: 980e973db6d082537a50e4e2dbb3fe3a3aa46a88
+  ANALYZER_BASELINE_SHA256: dad82d0a84819e963d1c078bf6960c1bbc0400d70b955f9fc48fdd3984350b56
+  QA_EVIDENCE_SHA256: af9ce33dfea1b16cd9822dbc67e17fe57adaca4378fa8baf33ccf647412353f1
+  REFERENCE_APPROVAL_SHA256: 67c94edf37c381b8915554166bf1d8bd18a61a0a51eab952bcd90ed01d44b6bb
+  INVENTORY_SCRIPT_SHA256: 008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7
 
 jobs:
   test-source:
@@ -49,7 +53,24 @@ jobs:
         run: |
           ruby -c scripts/ios_baseline_identity_inventory.rb
           test "$(shasum -a 256 scripts/ios_baseline_identity_inventory.rb | awk '{print $1}')" = \
-            "008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7"
+            "$INVENTORY_SCRIPT_SHA256"
+
+      - name: Check out exact inventory controller without credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: .inventory-controller
+
+      - name: Verify reviewed release evidence pins
+        working-directory: .inventory-controller
+        run: |
+          {
+            echo "$QA_EVIDENCE_SHA256  release/qa-evidence/${TRUSTED_SOURCE_SHA}.json"
+            echo "$REFERENCE_APPROVAL_SHA256  release/reference-approvals/${TRUSTED_SOURCE_SHA}.json"
+            echo "$ANALYZER_BASELINE_SHA256  release/analyzer-baselines/hiddify-6.1.0-info-baseline.txt"
+          } | shasum -a 256 -c
 
   inventory:
     if: ${{ github.ref == 'refs/heads/main' && github.repository == 'maikrais98/hiddify-app' }}
@@ -88,11 +109,9 @@ jobs:
           test "$(git rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
 
       - name: Verify trusted inventory script
-        env:
-          EXPECTED_SCRIPT_SHA256: 008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7
         run: |
           actual_digest="$(shasum -a 256 scripts/ios_baseline_identity_inventory.rb | awk '{print $1}')"
-          if [[ "$actual_digest" != "$EXPECTED_SCRIPT_SHA256" ]]; then
+          if [[ "$actual_digest" != "$INVENTORY_SCRIPT_SHA256" ]]; then
             echo "ERROR_CODE=UNTRUSTED_INVENTORY_SCRIPT"
             exit 1
           fi

@@ -14,6 +14,10 @@ on:
         description: Exact processed build number required for invite and beta-review
         required: false
         type: string
+      confirmBuildAction:
+        description: For build 52 and later, confirm invite:ASC_BUILD_ID or beta-review:ASC_BUILD_ID after verifying the build in App Store Connect
+        required: false
+        type: string
 permissions: {}
 concurrency:
   group: ios-testflight-access
@@ -52,6 +56,7 @@ jobs:
           LUMA_REQUESTED_TESTER_EMAIL: ${{ secrets.LUMA_INVITE_20261027_EMAIL }}
           BUILD_NUMBER: ${{ inputs.buildNumber }}
           OPERATION: ${{ inputs.operation }}
+          CONFIRM_BUILD_ACTION: ${{ inputs.confirmBuildAction }}
         run: |
           mkdir -p out
           ruby scripts/testflight_access.rb > out/testflight-access.json

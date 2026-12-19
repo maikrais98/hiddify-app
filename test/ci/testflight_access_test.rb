@@ -20,11 +20,13 @@ class TestFlightFixtureClient
   attr_reader :posts
 
   def initialize(tester: nil, assigned: false, processing: "VALID", version: "0.1.0",
-    invitation_error: nil, invitation_exception: nil, review_state: nil)
+    invitation_error: nil, invitation_exception: nil, review_state: nil, build_number: "37")
     @tester = tester
     @assigned = assigned
     @processing = processing
     @version = version
+    @build_number = build_number
+    @build_id = "build-#{build_number}"
     @invitation_error = invitation_error
     @invitation_exception = invitation_exception
     @review_state = review_state
@@ -55,12 +57,12 @@ class TestFlightFixtureClient
 
   def get(path)
     case path
-    when "/v1/builds/build-37"
+    when "/v1/builds/#{@build_id}"
       {"data" => build}
-    when "/v1/builds/build-37/preReleaseVersion"
+    when "/v1/builds/#{@build_id}/preReleaseVersion"
       {"data" => {"type" => "preReleaseVersions", "id" => "train-1",
         "attributes" => {"version" => @version, "platform" => "IOS"}}}
-    when "/v1/builds/build-37/app"
+    when "/v1/builds/#{@build_id}/app"
       {"data" => app}
     when "/v1/apps/app-1/betaAppReviewDetail"
       {"data" => {"type" => "betaAppReviewDetails", "id" => "review-detail-1"}}
@@ -76,7 +78,7 @@ class TestFlightFixtureClient
       @tester = tester
       @assigned = true
       {"data" => @tester}
-    when "/v1/builds/build-37/relationships/individualTesters"
+    when "/v1/builds/#{@build_id}/relationships/individualTesters"
       @assigned = true
       {"data" => []}
     when "/v1/betaTesterInvitations"
@@ -99,8 +101,8 @@ class TestFlightFixtureClient
   end
 
   def build
-    {"type" => "builds", "id" => "build-37",
-      "attributes" => {"version" => "37", "processingState" => @processing}}
+    {"type" => "builds", "id" => @build_id,
+      "attributes" => {"version" => @build_number, "processingState" => @processing}}
   end
 
   def tester
@@ -136,6 +138,35 @@ class TestFlightAccessTest < Minitest::Test
     {"OPERATION" => "beta-review", "BUILD_NUMBER" => "37"}
   end
 
+  def test_build_52_or_higher_requires_operation_and_verified_asc_id_for_any_write
+    { "52" => invite_env, "53" => beta_review_env }.each do |number, env|
+      client = TestFlightFixtureClient.new(build_number: number)
+      operation = env.fetch("OPERATION")
+      env = env.merge("BUILD_NUMBER" => number)
+      [nil, "confirm", "other:build-#{number}", "#{operation}:some-other-build"].each do |confirmation|
+        error = assert_raises(LumaTestFlightAccess::SafeError) do
+          LumaTestFlightAccess.run(env: env.merge("CONFIRM_BUILD_ACTION" => confirmation), client: client)
+        end
+        expected = confirmation == "#{operation}:some-other-build" ?
+          "BUILD_ACTION_CONFIRMATION_MISMATCH" : "BUILD_ACTION_CONFIRMATION_REQUIRED"
+        assert_equal expected, error.code
+        assert_empty client.posts
+      end
+      report = LumaTestFlightAccess.run(
+        env: env.merge("CONFIRM_BUILD_ACTION" => "#{operation}:build-#{number}"), client: client
+      )
+      assert_equal number, report.fetch(:build_number)
+      refute_empty client.posts
+    end
+  end
+
+  def test_inventory_remains_read_only_for_build_52
+    client = TestFlightFixtureClient.new(build_number: "52")
+    report = LumaTestFlightAccess.run(env: { "OPERATION" => "inventory" }, client: client)
+    assert_equal [{ build: "52", processing: "VALID" }], report.fetch(:builds)
+    assert_empty client.posts
+  end
+
   def test_new_tester_is_created_for_exact_build_without_group_membership
     client = TestFlightFixtureClient.new
 
@@ -168,7 +199,7 @@ class TestFlightAccessTest < Minitest::Test
     LumaTestFlightAccess.run(env: invite_env, client: client)
 
     add = client.posts.find { |request| request.fetch(:path).include?("individualTesters") }
-    assert_equal "/v1/builds/build-37/relationships/individualTesters", add.fetch(:path)
+    assert_equal "/v1/builds/#{BUILD_ID}/relationships/individualTesters", add.fetch(:path)
     assert_equal({data: [{type: "betaTesters", id: "tester-1"}]}, add.fetch(:body))
   end
 

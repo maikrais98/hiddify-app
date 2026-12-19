@@ -95,7 +95,7 @@ class BlizzardReleaseControllerTest < Minitest::Test
   def test_current_source_contracts_run_before_flutter_tests_without_historical_ast_baselines
     steps = @jobs.fetch("test-source").fetch("steps")
     refute steps.any? { |step| step["name"] == "Fetch exact presentation contract baseline" }
-    guard_index = steps.index { |step| step.fetch("run", "").include?("ruby test/ci/ios_baseline_release_test.rb") }
+    guard_index = steps.index { |step| step.fetch("run", "").include?("contracts=(test/ci/*.rb)") }
     refute_nil guard_index
     assert_operator guard_index, :<, steps.index { |step| step["name"] == "Run full Flutter tests" }
     assert_operator guard_index, :>, steps.index { |step| step["name"] == "Verify exact checked-out source" }
@@ -108,10 +108,29 @@ class BlizzardReleaseControllerTest < Minitest::Test
     steps = @jobs.fetch("test-source").fetch("steps")
     index = steps.index { |step| step["name"] == "Analyze application" }
     refute_nil index
-    assert_equal "flutter analyze --no-pub", steps.fetch(index).fetch("run")
+    command = steps.fetch(index).fetch("run")
+    assert_includes command, "flutter analyze --no-pub --no-fatal-infos --fatal-warnings"
+    assert_includes command, "exit 1"
+    assert_includes command, "verify_ios_baseline_qa.py analyze"
+    assert_includes command, 'hiddify-6.1.0-info-baseline.txt "$ANALYZER_BASELINE_SHA256"'
+    full = steps.find { |step| step["name"] == "Run full Flutter tests" }.fetch("run")
+    assert_includes full, "flutter test --machine"
+    assert_includes full, "verify_ios_baseline_qa.py flutter"
+    assert_includes full, '"$QA_EVIDENCE_SHA256"'
     assert_operator index, :>, steps.index { |step| step["name"] == "Generate prerequisites without source drift" }
     assert_operator index, :<, steps.index { |step| step["name"] == "Run full Flutter tests" }
     assert_includes @jobs.fetch("preflight-upload").fetch("needs"), "test-source"
+  end
+
+  def test_slang_runs_before_build_runner_in_both_source_jobs
+    %w[test-source sign-baseline].each do |job|
+      body = @jobs.fetch(job).fetch("steps").map { |step| step["run"] }.compact.join("\n")
+      slang = body.index("dart --suppress-analytics run slang")
+      runner = body.index("dart --suppress-analytics run build_runner build")
+      refute_nil slang, job
+      refute_nil runner, job
+      assert_operator slang, :<, runner, job
+    end
   end
 
   def test_source_boundary_hydrates_the_same_digest_bound_core_as_signing
@@ -127,7 +146,7 @@ class BlizzardReleaseControllerTest < Minitest::Test
     compare = signing.fetch("steps").find { |step| step["name"] == "Verify the framework manifest against the source gate" }
     assert_equal "${{ needs.test-source.outputs.framework_manifest_sha256 }}", compare.fetch("env").fetch("TESTED_MANIFEST_SHA256")
     assert_includes compare.fetch("run"), 'test "$SIGNING_MANIFEST_SHA256" = "$TESTED_MANIFEST_SHA256"'
-    guard_index = steps.index { |step| step.fetch("run", "").include?("ruby test/ci/ios_baseline_release_test.rb") }
+    guard_index = steps.index { |step| step.fetch("run", "").include?("contracts=(test/ci/*.rb)") }
     assert_operator hydration_index, :<, guard_index
     refute source.key?("environment")
     refute_includes source.to_s, "secrets."
@@ -161,6 +180,16 @@ class BlizzardReleaseControllerTest < Minitest::Test
     refute status.fetch("steps").last.fetch("env").key?("RESUME_CONFIRMATION")
     assert_equal "${{ inputs.resumeConfirmation }}", resume.fetch("steps").last.fetch("env").fetch("RESUME_CONFIRMATION")
     assert_includes @jobs.fetch("validate-source").to_s, "RESUME_CONFIRMATION_REQUIRED"
+    assert_includes @jobs.fetch("validate-source").to_s, "RESUME_UPLOAD_RECEIPT_REQUIRED"
+    env = resume.fetch("env")
+    assert_equal "${{ inputs.resumeUploadRunId }}", env.fetch("UPLOAD_RUN_ID")
+    assert_equal "${{ inputs.resumeIpaSHA256 }}", env.fetch("EXPECTED_IPA_SHA256")
+    assert_equal "ios-baseline-upload-receipt.json", env.fetch("UPLOAD_RECEIPT_PATH")
+    assert_equal "read", resume.fetch("permissions").fetch("actions")
+    stage = resume.fetch("steps").find { |step| step["name"] == "Stage the receipt from its trusted upload run" }
+    assert_includes stage.fetch("run"), 'stage_ios_baseline_upload_receipt.py "$UPLOAD_RECEIPT_PATH"'
+    refute_includes stage.to_s, "APPSTORE_API_PRIVATE_KEY"
+    assert_includes @jobs.fetch("upload-testflight").to_s, "ios-baseline-upload-receipt-"
     assert_includes @workflow.fetch("concurrency").fetch("group"), "&& 'delivery'"
   end
 
@@ -168,7 +197,7 @@ class BlizzardReleaseControllerTest < Minitest::Test
     steps = @jobs.fetch("sign-baseline").fetch("steps")
     unsigned = steps.find { |step| step["name"] == "Compile exact version without signing" }.fetch("run")
     assert_includes unsigned, "flutter build ios --release --no-codesign --config-only"
-    assert_includes unsigned, "(cd ios && pod install --deployment)"
+    assert_match(/--dart-define=BLIZZARD_VISUALS=true\n *git diff --exit-code HEAD -- ios\/Podfile.lock\n *\(cd ios && pod install --deployment\)/, unsigned)
     assert_includes unsigned, "git diff --exit-code HEAD -- ios/Podfile.lock"
     assert_includes unsigned, 'CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$VERSION"'
     assert_includes unsigned, "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO"

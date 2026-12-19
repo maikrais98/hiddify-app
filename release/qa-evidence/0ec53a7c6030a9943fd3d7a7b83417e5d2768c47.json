@@ -1,0 +1,71 @@
+{
+  "schema": "luma-qa-evidence/v2",
+  "qa_profile": "hiddify610-build52",
+  "source_sha": "0ec53a7c6030a9943fd3d7a7b83417e5d2768c47",
+  "source_tree": "980e973db6d082537a50e4e2dbb3fe3a3aa46a88",
+  "source_tree_sha": "980e973db6d082537a50e4e2dbb3fe3a3aa46a88",
+  "native_captures": {
+    "screenshots": 0,
+    "videos": 0
+  },
+  "native_acceptance": "pending-testflight-install",
+  "historical_qa_evidence_reused": false,
+  "delivery": "testflight",
+  "app_store_submission": false,
+  "build_defines": {
+    "BLIZZARD_VISUALS": true
+  },
+  "automated": {
+    "full_flutter": {
+      "passed": 1039,
+      "failed": 0,
+      "skipped": 0
+    },
+    "analyze": {
+      "errors": 0,
+      "warnings": 0,
+      "new_issues": 0,
+      "upstream_info_baseline": 57,
+      "current_infos": 56
+    },
+    "release_contracts": {
+      "passed": 25,
+      "failed": 0,
+      "skipped": 0,
+      "suites": 4,
+      "assertions": 131
+    }
+  },
+  "native_archive": {
+    "kind": "unsigned-arm64-build",
+    "compiled": true,
+    "xcode": "27.2 (27B52)",
+    "sdk": "iphoneos27.2",
+    "status": "succeeded",
+    "errors": 0,
+    "warnings": 0
+  },
+  "native_build_checks": {
+    "initial_compilation": {
+      "status": "succeeded",
+      "errors": 0,
+      "warnings": 54
+    },
+    "final_build_mode": "incremental verification using the same product and DerivedData",
+    "app": "Hiddify.app",
+    "extensions": [
+      "HiddifyPacketTunnel.appex"
+    ],
+    "architecture": "arm64",
+    "version": "0.1.0",
+    "build_number": 52,
+    "signed": false,
+    "podfile_lock_verified": true
+  },
+  "core": {
+    "version": "6.1.0",
+    "archive_sha256": "4e38009c17e2383ae51ad70778fee3d240ee0783d751fd5424a666c023afb02b",
+    "archive_size": 174032038,
+    "manifest_sha256": "75f8d34c47d8cee2d5e29a22c34aebe0846f90c80645aef7b540e8b90b9690c2"
+  }
+}
