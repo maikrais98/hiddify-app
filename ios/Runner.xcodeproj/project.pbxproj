@@ -96,7 +96,6 @@
 			dstSubfolderSpec = 13;
 			files = (
 				41E9FF922D1C0CC3003780C1 /* HiddifyPacketTunnel.appex in Embed Foundation Extensions */,
-				D15D5CD786F086D13C101EA3 /* HiddifyWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -553,7 +552,6 @@
 			);
 			dependencies = (
 				03E392BF2ADDA00F000ADF15 /* PBXTargetDependency */,
-				F4E87FD29B2E36C22D4F3CF7 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			productName = Runner;
