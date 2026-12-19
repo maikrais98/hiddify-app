@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_protection.dart';
@@ -145,7 +146,7 @@ class ProxyInfoDialog extends ConsumerWidget with PresLogger {
     final active = ref.watch(activeProfileProvider).value;
     final locked = active != null && (ref.watch(profileLockProvider(active)).value?.isProtected ?? true);
     final canShare = !locked && _canShare(proxy);
-    return AlertDialog(
+    return BlizzardAlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       title: _Header(proxy),

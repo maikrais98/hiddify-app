@@ -2,6 +2,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
 import 'package:hiddify/features/route_rules/widget/setting_detail_chips.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
@@ -130,7 +132,16 @@ class RuleTile extends HookConsumerWidget {
               leading: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ReorderableDragStartListener(index: index, child: const Icon(Icons.drag_handle_rounded)),
+                  BlizzardTooltip(
+                    message: t.pages.profiles.reorder,
+                    child: ReorderableDragStartListener(
+                      index: index,
+                      child: const SizedBox.square(
+                        dimension: BlizzardMetrics.minimumTarget,
+                        child: ColoredBox(color: Colors.transparent, child: Icon(Icons.drag_handle_rounded)),
+                      ),
+                    ),
+                  ),
                   // a built-in rule: switch and move it, nothing else
                   if (builtin != null) ...[
                     const SizedBox(width: 6),

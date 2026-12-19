@@ -6,6 +6,8 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/log/model/log_level.dart' as engine;
 import 'package:hiddify/features/log/overview/logs_overview_notifier.dart';
@@ -99,8 +101,9 @@ class _LogsPageState extends ConsumerState<LogsPage> with PresLogger {
 
     _stickToBottom();
 
-    return Scaffold(
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardToolbarLeading(context),
         title: Text(t.pages.logs.title),
         actions: [
           const _BufferChip(),

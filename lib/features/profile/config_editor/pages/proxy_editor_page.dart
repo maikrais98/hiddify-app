@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
@@ -20,7 +22,13 @@ const _sections = ['tls', 'transport', 'multiplex'];
 /// Edits one outbound or endpoint as a form built from the core's schema, or as JSON. Pops with the edited item,
 /// or with nothing when the user discards it.
 class ProxyEditorPage extends HookConsumerWidget {
-  const ProxyEditorPage({super.key, required this.kind, required this.item, required this.otherTags, this.isNew = false});
+  const ProxyEditorPage({
+    super.key,
+    required this.kind,
+    required this.item,
+    required this.otherTags,
+    this.isNew = false,
+  });
 
   final ConfigItemKind kind;
   final Map<String, dynamic> item;
@@ -78,7 +86,7 @@ class ProxyEditorPage extends HookConsumerWidget {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) close();
       },
-      child: Scaffold(
+      child: BlizzardPage(
         appBar: AppBar(
           leading: IconButton(
             icon: const Icon(Icons.close_rounded),
@@ -94,7 +102,9 @@ class ProxyEditorPage extends HookConsumerWidget {
                 protocolSummary(draft, docs),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -153,7 +163,7 @@ class ProxyEditorPage extends HookConsumerWidget {
 Future<bool> _confirmDiscard(BuildContext context, Translations t) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => BlizzardAlertDialog(
         title: Text(t.pages.configEditor.discardTitle),
         content: Text(t.pages.configEditor.discardBody),
         actions: [
@@ -195,7 +205,8 @@ class _ItemForm extends StatelessWidget {
     final others = properties.keys.where((k) => !top.contains(k) && !dial.contains(k)).toSet();
     final tag = item['tag'] as String?;
     final tagTaken = tag != null && tag.isNotEmpty && otherTags.contains(tag);
-    final reality = realityProtocols.contains(type) || (item['tls'] is Map && (item['tls'] as Map).containsKey('reality'));
+    final reality =
+        realityProtocols.contains(type) || (item['tls'] is Map && (item['tls'] as Map).containsKey('reality'));
     List<PathSegment> at(String key) => [(name: key, variant: null)];
 
     return ListView(
@@ -212,10 +223,7 @@ class _ItemForm extends StatelessWidget {
               if (tagTaken)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    s.tagTaken,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                  ),
+                  child: Text(s.tagTaken, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ),
               for (final key in essentials)
                 SchemaField(
@@ -325,7 +333,13 @@ class _SectionTitle extends StatelessWidget {
 
 /// The protocol, what it is, a link to its docs, and why the item is not secure when it is not.
 class _ProtocolHeader extends StatelessWidget {
-  const _ProtocolHeader({required this.kind, required this.info, required this.item, required this.persian, required this.t});
+  const _ProtocolHeader({
+    required this.kind,
+    required this.info,
+    required this.item,
+    required this.persian,
+    required this.t,
+  });
 
   final ConfigItemKind kind;
   final ProtocolInfo info;
@@ -370,10 +384,7 @@ class _ProtocolHeader extends StatelessWidget {
                         if (kind == ConfigItemKind.endpoint) _Badge(t.pages.configEditor.endpointBadge),
                       ],
                     ),
-                    if (info.description != null) ...[
-                      const Gap(4),
-                      FieldDescription(info.description!, maxLines: 3),
-                    ],
+                    if (info.description != null) ...[const Gap(4), FieldDescription(info.description!, maxLines: 3)],
                   ],
                 ),
               ),
@@ -452,8 +463,7 @@ class _ItemJson extends HookWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (note != null)
-            Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(note!)),
+          if (note != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(note!)),
           Expanded(
             child: TextField(
               controller: controller,

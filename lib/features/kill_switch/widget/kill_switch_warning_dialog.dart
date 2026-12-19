@@ -1,6 +1,7 @@
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/kill_switch/widget/kill_switch_controls.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
@@ -34,7 +35,7 @@ class KillSwitchWarningDialog extends ConsumerWidget {
       ),
     );
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       icon: const KillSwitchIcon(on: true, size: 32),
       title: Text(w.title),
       content: ConstrainedBox(

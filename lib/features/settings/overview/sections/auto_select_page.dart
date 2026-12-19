@@ -1,8 +1,11 @@
 import 'package:dartx/dartx.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/features/settings/widget/preference_tile.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -21,18 +24,20 @@ class AutoSelectPage extends ConsumerWidget {
     final a = t.pages.settings.autoSelect;
     final theme = Theme.of(context);
     final mode = ref.watch(ConfigOptions.defaultProxy);
-    return Scaffold(
-      appBar: AppBar(title: Text(a.title)),
+    return BlizzardPage(
+      appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(a.title)),
       body: ListView(
+        padding: const EdgeInsets.all(16),
         children: [
-          _Header(a.goal),
           RadioGroup<DefaultProxy>(
             groupValue: mode,
             onChanged: (value) async {
               if (value == null) return;
               await ref.read(mainOutboundsNotifierProvider.notifier).chooseAutoMode(value);
             },
-            child: Column(
+            child: BlizzardSettingsGroup(
+              groupKey: const ValueKey('auto_select_goals'),
+              title: a.goal,
               children: [
                 for (final choice in DefaultProxy.values)
                   RadioListTile<DefaultProxy>.adaptive(
@@ -51,7 +56,7 @@ class AutoSelectPage extends ConsumerWidget {
             child: Text(a.manualNote, style: theme.textTheme.bodySmall),
           ),
           const Divider(),
-          const _CheckIntervalTile(),
+          const BlizzardSettingsPanel(children: [_CheckIntervalTile()]),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(a.jitterNote, style: theme.textTheme.bodySmall),
@@ -78,8 +83,7 @@ class _RealSpeedTest extends ConsumerWidget {
     final upload = ref.watch(ConfigOptions.realSpeedTestUploadBytes);
     final download = ref.watch(ConfigOptions.realSpeedTestDownloadBytes);
     String present(int bytes) => bytes == 0 ? a.realSpeedTestNone : a.realSpeedTestKb(size: bytes >> 10);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return BlizzardSettingsPanel(
       children: [
         SwitchListTile.adaptive(
           title: Text(a.realSpeedTest),
@@ -127,21 +131,6 @@ class _RealSpeedTest extends ConsumerWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
-      child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
     );
   }
 }

@@ -107,6 +107,7 @@
   },
   "pages": {
     "home": {
+      "addSubscription": "Добавить подписку",
       "title": "Главная",
       "quickSettings": "Быстрые настройки",
       "quickSettingsEdit": "Выберите настройки для этой панели",

@@ -131,7 +131,9 @@ Changing the Psiphon region drops the remembered server (the tunnel core's rule)
 
 The default theme mode is Dark. Existing choices still support Light, System and Black.
 `BlizzardPresentation` applies Aurora to the compact iOS dark theme. The settings screen,
-navigation dock and shared sheets, menus and dialogs use Aurora materials. Increase Contrast or
+navigation dock and shared sheets, menus and dialogs use Aurora materials. Setting subpages
+share the same dimmed backdrop, and Quick Settings groups the controls shown in the sheet.
+Increase Contrast or
 Reduce Transparency selects opaque surfaces automatically. Low Power Mode pauses decorative
 drift on secondary screens. The preferences and their effects on the core use the same path
 described above.

@@ -7,6 +7,8 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/shimmer_skeleton.dart';
 import 'package:hiddify/features/app_based_routing/data/auto_selection_repository.dart';
 import 'package:hiddify/features/app_based_routing/model/per_app_proxy_mode.dart';
@@ -41,8 +43,9 @@ class RoutingOptionsPage extends HookConsumerWidget {
         }
       });
     });
-    return Scaffold(
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardToolbarLeading(context),
         title: Text(t.pages.settings.routing.title),
         actions: [
           const _RegionChip(),

@@ -1,6 +1,8 @@
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/filternet/notifier/filternet_report_notifier.dart';
@@ -31,8 +33,8 @@ class FilternetReportPage extends ConsumerWidget {
     });
     final running = report is FilternetRunning;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(fn.title)),
+    return BlizzardPage(
+      appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(fn.title)),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(

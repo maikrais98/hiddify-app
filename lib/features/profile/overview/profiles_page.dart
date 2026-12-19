@@ -5,6 +5,8 @@ import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
@@ -42,8 +44,9 @@ class ProfilesPage extends HookConsumerWidget {
       }
     });
 
-    return Scaffold(
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardToolbarLeading(context),
         title: Text(t.pages.profiles.title),
         actions: [
           IconButton(

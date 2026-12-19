@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/data/profile_credentials.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,7 +31,7 @@ class CredentialsDialog extends HookConsumerWidget {
       context.pop<Credentials>((username: usernameController.text, password: passwordController.text));
     }
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       title: Text(title),
       content: ConstrainedBox(
         constraints: AlertDialogConst.boxConstraints,
@@ -99,7 +100,7 @@ class TrustCertificateDialog extends ConsumerWidget {
     final c = t.pages.profiles.credentials;
     final theme = Theme.of(context);
     final shown = ProfileCredentials.displayFingerprint(fingerprint);
-    return AlertDialog(
+    return BlizzardAlertDialog(
       icon: Icon(changed ? Icons.gpp_bad_rounded : Icons.gpp_maybe_rounded),
       title: Text(c.trustTitle),
       content: ConstrainedBox(

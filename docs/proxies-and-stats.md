@@ -79,6 +79,10 @@ cards and the side bar show it.
   again: check the watched providers and the back-off, not the core first.
 - Tags with `§hide§` are hidden by the core; display names are cut at `§`.
 
+The server and home ping controls have a 44-point minimum tap target. Server rows grow for larger
+text, with speed results beneath the protocol. The server and exit flag choices still render via
+`proxyCountryFlag` in `lib/features/proxy/active/ip_widget.dart`.
+
 ## Filter
 
 The filter button of the proxies page (`_FilterDialog`) leaves proxies out of the list. It is

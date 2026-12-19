@@ -4,6 +4,9 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_scene_glass.dart';
 import 'package:hiddify/features/profile/model/download_problem.dart';
 import 'package:hiddify/features/profile/model/profile_failure.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -30,7 +33,10 @@ class DownloadFailureDialog extends HookConsumerWidget {
     final colors = theme.colorScheme;
     final text = failure.problem.text(t, code: failure.statusCode);
     final tone = _Tone.of(failure.problem.side, colors);
-    final surface = DialogTheme.of(context).backgroundColor ?? colors.surfaceContainerHigh;
+    final aurora = BlizzardPresentation.isActive(context);
+    final surface = aurora
+        ? colors.surfaceContainerHigh
+        : DialogTheme.of(context).backgroundColor ?? colors.surfaceContainerHigh;
     final code = failure.problem.code(failure.statusCode);
     final detailsOpen = useState(showDetails);
     // the error number first, then what each download met
@@ -38,6 +44,21 @@ class DownloadFailureDialog extends HookConsumerWidget {
       '${t.errors.download.errorCode}: $code',
       if (failure.detail case final d? when d.isNotEmpty) d,
     ].join('\n');
+
+    Widget panel(Widget content) {
+      final radius = aurora ? BlizzardRadii.dialog : 28.0;
+      return Material(
+        color: aurora ? Colors.transparent : surface,
+        elevation: aurora ? 0 : 6,
+        shadowColor: colors.shadow,
+        surfaceTintColor: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+        child: aurora
+            ? BlizzardSceneGlass(radius: radius, tint: BlizzardPopupGlass.dialogTint, child: content)
+            : content,
+      );
+    }
 
     return Dialog(
       // the card is drawn below: the icon stands half out of its top edge
@@ -53,14 +74,8 @@ class DownloadFailureDialog extends HookConsumerWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: _Badge.size / 2),
-                child: Material(
-                  color: surface,
-                  elevation: 6,
-                  shadowColor: Colors.black,
-                  surfaceTintColor: Colors.transparent,
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-                  child: Stack(
+                child: panel(
+                  Stack(
                     children: [
                       // the problem's color washes down from the top, behind the icon and the title
                       Positioned(

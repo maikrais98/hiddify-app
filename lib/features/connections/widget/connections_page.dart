@@ -3,6 +3,8 @@ import 'package:gap/gap.dart';
 import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/connections/notifier/connections_notifier.dart';
 import 'package:hiddify/features/connections/widget/route_test_card.dart';
@@ -47,16 +49,13 @@ class ConnectionsPage extends HookConsumerWidget {
       );
     }
 
-    return Scaffold(
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardToolbarLeading(context),
         title: Text(c.title),
         actions: [
           if (list != null && list.connections.isNotEmpty)
-            IconButton(
-              tooltip: c.closeAll,
-              icon: const Icon(Icons.clear_all_rounded),
-              onPressed: () => close(null),
-            ),
+            IconButton(tooltip: c.closeAll, icon: const Icon(Icons.clear_all_rounded), onPressed: () => close(null)),
           const Gap(8),
         ],
       ),
@@ -96,7 +95,9 @@ class ConnectionsPage extends HookConsumerWidget {
                   sliver: SliverToBoxAdapter(
                     child: Row(
                       children: [
-                        Expanded(child: Text(c.noMatch(query: query), style: Theme.of(context).textTheme.bodyMedium)),
+                        Expanded(
+                          child: Text(c.noMatch(query: query), style: Theme.of(context).textTheme.bodyMedium),
+                        ),
                         const Gap(8),
                         FilledButton.tonalIcon(
                           icon: const Icon(Icons.alt_route_rounded),
@@ -241,10 +242,7 @@ class _ConnectionTile extends ConsumerWidget {
             children: [
               Text("↑ ${connection.uploadSpeed.toInt().speed()}", style: muted),
               Text("↓ ${connection.downloadSpeed.toInt().speed()}", style: muted),
-              Text(
-                "${connection.upload.toInt().size()} / ${connection.download.toInt().size()}",
-                style: muted,
-              ),
+              Text("${connection.upload.toInt().size()} / ${connection.download.toInt().size()}", style: muted),
             ],
           ),
           IconButton(tooltip: c.close, icon: const Icon(Icons.close_rounded), onPressed: onClose),

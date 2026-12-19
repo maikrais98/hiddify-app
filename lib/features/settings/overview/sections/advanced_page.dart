@@ -1,5 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,9 +13,9 @@ class AdvancedPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
-    return Scaffold(
-      appBar: AppBar(title: Text(t.pages.settings.advanced.title)),
-      body: ListView(
+    return BlizzardPage(
+      appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(t.pages.settings.advanced.title)),
+      body: BlizzardSettingsList(
         children: [
           ListTile(
             leading: const Icon(Icons.troubleshoot_rounded),

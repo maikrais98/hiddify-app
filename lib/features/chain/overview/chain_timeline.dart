@@ -1,4 +1,5 @@
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/overview/chain_timeline_arrow.dart';
 import 'package:hiddify/features/chain/overview/chain_timeline_header.dart';
@@ -28,7 +29,12 @@ class ChainTimeline extends HookConsumerWidget {
                   children: [
                     if (!level.isMainProfile())
                       Padding(
-                        padding: EdgeInsets.fromLTRB(16, 10, 16, childeren.isEmpty ? 10 : 4),
+                        padding: EdgeInsetsDirectional.fromSTEB(
+                          BlizzardSpacing.s16,
+                          BlizzardSpacing.s8,
+                          BlizzardSpacing.s16,
+                          childeren.isEmpty ? BlizzardSpacing.s12 : BlizzardSpacing.s4,
+                        ),
                         child: Text(
                           level.present(t).message,
                           style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),

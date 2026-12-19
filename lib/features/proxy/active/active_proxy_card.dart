@@ -7,9 +7,12 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/core/widget/unique_keys_layout.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_icon.dart';
@@ -81,7 +84,11 @@ class ActiveProxyFooter extends HookConsumerWidget with InfraLogger {
     if (card == null) {
       return const SizedBox.shrink();
     }
-    return Card(margin: const EdgeInsets.all(16), clipBehavior: Clip.antiAlias, child: _Steps(card));
+    final steps = _Steps(card);
+    if (BlizzardPresentation.isActive(context)) {
+      return BlizzardSurface(kind: BlizzardSurfaceKind.onScene, child: steps);
+    }
+    return Card(margin: const EdgeInsets.all(BlizzardSpacing.s16), clipBehavior: Clip.antiAlias, child: steps);
   }
 }
 
@@ -96,6 +103,11 @@ const _flagSize = 36.0;
 const _hopRowHeight = 44.0;
 const _hopFlagSize = 30.0;
 const _hopFlagRadius = 4.0;
+
+double _stepHeight(BuildContext context, double height) {
+  final growth = MediaQuery.textScalerOf(context).scale(17) - 17;
+  return height + math.max(0.0, growth) * (height == _hopRowHeight ? 1 : 2);
+}
 
 Color _green(BuildContext context) => Theme.of(context).extension<ConnectionButtonTheme>()!.connectedColor!;
 
@@ -114,8 +126,10 @@ class _Steps extends StatelessWidget {
     final (h1, f1, h2, f2) = unblocker
         ? (_hopRowHeight, _hopFlagSize, _rowHeight, _flagSize)
         : (_rowHeight, _flagSize, _hopRowHeight, _hopFlagSize);
-    final top = h1 / 2 + (f1 - 8) / 2 + gap;
-    final bottom = h1 + h2 / 2 - (f2 - 8) / 2 - gap;
+    final firstHeight = _stepHeight(context, h1);
+    final secondHeight = _stepHeight(context, h2);
+    final top = firstHeight / 2 + (f1 - 8) / 2 + gap;
+    final bottom = firstHeight + secondHeight / 2 - (f2 - 8) / 2 - gap;
     return Stack(
       children: [
         Column(
@@ -171,7 +185,7 @@ class _StepRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: SizedBox(
-          height: height,
+          height: _stepHeight(context, height),
           child: Row(
             children: [
               SizedBox(
@@ -196,6 +210,7 @@ class _StepRow extends StatelessWidget {
               Expanded(
                 child: trailing == null
                     ? Column(
+                        mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [title, const Gap(2), subtitle],

@@ -1,6 +1,8 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/features/connections/notifier/connections_notifier.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/utils/utils.dart';
@@ -32,48 +34,53 @@ class RouteTestCard extends HookConsumerWidget {
       ref.read(routeTestNotifierProvider.notifier).test(query, process: app.text);
     }
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(c.routeOf(query: query), style: theme.textTheme.titleMedium)),
-                IconButton(
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: ref.read(routeTestNotifierProvider.notifier).clear,
-                ),
-              ],
-            ),
-            TextField(
-              controller: app,
-              autocorrect: false,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: PlatformUtils.isAndroid ? r.appHintAndroid : r.appHint,
-                prefixIcon: const Icon(Icons.apps_rounded),
-                isDense: true,
-                border: const OutlineInputBorder(),
+    final content = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(c.routeOf(query: query), style: theme.textTheme.titleMedium),
               ),
-              onSubmitted: (_) => retest(),
-            ),
-            const Gap(8),
-            switch (result) {
-              AsyncLoading() => const Padding(
-                padding: EdgeInsets.all(12),
-                child: Center(child: CircularProgressIndicator()),
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: ref.read(routeTestNotifierProvider.notifier).clear,
               ),
-              AsyncError(:final error) => Text(r.error(message: error), style: TextStyle(color: theme.colorScheme.error)),
-              AsyncData(:final value) => _RouteTestResult(response: value),
-            },
-          ],
-        ),
+            ],
+          ),
+          TextField(
+            controller: app,
+            autocorrect: false,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: PlatformUtils.isAndroid ? r.appHintAndroid : r.appHint,
+              prefixIcon: const Icon(Icons.apps_rounded),
+              isDense: true,
+              border: const OutlineInputBorder(),
+            ),
+            onSubmitted: (_) => retest(),
+          ),
+          const Gap(8),
+          switch (result) {
+            AsyncLoading() => const Padding(
+              padding: EdgeInsets.all(12),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            AsyncError(:final error) => Text(
+              r.error(message: error),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+            AsyncData(:final value) => _RouteTestResult(response: value),
+          },
+        ],
       ),
     );
+    return BlizzardPresentation.isActive(context)
+        ? BlizzardSurface(child: content)
+        : Card(margin: EdgeInsets.zero, child: content);
   }
 }
 
@@ -93,7 +100,10 @@ class _RouteTestResult extends ConsumerWidget {
     if (response.error.isNotEmpty && response.outbound.isEmpty && response.rule.isEmpty && response.ruleIndex < 0) {
       return Padding(
         padding: const EdgeInsets.only(top: 12),
-        child: Text(r.error(message: response.error), style: TextStyle(color: error)),
+        child: Text(
+          r.error(message: response.error),
+          style: TextStyle(color: error),
+        ),
       );
     }
 

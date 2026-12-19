@@ -21,6 +21,9 @@ On a phone the page is the route `connections` under `/home`, and the home page 
 while connected. Wider (desktop, TV) it is a branch of the side menu, `/connections`, between
 Profiles and Settings, and the home page has no button for it.
 
+While the service is running, Settings also opens Connections. On compact iOS with Aurora, the
+connection list and its inline route test use the same page presentation as other diagnostics.
+
 ## The list
 
 - `ConnectionsNotifier` reads `HiddifyCoreService.watchConnections` (`ConnectionsListener`, a list

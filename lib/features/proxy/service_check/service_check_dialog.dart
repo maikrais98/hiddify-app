@@ -1,6 +1,8 @@
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/proxy/data/proxy_data_providers.dart';
 import 'package:hiddify/features/proxy/service_check/service_check_view.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
@@ -25,6 +27,7 @@ class ServiceCheckDialog extends ConsumerWidget {
 
   static Future<void> show(BuildContext context, {required String tag, required String name}) => showDialog<void>(
     context: context,
+    animationStyle: BlizzardPopupTransition.styleOf(context),
     builder: (_) => ServiceCheckDialog(tag: tag, name: name),
   );
 
@@ -36,7 +39,7 @@ class ServiceCheckDialog extends ConsumerWidget {
     final check = ref.watch(serviceCheckProvider(tag));
     final report = check.value;
     final running = check.isLoading || (report != null && !report.done);
-    return AlertDialog(
+    return BlizzardAlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
       title: Column(
@@ -51,7 +54,7 @@ class ServiceCheckDialog extends ConsumerWidget {
         ],
       ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440, minWidth: 300),
+        constraints: const BoxConstraints(maxWidth: 440),
         child: ServiceCheckBody(check: check),
       ),
       actionsOverflowButtonSpacing: 4,

@@ -1,6 +1,8 @@
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_button.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_icon.dart';
@@ -21,9 +23,9 @@ class ChainTimelineHeader extends HookConsumerWidget {
 
     return Container(
       margin: const EdgeInsetsDirectional.only(end: 16),
-      height: 32,
+      constraints: const BoxConstraints(minHeight: BlizzardMetrics.minimumTarget),
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
+        color: BlizzardPresentation.isActive(context) || theme.brightness == Brightness.dark
             ? theme.colorScheme.surfaceContainerHighest
             : Colors.black12,
         borderRadius: const BorderRadiusDirectional.only(topEnd: Radius.circular(100), bottomEnd: Radius.circular(100)),
@@ -53,21 +55,25 @@ class ChainTimelineHeader extends HookConsumerWidget {
             child: Text(
               level.present(t).title,
               style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurface),
-              maxLines: 1,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           const Gap(12),
-          AnimatedOpacity(
-            duration: ChainConst.finalIpDuration,
-            opacity:
-                (level.isMainProfile() && !ref.watch(ConfigOptions.chainStatus).isExtraSecurity() ||
-                    level.isExtraSecurity() && ref.watch(ConfigOptions.chainStatus).isExtraSecurity())
-                ? 1
-                : 0,
-            child: Text(
-              t.pages.settings.chain.finalIp,
-              style: theme.textTheme.labelMedium?.copyWith(color: ChainConst.finalIpColor(theme)),
-              maxLines: 1,
+          Flexible(
+            child: AnimatedOpacity(
+              duration: ChainConst.finalIpDuration,
+              opacity:
+                  (level.isMainProfile() && !ref.watch(ConfigOptions.chainStatus).isExtraSecurity() ||
+                      level.isExtraSecurity() && ref.watch(ConfigOptions.chainStatus).isExtraSecurity())
+                  ? 1
+                  : 0,
+              child: Text(
+                t.pages.settings.chain.finalIp,
+                style: theme.textTheme.labelMedium?.copyWith(color: ChainConst.finalIpColor(theme)),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           const Gap(12),

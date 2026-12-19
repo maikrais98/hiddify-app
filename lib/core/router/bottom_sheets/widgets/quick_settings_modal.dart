@@ -1,10 +1,14 @@
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/chain/overview/chain_quick_settings.dart';
 import 'package:hiddify/features/chain/overview/chain_quick_toggles.dart';
 import 'package:hiddify/features/home_widget/home_widget_actions.dart';
 import 'package:hiddify/features/kill_switch/widget/kill_switch_controls.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/features/settings/widget/lan_sharing_tile.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -26,6 +30,7 @@ class QuickSettingsModal extends HookConsumerWidget {
     // the kill switch keeps VPN mode: the other modes can not be picked while it is on
     final killSwitch = ref.watch(ConfigOptions.killSwitch);
     final rows = ref.watch(Preferences.quickSettingsItems).toSet();
+    final aurora = BlizzardPresentation.isActive(context);
     const divider = Divider(height: 2, thickness: 2);
     final shownRows = <Widget>[
       if (rows.contains('mode'))
@@ -75,48 +80,24 @@ class QuickSettingsModal extends HookConsumerWidget {
                   TextButton.icon(
                     icon: const Icon(Icons.edit_rounded, size: 18),
                     label: Text(t.pages.home.quickSettingsCustomize),
-                    onPressed: () => showDialog<void>(context: context, builder: (_) => const _QuickSettingsEditor()),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      animationStyle: BlizzardPopupTransition.styleOf(context),
+                      builder: (_) => const _QuickSettingsEditor(),
+                    ),
                   ),
                 ],
               ),
             ),
-            // the rows the user keeps here (the editor above), one divider between each
-            for (final (i, row) in shownRows.indexed) ...[if (i > 0) divider, row],
-            // its own divider: the row is there only while on, or when the user keeps it there;
-            // none when it is the only row
-            KillSwitchQuickRow(divider: shownRows.isNotEmpty),
-            // const Gap(12),
-            // ListTile(
-            //   leading: const Icon(Icons.cloud_rounded),
-            //   title: Text(ref.watch(ConfigOptions.warpDetourMode).presentExplain(t)),
-            //   onLongPress: () {
-            //     context.pop();
-            //     context.goNamed('warpOptions');
-            //   },
-            //   onTap: () async {
-            //     final value = ref.watch(ConfigOptions.enableWarp);
-            //     await ref.read(ConfigOptions.enableWarp.notifier).update(!value);
-            //   },
-            //   trailing: Switch.adaptive(
-            //     value: ref.watch(ConfigOptions.enableWarp),
-            //     onChanged: (value) async {
-            //       await ref.read(ConfigOptions.enableWarp.notifier).update(value);
-            //       // await ref.read(warpOptionNotifierProvider.notifier).genWarps();
-            //     },
-            //   ),
-            // ),
-            // ListTile(
-            //   leading: const Icon(Icons.content_cut_rounded),
-            //   title: Text(t.pages.settings.tlsTricks.title),
-            //   onTap: () {
-            //     context.pop();
-            //     context.goNamed('tlsTricks');
-            //   },
-            //   trailing: Switch.adaptive(
-            //     value: ref.watch(ConfigOptions.enableTlsFragment),
-            //     onChanged: ref.read(ConfigOptions.enableTlsFragment.notifier).update,
-            //   ),
-            // ),
+            if (aurora)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(BlizzardSpacing.s12, 0, BlizzardSpacing.s12, BlizzardSpacing.s12),
+                child: BlizzardSettingsPanel(children: [...shownRows, const KillSwitchQuickRow(divider: false)]),
+              )
+            else ...[
+              for (final (i, row) in shownRows.indexed) ...[if (i > 0) divider, row],
+              KillSwitchQuickRow(divider: shownRows.isNotEmpty),
+            ],
           ],
         ),
       ),
@@ -198,7 +179,7 @@ class _QuickSettingsEditor extends ConsumerWidget {
     }
 
     final theme = Theme.of(context);
-    return AlertDialog(
+    return BlizzardAlertDialog(
       icon: const Icon(Icons.dashboard_customize_rounded),
       title: Text(t.pages.home.quickSettings),
       contentPadding: const EdgeInsets.fromLTRB(0, 8, 0, 8),

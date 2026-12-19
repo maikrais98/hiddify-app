@@ -5,6 +5,10 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -768,11 +772,19 @@ class _JsonEditorState extends State<JsonEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final aurora = BlizzardPresentation.isActive(context);
+    final theme = Theme.of(context);
+    final edge = _onError
+        ? theme.colorScheme.error
+        : aurora
+        ? theme.colorScheme.outline
+        : _themeColor;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border.all(width: _onError ? 2 : 1, color: _onError ? Colors.red : _themeColor),
+          borderRadius: aurora ? BorderRadius.circular(BlizzardRadii.field) : null,
+          border: Border.all(width: _onError ? 2 : 1, color: edge),
         ),
         child: SizedBox(
           child: Column(
@@ -780,14 +792,18 @@ class _JsonEditorState extends State<JsonEditor> {
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: _themeColor,
-                  border: _onError ? const Border(bottom: BorderSide(color: Colors.red, width: 2)) : null,
+                  color: aurora ? theme.colorScheme.surfaceContainerHigh : _themeColor,
+                  borderRadius: aurora ? const BorderRadius.vertical(top: Radius.circular(BlizzardRadii.field)) : null,
+                  border: _onError ? Border(bottom: BorderSide(color: edge, width: 2)) : null,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                  child: Row(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: BlizzardSpacing.s8,
+                    runSpacing: BlizzardSpacing.s4,
                     children: [
-                      const Text('Config Editor:  '),
+                      const Text('Config Editor:'),
                       if (!widget.hideEditorsMenuButton)
                         PopupMenuButton<Editors>(
                           initialValue: _editor,
@@ -830,43 +846,40 @@ class _JsonEditorState extends State<JsonEditor> {
                             ],
                           ),
                         ),
-                      const Spacer(),
                       if (_editor == Editors.text) ...[
-                        const SizedBox(width: 20),
-                        InkWell(
-                          onTap: () {
+                        IconButton(
+                          onPressed: () {
                             _controller.text = _stringifyData(_data, 0, true);
                           },
-                          child: const Tooltip(message: 'Format', child: Icon(Icons.format_align_left, size: 20)),
-                        ),
+                          tooltip: 'Format',
+                          icon: const Icon(Icons.format_align_left, size: 20),
+                        ).withBlizzardTooltip(),
                       ] else ...[
-                        const SizedBox(width: 20),
                         if (_results != null) ...[Text("$_results results"), const SizedBox(width: 5)],
                         _SearchField(onSearch, onSearchAction),
-                        const SizedBox(width: 20),
-                        InkWell(
-                          onTap: () {
+                        IconButton(
+                          onPressed: () {
                             _expandedObjects[["config"].toString()] = true;
                             expandAllObjects(_data, ["config"]);
                             setState(() {});
                           },
-                          child: const Tooltip(message: 'Expand All', child: Icon(Icons.expand, size: 20)),
-                        ),
-                        const SizedBox(width: 20),
-                        InkWell(
-                          onTap: () {
+                          tooltip: 'Expand All',
+                          icon: const Icon(Icons.expand, size: 20),
+                        ).withBlizzardTooltip(),
+                        IconButton(
+                          onPressed: () {
                             _expandedObjects.clear();
                             setState(() {});
                           },
-                          child: const Tooltip(message: 'Collapse All', child: Icon(Icons.compress, size: 20)),
-                        ),
+                          tooltip: 'Collapse All',
+                          icon: const Icon(Icons.compress, size: 20),
+                        ).withBlizzardTooltip(),
                       ],
-                      const SizedBox(width: 20),
-                      InkWell(
-                        onTap: copyData,
-                        child: const Tooltip(message: 'Copy', child: Icon(Icons.copy, size: 20)),
-                      ),
-                      if (widget.actions.isNotEmpty) const SizedBox(width: 20),
+                      IconButton(
+                        onPressed: copyData,
+                        tooltip: 'Copy',
+                        icon: const Icon(Icons.copy, size: 20),
+                      ).withBlizzardTooltip(),
                       ...widget.actions,
                     ],
                   ),
@@ -896,7 +909,7 @@ class _JsonEditorState extends State<JsonEditor> {
               if (_editor == Editors.text)
                 Expanded(
                   child: TextFormField(
-                    style: _textStyle,
+                    style: aurora ? BlizzardTheme.codeStyle(theme) : _textStyle,
                     controller: _controller,
                     onChanged: parseData,
                     maxLines: null,

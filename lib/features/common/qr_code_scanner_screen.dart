@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -431,7 +432,7 @@ class QrCodeScannerDialog extends HookConsumerWidget {
       }
     }
 
-    return Scaffold(
+    return BlizzardPage(
       body: SafeArea(
         child: Stack(
           alignment: Alignment.center,

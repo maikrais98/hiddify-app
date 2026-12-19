@@ -1,7 +1,10 @@
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/core/model/optional_range.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/features/settings/widget/preference_tile.dart';
 import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -41,9 +44,9 @@ class TlsTricksPage extends HookConsumerWidget {
     final fakeTtl = spoofMethod == ConfigOptions.tlsSpoofFakeTtl;
     // an imported settings file may keep spaces around the name (the core trims them)
     final spoofSni = ref.watch(ConfigOptions.tlsSpoofSni).trim();
-    return Scaffold(
-      appBar: AppBar(title: Text(t.pages.settings.tlsTricks.title)),
-      body: ListView(
+    return BlizzardPage(
+      appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(t.pages.settings.tlsTricks.title)),
+      body: BlizzardSettingsList(
         children: [
           SwitchListTile.adaptive(
             title: Text(t.pages.settings.tlsTricks.enable),
@@ -148,7 +151,9 @@ class TlsTricksPage extends HookConsumerWidget {
               fakeTtl && fakeTtlPossible
                   ? t.pages.settings.tlsTricks.spoof.fakeTtlInfo
                   : !rawSpoofPossible
-                  ? (fakeTtlPossible ? t.pages.settings.tlsTricks.spoof.useFakeTtl : t.pages.settings.tlsTricks.spoof.needsRoot)
+                  ? (fakeTtlPossible
+                        ? t.pages.settings.tlsTricks.spoof.useFakeTtl
+                        : t.pages.settings.tlsTricks.spoof.needsRoot)
                   : PlatformUtils.isMacOS
                   ? t.pages.settings.tlsTricks.spoof.needsVpnMode
                   : t.pages.settings.tlsTricks.spoof.needsAdmin,

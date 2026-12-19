@@ -153,6 +153,10 @@ in Explorer) take the same way, after a confirmation that lists their names
   lists it (`protocolCatalog` leaves it in "other", `essentialFields` asks for username, password, host and TLS,
   `sstp-server` is hidden). The picker shows it once `assets/config_editor/config_schema.json` is regenerated.
 
+On compact iOS with Aurora, the profile sheet, details, config editor and protection dialogs
+use the same surfaces as Settings. Manual ordering still uses the drag handle. The profile
+deletion dialog labels its confirmation button Delete.
+
 ## Rules and pitfalls
 
 - The app never parses proxy links. A profile that fails to import is a hiddify-core question

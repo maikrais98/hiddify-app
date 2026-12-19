@@ -3,8 +3,14 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/app_info/app_info_provider.dart';
 import 'package:hiddify/core/localization/translations.dart';
-import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/connection_button.dart';
 import 'package:hiddify/features/home/widget/local_proxy_hint.dart';
@@ -25,52 +31,44 @@ class HomePage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final t = ref.watch(translationsProvider).requireValue;
-    // final hasAnyProfile = ref.watch(hasAnyProfileProvider);
+    final aurora = BlizzardPresentation.isActive(context);
+    final hasProfiles = ref.watch(hasAnyProfileProvider).value;
     final activeProfile = ref.watch(activeProfileProvider);
+    final sheets = ref.watch(bottomSheetsNotifierProvider.notifier);
+    Widget addSubscriptionButton() => FilledButton.icon(
+      onPressed: () => sheets.showAddProfile(),
+      icon: const Icon(Icons.add_rounded),
+      label: Text(t.pages.home.addSubscription, textAlign: TextAlign.center),
+    );
 
     return Scaffold(
+      backgroundColor: aurora ? Colors.transparent : null,
       appBar: AppBar(
-        // leading: (RootScaffold.stateKey.currentState?.hasDrawer ?? false) && showDrawerButton(context)
-        //     ? DrawerButton(
-        //         onPressed: () {
-        //           RootScaffold.stateKey.currentState?.openDrawer();
-        //         },
-        //       )
-        //     : null,
-        title: const HomeTitle(),
+        title: aurora ? Text(Constants.appName, style: BlizzardTheme.brandStyle(theme)) : const HomeTitle(),
         actions: [
-          // IconButton(
-          //     onPressed: () => const QuickSettingsRoute().push(context),
-          //     icon: const Icon(Icons.tune_rounded),
-          //     material: (context, platform) => MaterialIconButtonData(
-          //           tooltip: t.config.quickSettings,
-          //         )),
-          // IconButton(
-          //     onPressed: () => const AddProfileRoute().push(context),
-          //     icon: const Icon(Icons.add_circle_rounded),
-          //     material: (context, platform) => MaterialIconButtonData(
-          //           tooltip: t.profile.add.buttonText,
-          //         )),
-          // wider than a phone, the side menu has it
-          if (ref.watch(serviceRunningProvider) && (ref.watch(isMobileBreakpointProvider) ?? true))
+          ...blizzardToolbarActions(context, [
+            // wider than a phone, the side menu has it
+            if (ref.watch(serviceRunningProvider) && (ref.watch(isMobileBreakpointProvider) ?? true))
+              IconButton(
+                tooltip: t.pages.connections.title,
+                icon: const Icon(Icons.swap_vert_rounded),
+                onPressed: () => context.goNamed('connections'),
+              ).withBlizzardTooltip(),
             IconButton(
-              tooltip: t.pages.connections.title,
-              icon: const Icon(Icons.swap_vert_rounded),
-              onPressed: () => context.goNamed('connections'),
+              tooltip: t.pages.leakTest.title,
+              icon: const Icon(Icons.water_drop_outlined),
+              onPressed: () => context.goNamed('leakTest'),
+            ).withBlizzardTooltip(),
+            Semantics(
+              key: const ValueKey("profile_add_button"),
+              label: t.pages.profiles.add,
+              child: IconButton(
+                tooltip: t.pages.home.addSubscription,
+                icon: Icon(Icons.add_rounded, color: theme.colorScheme.primary),
+                onPressed: () => sheets.showAddProfile(),
+              ).withBlizzardTooltip(),
             ),
-          IconButton(
-            tooltip: t.pages.leakTest.title,
-            icon: const Icon(Icons.water_drop_outlined),
-            onPressed: () => context.goNamed('leakTest'),
-          ),
-          Semantics(
-            key: const ValueKey("profile_add_button"),
-            label: t.pages.profiles.add,
-            child: IconButton(
-              icon: Icon(Icons.add_rounded, color: theme.colorScheme.primary),
-              onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(),
-            ),
-          ),
+          ]),
           const Gap(8),
         ],
       ),
@@ -79,49 +77,50 @@ class HomePage extends HookConsumerWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          RepaintBoundary(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                // A sky behind the connect button, as at an eclipse: in dark mode a touch lighter round
-                // the button, fading to the theme's own dark; in light mode brightest there, a touch
-                // darker towards the edges. Both barely there, centred on where the button sits.
-                gradient: theme.brightness == Brightness.dark
-                    ? RadialGradient(
-                        center: const Alignment(0, -.15),
-                        radius: .85,
-                        colors: [
-                          Colors.white.withValues(alpha: .045),
-                          Colors.white.withValues(alpha: .015),
-                          Colors.white.withValues(alpha: 0),
-                        ],
-                        stops: const [0, .45, 1],
-                      )
-                    // one smooth fall from the centre: the dark band that followed the light one drew a
-                    // visible ring round the button, sharpest where the renderer does not dither
-                    : RadialGradient(
-                        center: const Alignment(0, -.15),
-                        radius: 1.1,
-                        colors: [
-                          Colors.white.withValues(alpha: .4),
-                          Colors.white.withValues(alpha: .12),
-                          Colors.white.withValues(alpha: 0),
-                        ],
-                        stops: const [0, .45, 1],
-                      ),
-                image: DecorationImage(
-                  image: const AssetImage('assets/images/world_map.png'), // Replace with your image path
-                  fit: BoxFit.cover,
-                  opacity: 0.09,
-                  colorFilter: theme.brightness == Brightness.dark
-                      ? ColorFilter.mode(Colors.white.withValues(alpha: .15), BlendMode.srcIn) //
-                      : ColorFilter.mode(
-                          Colors.grey.withValues(alpha: 1),
-                          BlendMode.srcATop,
-                        ), // Apply white tint in dark mode
+          if (!aurora)
+            RepaintBoundary(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  // A sky behind the connect button, as at an eclipse: in dark mode a touch lighter round
+                  // the button, fading to the theme's own dark; in light mode brightest there, a touch
+                  // darker towards the edges. Both barely there, centred on where the button sits.
+                  gradient: theme.brightness == Brightness.dark
+                      ? RadialGradient(
+                          center: const Alignment(0, -.15),
+                          radius: .85,
+                          colors: [
+                            Colors.white.withValues(alpha: .045),
+                            Colors.white.withValues(alpha: .015),
+                            Colors.white.withValues(alpha: 0),
+                          ],
+                          stops: const [0, .45, 1],
+                        )
+                      // one smooth fall from the centre: the dark band that followed the light one drew a
+                      // visible ring round the button, sharpest where the renderer does not dither
+                      : RadialGradient(
+                          center: const Alignment(0, -.15),
+                          radius: 1.1,
+                          colors: [
+                            Colors.white.withValues(alpha: .4),
+                            Colors.white.withValues(alpha: .12),
+                            Colors.white.withValues(alpha: 0),
+                          ],
+                          stops: const [0, .45, 1],
+                        ),
+                  image: DecorationImage(
+                    image: const AssetImage('assets/images/world_map.png'), // Replace with your image path
+                    fit: BoxFit.cover,
+                    opacity: 0.09,
+                    colorFilter: theme.brightness == Brightness.dark
+                        ? ColorFilter.mode(Colors.white.withValues(alpha: .15), BlendMode.srcIn) //
+                        : ColorFilter.mode(
+                            Colors.grey.withValues(alpha: 1),
+                            BlendMode.srcATop,
+                          ), // Apply white tint in dark mode
+                  ),
                 ),
               ),
             ),
-          ),
           // Wide layouts have no bottom navigation bar, so the body reaches the system bar. The
           // content and the tabs keep clear of the gesture/navigation bar (a tablet, a desktop
           // window) while the sky and the map behind them still reach the edge. On phones the
@@ -144,52 +143,72 @@ class HomePage extends HookConsumerWidget {
                       child: CustomScrollView(
                         physics: const ClampingScrollPhysics(),
                         slivers: [
-                          // switch (activeProfile) {
-                          // AsyncData(value: final profile?) =>
-                          MultiSliver(
-                            children: [
-                              // const Gap(100),
-                              switch (activeProfile) {
-                                AsyncData(value: final profile?) => ProfileTile(
-                                  profile: profile,
-                                  isMain: true,
-                                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                ),
-                                _ => const Text(""),
-                              },
-                              const SliverToBoxAdapter(child: SwitchProfileHint()),
-                              const SliverFillRemaining(
-                                hasScrollBody: false,
+                          if (aurora)
+                            SliverPadding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                BlizzardMetrics.screenMargin,
+                                32,
+                                BlizzardMetrics.screenMargin,
+                                60,
+                              ),
+                              sliver: SliverToBoxAdapter(
                                 child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [ConnectionButton(), ActiveProxyDelayIndicator()],
-                                      ),
-                                    ),
-                                    ActiveProxyFooter(),
-                                    Gap(32),
+                                    if (hasProfiles == false) ...[
+                                      addSubscriptionButton(),
+                                      const Gap(BlizzardSpacing.s16),
+                                    ],
+                                    const ConnectionButton(),
+                                    const Gap(BlizzardSpacing.s16),
+                                    if (activeProfile case AsyncData(value: final profile?))
+                                      ProfileTile(profile: profile, isMain: true),
+                                    const SwitchProfileHint(),
+                                    const Gap(BlizzardSpacing.s16),
+                                    const ActiveProxyFooter(),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
-                          // AsyncData() => switch (hasAnyProfile) {
-                          //     AsyncData(value: true) => const EmptyActiveProfileHomeBody(),
-                          //     _ => const EmptyProfilesHomeBody(),
-                          //   },
-                          // AsyncError(:final error) => SliverErrorBodyPlaceholder(t.presentShortError(error)),
-                          // _ => const SliverToBoxAdapter(),
-                          // },
+                            )
+                          else
+                            MultiSliver(
+                              children: [
+                                if (hasProfiles == false)
+                                  Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Center(child: addSubscriptionButton()),
+                                  )
+                                else if (activeProfile case AsyncData(value: final profile?))
+                                  ProfileTile(
+                                    profile: profile,
+                                    isMain: true,
+                                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                  ),
+                                const SliverToBoxAdapter(child: SwitchProfileHint()),
+                                const SliverFillRemaining(
+                                  hasScrollBody: false,
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [ConnectionButton(), ActiveProxyDelayIndicator()],
+                                        ),
+                                      ),
+                                      ActiveProxyFooter(),
+                                      Gap(32),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
                   ),
                 ),
-                if (ref.watch(hasAnyProfileProvider).value ?? false)
+                if (hasProfiles == true)
                   Positioned(
                     right: 0,
                     left: 0,
@@ -201,28 +220,30 @@ class HomePage extends HookConsumerWidget {
                       children: [
                         // in proxy mode, a smaller tab beside this one on how to point apps at the proxy
                         const Flexible(child: LocalProxyHint()),
-                        Material(
-                          color: theme.colorScheme.primaryContainer,
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(16),
-                            topRight: Radius.circular(16),
-                          ),
-                          child: InkWell(
+                        Flexible(
+                          child: Material(
+                            color: theme.colorScheme.primaryContainer,
                             borderRadius: const BorderRadius.only(
                               topLeft: Radius.circular(16),
                               topRight: Radius.circular(16),
                             ),
-                            onTap: () => ref.read(bottomSheetsNotifierProvider.notifier).showQuickSettings(),
-                            child: Container(
-                              height: 32,
-                              padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(t.pages.home.quickSettings),
-                                  const Gap(4),
-                                  const Icon(Icons.arrow_drop_up_rounded, size: 16),
-                                ],
+                            child: InkWell(
+                              borderRadius: const BorderRadius.only(
+                                topLeft: Radius.circular(16),
+                                topRight: Radius.circular(16),
+                              ),
+                              onTap: () => sheets.showQuickSettings(),
+                              child: Container(
+                                constraints: BoxConstraints(minHeight: aurora ? BlizzardMetrics.minimumTarget : 32),
+                                padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(child: Text(t.pages.home.quickSettings)),
+                                    const Gap(4),
+                                    const Icon(Icons.arrow_drop_up_rounded, size: 16),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

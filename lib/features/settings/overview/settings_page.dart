@@ -4,14 +4,18 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_backdrop.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
+import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/kill_switch/widget/kill_switch_page.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/notifier/config_option/config_option_notifier.dart';
 import 'package:hiddify/features/settings/notifier/reset_tunnel/reset_tunnel_notifier.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_leading.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -62,93 +66,96 @@ class SettingsPage extends HookConsumerWidget {
     //   },
     // );
 
-    final aurora = BlizzardPresentation.isActive(context);
-    final page = Scaffold(
-      backgroundColor: aurora ? Colors.transparent : null,
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardSettingsLeading(context),
         title: Text(t.pages.settings.title),
         actions: [
-          MenuAnchor(
-            menuChildren: <Widget>[
-              SubmenuButton(
-                menuChildren: <Widget>[
-                  MenuItemButton(
-                    onPressed: () async => await ref
-                        .read(dialogNotifierProvider.notifier)
-                        .showConfirmation(
-                          title: t.common.msg.import.confirm,
-                          message: t.dialogs.confirmation.settings.import.msg,
-                        )
-                        .then((shouldImport) async {
-                          if (shouldImport) {
-                            await ref.read(configOptionNotifierProvider.notifier).importFromClipboard();
-                          }
-                        }),
-                    child: Text(t.pages.settings.options.import.clipboard),
-                  ),
-                  MenuItemButton(
-                    onPressed: () async => await ref
-                        .read(dialogNotifierProvider.notifier)
-                        .showConfirmation(
-                          title: t.common.msg.import.confirm,
-                          message: t.dialogs.confirmation.settings.import.msg,
-                        )
-                        .then((shouldImport) async {
-                          if (shouldImport) {
-                            await ref.read(configOptionNotifierProvider.notifier).importFromJsonFile();
-                          }
-                        }),
-                    child: Text(t.pages.settings.options.import.file),
-                  ),
-                ],
-                child: Text(t.common.import),
-              ),
-              SubmenuButton(
-                menuChildren: <Widget>[
-                  MenuItemButton(
-                    onPressed: () async => await ref.read(configOptionNotifierProvider.notifier).exportJsonClipboard(),
-                    child: Text(t.pages.settings.options.export.anonymousToClipboard),
-                  ),
-                  MenuItemButton(
-                    onPressed: () async => await ref.read(configOptionNotifierProvider.notifier).exportJsonFile(),
-                    child: Text(t.pages.settings.options.export.anonymousToFile),
-                  ),
-                  const PopupMenuDivider(),
-                  MenuItemButton(
-                    onPressed: () async => await ref
-                        .read(configOptionNotifierProvider.notifier)
-                        .exportJsonClipboard(excludePrivate: false),
-                    child: Text(t.pages.settings.options.export.allToClipboard),
-                  ),
-                  MenuItemButton(
-                    onPressed: () async =>
-                        await ref.read(configOptionNotifierProvider.notifier).exportJsonFile(excludePrivate: false),
-                    child: Text(t.pages.settings.options.export.allToFile),
-                  ),
-                ],
-                child: Text(t.common.export),
-              ),
-              const PopupMenuDivider(),
-              MenuItemButton(
-                child: Text(t.pages.settings.options.reset),
-                onPressed: () async => await ref.read(configOptionNotifierProvider.notifier).resetOption(),
-              ),
-            ],
-            builder: (context, controller, child) => IconButton(
-              onPressed: () {
-                if (controller.isOpen) {
-                  controller.close();
-                } else {
-                  controller.open();
-                }
-              },
-              icon: const Icon(Icons.more_vert_rounded),
+          ...blizzardToolbarActions(context, [
+            MenuAnchor(
+              menuChildren: <Widget>[
+                SubmenuButton(
+                  menuChildren: <Widget>[
+                    MenuItemButton(
+                      onPressed: () async => await ref
+                          .read(dialogNotifierProvider.notifier)
+                          .showConfirmation(
+                            title: t.common.msg.import.confirm,
+                            message: t.dialogs.confirmation.settings.import.msg,
+                          )
+                          .then((shouldImport) async {
+                            if (shouldImport) {
+                              await ref.read(configOptionNotifierProvider.notifier).importFromClipboard();
+                            }
+                          }),
+                      child: Text(t.pages.settings.options.import.clipboard),
+                    ),
+                    MenuItemButton(
+                      onPressed: () async => await ref
+                          .read(dialogNotifierProvider.notifier)
+                          .showConfirmation(
+                            title: t.common.msg.import.confirm,
+                            message: t.dialogs.confirmation.settings.import.msg,
+                          )
+                          .then((shouldImport) async {
+                            if (shouldImport) {
+                              await ref.read(configOptionNotifierProvider.notifier).importFromJsonFile();
+                            }
+                          }),
+                      child: Text(t.pages.settings.options.import.file),
+                    ),
+                  ],
+                  child: Text(t.common.import),
+                ),
+                SubmenuButton(
+                  menuChildren: <Widget>[
+                    MenuItemButton(
+                      onPressed: () async =>
+                          await ref.read(configOptionNotifierProvider.notifier).exportJsonClipboard(),
+                      child: Text(t.pages.settings.options.export.anonymousToClipboard),
+                    ),
+                    MenuItemButton(
+                      onPressed: () async => await ref.read(configOptionNotifierProvider.notifier).exportJsonFile(),
+                      child: Text(t.pages.settings.options.export.anonymousToFile),
+                    ),
+                    const PopupMenuDivider(),
+                    MenuItemButton(
+                      onPressed: () async => await ref
+                          .read(configOptionNotifierProvider.notifier)
+                          .exportJsonClipboard(excludePrivate: false),
+                      child: Text(t.pages.settings.options.export.allToClipboard),
+                    ),
+                    MenuItemButton(
+                      onPressed: () async =>
+                          await ref.read(configOptionNotifierProvider.notifier).exportJsonFile(excludePrivate: false),
+                      child: Text(t.pages.settings.options.export.allToFile),
+                    ),
+                  ],
+                  child: Text(t.common.export),
+                ),
+                const PopupMenuDivider(),
+                MenuItemButton(
+                  child: Text(t.pages.settings.options.reset),
+                  onPressed: () async => await ref.read(configOptionNotifierProvider.notifier).resetOption(),
+                ),
+              ],
+              builder: (context, controller, child) => IconButton(
+                onPressed: () {
+                  if (controller.isOpen) {
+                    controller.close();
+                  } else {
+                    controller.open();
+                  }
+                },
+                icon: const Icon(Icons.more_vert_rounded),
+                tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+              ).withBlizzardTooltip(),
             ),
-          ),
+          ]),
           const Gap(8),
         ],
       ),
-      body: ListView(
+      body: BlizzardSettingsList(
         children: [
           // TipCard(message: t.settings.experimentalMsg),
           SettingsSection(
@@ -207,6 +214,22 @@ class SettingsPage extends HookConsumerWidget {
                 },
               ),
             ),
+          SettingsSection(
+            title: t.pages.leakTest.title,
+            icon: Icons.water_drop_outlined,
+            onTap: () => context.goNamed('leakTest'),
+          ),
+          SettingsSection(
+            title: t.pages.networkCheck.title,
+            icon: Icons.network_check_rounded,
+            onTap: () => context.goNamed('networkCheck'),
+          ),
+          if (ref.watch(serviceRunningProvider))
+            SettingsSection(
+              title: t.pages.connections.title,
+              icon: Icons.swap_vert_rounded,
+              onTap: () => context.goNamed('connections'),
+            ),
           if (Breakpoint(context).isMobile()) ...[
             SettingsSection(
               title: t.pages.logs.title,
@@ -222,7 +245,6 @@ class SettingsPage extends HookConsumerWidget {
         ],
       ),
     );
-    return aurora ? BlizzardBackdrop(child: page) : page;
   }
 }
 

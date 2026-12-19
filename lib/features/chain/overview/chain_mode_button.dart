@@ -1,5 +1,8 @@
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_icon.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_menu.dart';
@@ -30,31 +33,36 @@ class ChainModeButton extends HookConsumerWidget {
     final bColor = isDisable ? theme.colorScheme.secondaryContainer : theme.colorScheme.primaryContainer;
     final fColor = isDisable ? theme.colorScheme.onSecondaryContainer : theme.colorScheme.onPrimaryContainer;
     return ChainModeMenu(
-      (context, toggleVisibility, child) => Material(
-        color: bColor,
-        borderRadius: BorderRadius.circular(100),
-        child: InkWell(
-          onTap: toggleVisibility,
+      (context, toggleVisibility, child) => BlizzardGlass(
+        active: BlizzardPresentation.isActive(context),
+        radius: BlizzardRadii.pill,
+        contentSurface: true,
+        child: Material(
+          color: BlizzardPresentation.isActive(context) ? Colors.transparent : bColor,
           borderRadius: BorderRadius.circular(100),
-          child: Container(
-            height: 32,
-            padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 4),
-                  child: isDisable ? const SizedBox() : ChainModeIcon(mode: mode),
-                ),
-                Flexible(
-                  child: CustomTextScroll(
-                    isDisable ? t.common.disable : mode.present(t),
-                    style: theme.textTheme.labelMedium?.copyWith(color: fColor),
+          child: InkWell(
+            onTap: toggleVisibility,
+            borderRadius: BorderRadius.circular(100),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: BlizzardMetrics.minimumTarget),
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 4),
+                    child: isDisable ? const SizedBox() : ChainModeIcon(mode: mode),
                   ),
-                ),
-                const Gap(4),
-                Icon(Icons.arrow_drop_down_rounded, size: 16, color: fColor),
-              ],
+                  Flexible(
+                    child: CustomTextScroll(
+                      isDisable ? t.common.disable : mode.present(t),
+                      style: theme.textTheme.labelMedium?.copyWith(color: fColor),
+                    ),
+                  ),
+                  const Gap(4),
+                  Icon(Icons.arrow_drop_down_rounded, size: 16, color: fColor),
+                ],
+              ),
             ),
           ),
         ),

@@ -12,6 +12,10 @@ import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/leak_test/data/leak_test_service.dart';
@@ -85,8 +89,9 @@ class LeakTestPage extends HookConsumerWidget {
     final report = connected ? state.report : null;
     final animate = !ref.watch(Preferences.reduceAnimations);
 
-    return Scaffold(
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardToolbarLeading(context),
         title: Text(lt.title),
         actions: [
           if (connected)
@@ -315,6 +320,14 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (BlizzardPresentation.isActive(context)) {
+      return BlizzardSurface(
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(padding: padding, child: child),
+        ),
+      );
+    }
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: colors.surfaceContainerLow,
@@ -1192,7 +1205,12 @@ class _RoutingCard extends ConsumerWidget {
       },
       about: r.about,
       children: [
-        if (region != null) _Fix(text: r.regionTip(region: region), color: color, actions: [settings]),
+        if (region != null)
+          _Fix(
+            text: r.regionTip(region: region),
+            color: color,
+            actions: [settings],
+          ),
         if (routing.rules.isNotEmpty) ...[
           _Fix(text: r.rulesTip, color: color, actions: [if (region == null) settings]),
           _SubHeading(r.yourRules),

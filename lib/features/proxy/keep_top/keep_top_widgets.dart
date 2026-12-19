@@ -6,6 +6,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/proxy/keep_top/country_names.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_tags_dialog.dart';
@@ -175,15 +176,14 @@ class KeepTopDialog extends HookConsumerWidget {
           .animate(onPlay: (c) => c.repeat())
           .shimmer(duration: 1400.ms, color: s.primary.withValues(alpha: .6), angle: .4);
     }
-    void done(int keep) =>
-        Navigator.of(context).pop((
+    void done(int keep) => Navigator.of(context).pop((
       keep: keep,
       quick: quickTest.value,
       firstFound: firstFoundTest.value,
       countries: chosenCountries.value.toList(),
     ));
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
@@ -265,7 +265,10 @@ class KeepTopDialog extends HookConsumerWidget {
                                 title: text.firstFound,
                                 hint: text.firstFoundHint(keep: n, found: min(count, firstFoundCount(n))),
                                 points: [
-                                  (Icons.check_circle_rounded, text.firstFoundStop(keep: n, found: min(count, firstFoundCount(n)))),
+                                  (
+                                    Icons.check_circle_rounded,
+                                    text.firstFoundStop(keep: n, found: min(count, firstFoundCount(n))),
+                                  ),
                                   (Icons.savings_rounded, text.firstFoundSaves),
                                   (Icons.update_rounded, text.firstFoundLater),
                                 ],
@@ -1338,10 +1341,7 @@ class _PickSwitch extends HookConsumerWidget {
                           ),
                         ],
                       ),
-                      Text(
-                        hint,
-                        style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
-                      ),
+                      Text(hint, style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant)),
                     ],
                   ),
                 ),

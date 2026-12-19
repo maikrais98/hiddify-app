@@ -29,6 +29,8 @@ offered as a report on the next start; a report is a diagnostics zip built by th
 - A class logs through a mixin: `class X with AppLogger { … loggy.warning(…) }`.
 - Uncaught errors are logged and written to `app_crashes/` (`recordAppCrash`).
 
+On compact iOS with Aurora, the app log uses the same page presentation as Settings.
+
 ## The core's log
 
 - `startListeningLogs(key, client)` subscribes to `LogListener` at the current log level and

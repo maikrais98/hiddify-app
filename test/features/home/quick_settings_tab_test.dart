@@ -1,17 +1,69 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hiddify/core/app_info/app_info_provider.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/app_info_entity.dart';
 import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/theme/app_theme_mode.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/features/connection/model/connection_status.dart';
+import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/home_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('Aurora opens the subscription sheet from the empty home at 200% text size', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(390, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final russian = await tester.runAsync(AppLocale.ru.build);
+    SharedPreferences.setMockInitialValues({});
+    var sheetsOpened = 0;
+    final container = ProviderContainer(
+      overrides: [
+        translationsProvider.overrideWith((ref) => russian!),
+        hasAnyProfileProvider.overrideWith((ref) => Stream.value(false)),
+        activeProfileProvider.overrideWith(_NoActiveProfile.new),
+        profilesNotifierProvider.overrideWith(_NoProfiles.new),
+        connectionNotifierProvider.overrideWith(_DisconnectedConnection.new),
+        bottomSheetsNotifierProvider.overrideWith(() => _RecordingSheets(() => sheetsOpened++)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(sharedPreferencesProvider.future);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: ThemeData.dark().copyWith(extensions: const [BlizzardEligibility(mode: AppThemeMode.dark)]),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(highContrast: true, textScaler: const TextScaler.linear(2)),
+            child: BlizzardPresentation(child: child!),
+          ),
+          home: const HomePage(),
+        ),
+      ),
+    );
+    await tester.pump();
+    final add = find.widgetWithText(FilledButton, 'Добавить подписку');
+    expect(add.hitTestable(), findsOneWidget);
+    await tester.tap(add);
+    expect(sheetsOpened, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   // On a phone the shell's bottom navigation bar keeps the body above the system bar.
   // A wide layout (a tablet, a desktop window) has no such bar: the tab must still stand
   // on the safe area, not under the gesture bar that used to cut it in half.
@@ -30,6 +82,7 @@ void main() {
         appInfoProvider.overrideWith(_AppInfo.new),
         hasAnyProfileProvider.overrideWith((ref) => Stream.value(true)),
         activeProfileProvider.overrideWith(_NoActiveProfile.new),
+        profilesNotifierProvider.overrideWith(_NoProfiles.new),
       ],
     );
     addTearDown(container.dispose);
@@ -69,4 +122,25 @@ class _AppInfo extends AppInfo {
     operatingSystemVersion: '12',
     environment: Environment.dev,
   );
+}
+
+class _DisconnectedConnection extends ConnectionNotifier {
+  @override
+  Stream<ConnectionStatus> build() => Stream.value(const Disconnected());
+}
+
+class _NoProfiles extends ProfilesNotifier {
+  @override
+  Stream<List<ProfileEntity>> build() => Stream.value(const []);
+}
+
+class _RecordingSheets extends BottomSheetsNotifier {
+  _RecordingSheets(this.onOpen);
+
+  final VoidCallback onOpen;
+
+  @override
+  Future<void> showAddProfile({String? url, bool triggeredByDeepLink = false, bool paste = false}) async {
+    onOpen();
+  }
 }

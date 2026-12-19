@@ -2,9 +2,12 @@ import 'package:flutter/services.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/kill_switch/data/kill_switch_firewall.dart';
 import 'package:hiddify/features/kill_switch/widget/kill_switch_controls.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -71,8 +74,8 @@ class KillSwitchPage extends ConsumerWidget {
       onChanged: onChanged,
     );
 
-    return Scaffold(
-      appBar: AppBar(title: Text(k.title)),
+    return BlizzardPage(
+      appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(k.title)),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -84,60 +87,68 @@ class KillSwitchPage extends ConsumerWidget {
             ref.watch(ConfigOptions.killSwitchCustomRouting) ? k.how.customRouting : k.how.region,
           ),
           _Point(Icons.wifi_off_rounded, k.how.drop),
-          _Heading(k.options),
-          if (core.killSwitchBySystem)
-            ListTile(
-              leading: const Icon(Icons.verified_user_rounded),
-              title: Text(k.bySystem),
-              subtitle: Text(k.bySystemSubtitle),
-            )
-          else if (core.hasKillSwitchFirewall) ...[
-            option(
-              icon: Icons.local_fire_department_rounded,
-              title: k.firewall,
-              subtitle: k.firewallSubtitle,
-              value: ref.watch(ConfigOptions.killSwitchFirewall),
-              onChanged: (value) => setKillSwitchFirewall(ref, value),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: BlizzardSettingsGroup(
+              groupKey: const ValueKey('kill_switch_options'),
+              title: k.options,
+              children: [
+                if (core.killSwitchBySystem)
+                  ListTile(
+                    leading: const Icon(Icons.verified_user_rounded),
+                    title: Text(k.bySystem),
+                    subtitle: Text(k.bySystemSubtitle),
+                  )
+                else if (core.hasKillSwitchFirewall) ...[
+                  option(
+                    icon: Icons.local_fire_department_rounded,
+                    title: k.firewall,
+                    subtitle: k.firewallSubtitle,
+                    value: ref.watch(ConfigOptions.killSwitchFirewall),
+                    onChanged: (value) => setKillSwitchFirewall(ref, value),
+                  ),
+                  const _FirewallCheck(),
+                ],
+                option(
+                  icon: Icons.lan_rounded,
+                  title: k.allowLan,
+                  subtitle: k.allowLanSubtitle,
+                  value: ref.watch(ConfigOptions.killSwitchAllowLan),
+                  onChanged: (value) => setKillSwitchAllowLan(ref, value),
+                ),
+                option(
+                  icon: Icons.alt_route_rounded,
+                  title: k.customRouting,
+                  subtitle: k.customRoutingSubtitle,
+                  value: ref.watch(ConfigOptions.killSwitchCustomRouting),
+                  onChanged: (value) => setKillSwitchCustomRouting(ref, value),
+                ),
+                option(
+                  icon: Icons.touch_app_rounded,
+                  title: k.hold,
+                  subtitle: k.holdSubtitle,
+                  value: ref.watch(ConfigOptions.killSwitchHold),
+                  onChanged: ref.read(ConfigOptions.killSwitchHold.notifier).update,
+                ),
+                option(
+                  icon: Icons.tune_rounded,
+                  title: k.quick,
+                  subtitle: k.quickSubtitle,
+                  value: ref.watch(ConfigOptions.killSwitchInQuickSettings),
+                  onChanged: ref.read(ConfigOptions.killSwitchInQuickSettings.notifier).update,
+                ),
+                // only Android itself keeps the traffic in while Hiddify is not running at all
+                if (PlatformUtils.isAndroid)
+                  ListTile(
+                    leading: const Icon(Icons.phonelink_lock_rounded),
+                    title: Text(k.alwaysOn),
+                    subtitle: Text(k.alwaysOnSubtitle),
+                    trailing: const Icon(Icons.open_in_new_rounded),
+                    onTap: () => _platform.invokeMethod<bool>('open_vpn_settings'),
+                  ),
+              ],
             ),
-            const _FirewallCheck(),
-          ],
-          option(
-            icon: Icons.lan_rounded,
-            title: k.allowLan,
-            subtitle: k.allowLanSubtitle,
-            value: ref.watch(ConfigOptions.killSwitchAllowLan),
-            onChanged: (value) => setKillSwitchAllowLan(ref, value),
           ),
-          option(
-            icon: Icons.alt_route_rounded,
-            title: k.customRouting,
-            subtitle: k.customRoutingSubtitle,
-            value: ref.watch(ConfigOptions.killSwitchCustomRouting),
-            onChanged: (value) => setKillSwitchCustomRouting(ref, value),
-          ),
-          option(
-            icon: Icons.touch_app_rounded,
-            title: k.hold,
-            subtitle: k.holdSubtitle,
-            value: ref.watch(ConfigOptions.killSwitchHold),
-            onChanged: ref.read(ConfigOptions.killSwitchHold.notifier).update,
-          ),
-          option(
-            icon: Icons.tune_rounded,
-            title: k.quick,
-            subtitle: k.quickSubtitle,
-            value: ref.watch(ConfigOptions.killSwitchInQuickSettings),
-            onChanged: ref.read(ConfigOptions.killSwitchInQuickSettings.notifier).update,
-          ),
-          // only Android itself keeps the traffic in while Hiddify is not running at all
-          if (PlatformUtils.isAndroid)
-            ListTile(
-              leading: const Icon(Icons.phonelink_lock_rounded),
-              title: Text(k.alwaysOn),
-              subtitle: Text(k.alwaysOnSubtitle),
-              trailing: const Icon(Icons.open_in_new_rounded),
-              onTap: () => _platform.invokeMethod<bool>('open_vpn_settings'),
-            ),
           const Divider(indent: 16, endIndent: 16),
           ListTile(
             leading: Icon(Icons.water_drop_outlined, color: theme.colorScheme.primary),

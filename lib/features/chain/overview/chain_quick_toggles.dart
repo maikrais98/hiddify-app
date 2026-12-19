@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/sliding_text.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/notifier/chain_switch.dart';
@@ -100,6 +101,7 @@ class _ChainRow extends HookConsumerWidget {
 
     final muted = scheme.onSurfaceVariant;
     return ListTile(
+      tileColor: BlizzardPresentation.isActive(context) ? Colors.transparent : null,
       // green shield for extra security, orange key for the unblocker; grey and still while off
       // drawn at 22, shown a little larger so it reads at a glance
       leading: Transform.scale(

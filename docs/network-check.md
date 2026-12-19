@@ -16,6 +16,9 @@ page (`LeakTestPage`, the "Check the network" card shown while disconnected), ro
 | `hiddify-core/v2/hcore/network_check.go` | the checks, the statuses and the suggestion |
 | `assets/translations/*.i18n.json` | `pages.networkCheck` |
 
+Settings also opens Network Check directly. On compact iOS with Aurora, Network Check and Leak
+Test use the same page presentation.
+
 ## How it works
 
 1. The user taps "Check". The page watches `networkCheckProvider` only from then on and only

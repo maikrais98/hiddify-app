@@ -8,6 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_panel.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_server.dart';
@@ -234,9 +237,10 @@ class AddProfileManual extends HookConsumerWidget {
               children: [
                 Expanded(child: Text(t.common.manually, style: theme.textTheme.headlineMedium)),
                 IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                   icon: const Icon(Icons.close),
                   onPressed: () => ref.read(addProfilePageNotifierProvider.notifier).goOptions(),
-                ),
+                ).withBlizzardTooltip(),
               ],
             ),
           ),
@@ -382,9 +386,10 @@ class _BuildProfileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final aurora = BlizzardPresentation.isActive(context);
     return Material(
-      color: scheme.primaryContainer.withValues(alpha: .55),
-      borderRadius: BorderRadius.circular(16),
+      color: aurora ? scheme.surfaceContainerHigh : scheme.primaryContainer.withValues(alpha: .55),
+      borderRadius: BorderRadius.circular(aurora ? BlizzardRadii.card : 16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -407,7 +412,9 @@ class _BuildProfileCard extends StatelessWidget {
                     const Gap(2),
                     Text(
                       subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onPrimaryContainer.withValues(alpha: .8)),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onPrimaryContainer.withValues(alpha: .8),
+                      ),
                     ),
                   ],
                 ),

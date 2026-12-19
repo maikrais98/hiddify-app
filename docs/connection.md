@@ -82,6 +82,11 @@ server list, the stats and the settings reconnect depend on it.
   (`startedByUser`): three tries, 0, 3 and 6 s apart, and only the last failure is shown.
 - On mobile the VPN outlives the app; on the next launch `setup` reads its status from the platform.
 
+On compact iOS with Aurora, Home puts the connection status and active profile around the glass
+connection control. An empty profile list exposes the add-subscription action. The status opens an
+error or connection check, and the toolbar leads to Leak Test and live Connections. Kill Switch
+retains the timed hold action on the connection control.
+
 ## Pitfalls
 
 - A connect that seems to do nothing is usually waiting on `_startAndWait` or `startAndConfirm`

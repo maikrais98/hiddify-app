@@ -8,6 +8,8 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/config_editor/widgets/config_editor.dart';
 import 'package:hiddify/features/profile/details/profile_details_notifier.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
@@ -60,8 +62,9 @@ class ProfileDetailsPage extends HookConsumerWidget with PresLogger {
                 return KeyEventResult.ignored;
               },
             );
-            return Scaffold(
+            return BlizzardPage(
               appBar: AppBar(
+                leading: blizzardToolbarLeading(context),
                 title: Text(t.pages.profileDetails.title),
                 actions: [
                   TextButton.icon(
@@ -342,21 +345,17 @@ class ProfileDetailsPage extends HookConsumerWidget with PresLogger {
               ),
             );
           },
-          error: (error, stackTrace) => Scaffold(
-            appBar: AppBar(title: Text(t.pages.profileDetails.title)),
+          error: (error, stackTrace) => BlizzardPage(
+            appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(t.pages.profileDetails.title)),
             body: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_rounded),
-                  Text(t.presentShortError(error)),
-                  Text(error.toString()),
-                ],
+                children: [const Icon(Icons.error_rounded), Text(t.presentShortError(error)), Text(error.toString())],
               ),
             ),
           ),
-          loading: () => Scaffold(
-            appBar: AppBar(title: Text(t.pages.profileDetails.title)),
+          loading: () => BlizzardPage(
+            appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(t.pages.profileDetails.title)),
             body: const Center(child: CircularProgressIndicator()),
           ),
         );

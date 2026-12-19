@@ -2,8 +2,11 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/common/qr_code_dialog.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/features/settings/widget/lan_sharing_tile.dart';
 import 'package:hiddify/features/settings/widget/preference_tile.dart';
 import 'package:hiddify/features/settings/widget/proxy_secret_editor.dart';
@@ -41,9 +44,9 @@ class InboundOptionsPage extends HookConsumerWidget with AppLogger {
     final redirect = PlatformUtils.isLinux || (PlatformUtils.isMacOS && Release.read() != Release.appStore);
     final direct = PlatformUtils.isDesktop;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(text.title)),
-      body: ListView(
+    return BlizzardPage(
+      appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(text.title)),
+      body: BlizzardSettingsList(
         children: [
           // the kill switch keeps VPN mode and strict routes
           ChoicePreferenceWidget(

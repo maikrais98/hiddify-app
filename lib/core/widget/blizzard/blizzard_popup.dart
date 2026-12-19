@@ -36,6 +36,8 @@ class BlizzardAlertDialog extends StatelessWidget {
     this.titlePadding,
     this.contentPadding,
     this.insetPadding,
+    this.actionsPadding,
+    this.actionsOverflowButtonSpacing,
     this.constraints,
     this.scrollable = false,
     this.accentLast = true,
@@ -48,6 +50,8 @@ class BlizzardAlertDialog extends StatelessWidget {
   final EdgeInsetsGeometry? titlePadding;
   final EdgeInsetsGeometry? contentPadding;
   final EdgeInsets? insetPadding;
+  final EdgeInsetsGeometry? actionsPadding;
+  final double? actionsOverflowButtonSpacing;
   final BoxConstraints? constraints;
   final bool scrollable;
   final bool accentLast;
@@ -86,6 +90,8 @@ class BlizzardAlertDialog extends StatelessWidget {
       titlePadding: titlePadding,
       contentPadding: contentPadding,
       insetPadding: insetPadding,
+      actionsPadding: actionsPadding,
+      actionsOverflowButtonSpacing: actionsOverflowButtonSpacing,
       constraints: constraints,
       scrollable: scrollable,
     );
@@ -102,6 +108,8 @@ class _BlizzardAlertLayout extends AlertDialog {
     super.titlePadding,
     super.contentPadding,
     super.insetPadding,
+    super.actionsPadding,
+    super.actionsOverflowButtonSpacing,
     super.constraints,
     super.scrollable,
   });
@@ -136,6 +144,27 @@ class _BlizzardAlertLayout extends AlertDialog {
         drawSolidBorder: false,
         child: material.child!,
       ),
+    );
+  }
+}
+
+/// For dialogs with their own scrollable layout, such as QR sharing.
+class BlizzardDialog extends StatelessWidget {
+  const BlizzardDialog({super.key, this.insetPadding, required this.child});
+
+  final EdgeInsets? insetPadding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false;
+    return Dialog(
+      insetPadding: insetPadding,
+      backgroundColor: active ? Colors.transparent : null,
+      surfaceTintColor: active ? Colors.transparent : null,
+      child: active
+          ? BlizzardSceneGlass(radius: BlizzardRadii.dialog, tint: BlizzardPopupGlass.dialogTint, child: child)
+          : child,
     );
   }
 }

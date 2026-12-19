@@ -6,7 +6,9 @@ import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/core/widget/unique_keys_layout.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/proxy/active/ip_widget.dart';
@@ -134,62 +136,55 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
               PositionedDirectional(
                 start: -3,
                 top: -3,
-                child: Tooltip(message: t.dialogs.proxyInfo.keepLoaded, child: const _PinBadge()),
+                child: BlizzardTooltip(message: t.dialogs.proxyInfo.keepLoaded, child: const _PinBadge()),
               ),
           ],
         ),
       ),
       // the state word stays whole; a long type gives way first
-      subtitle: Row(
+      subtitle: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // a proxy anyone on the way can read: the mark comes first, and a tap on it says why
-          if (proxy.isNotSecure) InsecureProxyBadge(proxy, faded: faded),
-          // its server needs an upgrade before a compatibility path it takes is removed
-          if (proxy.needsServerUpgrade) ServerUpgradeBadge(proxy, faded: faded),
-          // the user picked it before: in a long list, the servers already tried
-          // (a time past what a DateTime holds, from a damaged marks file, would throw in build)
-          if (proxy.lastUse > 0 && proxy.lastUse <= _maxDateTimeMs)
-            _UsedBeforeBadge(lastUse: proxy.lastUse.toInt(), faded: faded),
-          Flexible(
-            child: ProxyTypeLabel(
-              proxy.typeWithoutStatus,
-              suffix: [
-                if (proxy.isGroup) TextSpan(text: ' (${proxy.groupNowDisplay(t)})', style: theme.textTheme.bodySmall),
-              ],
-              style: faded ? TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: _fadedAlpha)) : null,
-            ),
-          ),
-          if (word != null) Text('  ·  $word', maxLines: 1, style: TextStyle(color: colors.accent)),
-        ],
-      ),
-      trailing: SizedBox(
-        width: 88,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Semantics(
-              button: true,
-              label: t.pages.proxies.testDelay,
-              // the tap area hugs the ping; the rest of the row keeps its own tap and long press
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                // a tap tests this proxy's ping, a long press its upload speed
-                onTap: testable ? () => ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxy.tag) : null,
-                // one queued or measured now is not asked for again
-                onLongPress: testable && !proxy.uploadTesting && !proxy.uploadQueued
-                    ? () => ref.read(proxiesOverviewNotifierProvider.notifier).uploadTest(proxy.tag)
-                    : null,
-                child: Padding(
-                  padding: uploaded ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2) : const EdgeInsets.all(6),
-                  child: quiet ? ping : _switching(ping, const Duration(milliseconds: 250)),
+          Row(
+            children: [
+              // a proxy anyone on the way can read: the mark comes first, and a tap on it says why
+              if (proxy.isNotSecure) InsecureProxyBadge(proxy, faded: faded),
+              // its server needs an upgrade before a compatibility path it takes is removed
+              if (proxy.needsServerUpgrade) ServerUpgradeBadge(proxy, faded: faded),
+              // the user picked it before: in a long list, the servers already tried
+              // (a time past what a DateTime holds, from a damaged marks file, would throw in build)
+              if (proxy.lastUse > 0 && proxy.lastUse <= _maxDateTimeMs)
+                _UsedBeforeBadge(lastUse: proxy.lastUse.toInt(), faded: faded),
+              Flexible(
+                child: ProxyTypeLabel(
+                  proxy.typeWithoutStatus,
+                  suffix: [
+                    if (proxy.isGroup)
+                      TextSpan(text: ' (${proxy.groupNowDisplay(t)})', style: theme.textTheme.bodySmall),
+                  ],
+                  style: faded
+                      ? TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: _fadedAlpha))
+                      : null,
                 ),
               ),
-            ),
-            if (uploaded)
-              // a tap tests the upload again, a long press the download
-              // of a proxy at rest, as dim as its ping
-              Opacity(
+              if (word != null)
+                Flexible(
+                  child: Text(
+                    '  ·  $word',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: colors.accent),
+                  ),
+                ),
+            ],
+          ),
+          if (uploaded)
+            // a tap tests the upload again, a long press the download
+            // of a proxy at rest, as dim as its ping
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Opacity(
                 opacity: state == ProxyRowState.resting ? .55 : 1,
                 child: IgnorePointer(
                   ignoring: !testable,
@@ -208,9 +203,39 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
+      trailing: showPing
+          ? Semantics(
+              button: testable,
+              label: t.pages.proxies.testDelay,
+              child: BlizzardTooltip(
+                message: t.pages.proxies.testDelay,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(BlizzardRadii.control),
+                  onTap: testable ? () => ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxy.tag) : null,
+                  onLongPress: testable && !proxy.uploadTesting && !proxy.uploadQueued
+                      ? () => ref.read(proxiesOverviewNotifierProvider.notifier).uploadTest(proxy.tag)
+                      : null,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: BlizzardMetrics.minimumTarget,
+                      minHeight: BlizzardMetrics.minimumTarget,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Align(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: quiet ? ping : _switching(ping, const Duration(milliseconds: 250)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : null,
       selected: selected,
       selectedTileColor: theme.colorScheme.primaryContainer,
       onTap: onTap,
@@ -382,6 +407,8 @@ class _PingNumber extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     '$delay',
     textDirection: TextDirection.ltr,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
     style: TextStyle(fontSize: 13, height: 1.1, color: color, fontWeight: FontWeight.w600),
   );
 }
@@ -494,8 +521,10 @@ class _Logo extends StatelessWidget {
   final List<Color> colors;
 
   /// The first [bars] columns in [color], the rest faint.
-  factory _Logo.lit(Color color, {required int bars}) =>
-      _Logo([for (var b = 0; b < 3; b++) if (b < bars) color else color.withValues(alpha: .25)]);
+  factory _Logo.lit(Color color, {required int bars}) => _Logo([
+    for (var b = 0; b < 3; b++)
+      if (b < bars) color else color.withValues(alpha: .25),
+  ]);
 
   /// Waiting: the columns light up in turn, then dim in turn. Their size never changes. A slow
   /// loop: a page of rows waiting for their first ping should read as calm, not busy.
@@ -623,7 +652,7 @@ class _FlagSlot extends StatelessWidget {
     final s = Theme.of(context).colorScheme;
     final shown = proxy.flagCountries(mode);
     final ip = shown.main;
-    final flag = proxyCountryFlag(shown, size: size);
+    final flag = proxyCountryFlag(shown, size: size, radius: BlizzardRadii.control / 2);
     final state = proxy.rowState;
     final gaveUp = state == ProxyRowState.pingFailed || state == ProxyRowState.failed;
     // the shimmer says a result is on its way: only while the row is still being tested. A row

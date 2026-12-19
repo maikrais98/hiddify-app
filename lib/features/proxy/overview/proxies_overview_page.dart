@@ -4,7 +4,12 @@ import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/adaptive_icon.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top_widgets.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
@@ -32,31 +37,37 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
     //   initialOnFailure: (error) => CustomToast.error(t.presentShortError(error)).show(context),
     // );
 
-    return Scaffold(
+    final aurora = BlizzardPresentation.isActive(context);
+    final rowHeight = 80 + (MediaQuery.textScalerOf(context).scale(17) - 17).clamp(0.0, double.infinity) * 3;
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardToolbarLeading(context),
         title: Text(t.pages.proxies.title),
         actions: [
-          const KeepTopAction(),
-          IconButton(
-            icon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
-            tooltip: t.pages.proxies.filter.title,
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => _FilterDialog(protocols: proxyProtocols(proxies.value?.items ?? const [])),
+          ...blizzardToolbarActions(context, [
+            const KeepTopAction(),
+            IconButton(
+              icon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
+              tooltip: t.pages.proxies.filter.title,
+              onPressed: () => showDialog<void>(
+                context: context,
+                animationStyle: BlizzardPopupTransition.styleOf(context),
+                builder: (_) => _FilterDialog(protocols: proxyProtocols(proxies.value?.items ?? const [])),
+              ),
             ),
-          ),
-          PopupMenuButton<ProxiesSort>(
-            initialValue: sortBy,
-            onSelected: ref.read(proxiesSortNotifierProvider.notifier).update,
-            icon: const Icon(Icons.import_export_rounded),
-            tooltip: t.pages.proxies.sort,
-            itemBuilder: (context) {
-              return [...ProxiesSort.values.map((e) => PopupMenuItem(value: e, child: Text(e.present(t))))];
-            },
-          ),
-          // "Signal style" (off by default) shows pings as the signal instead of numbers; "Flag
-          // shows" opens its own short menu: the server's and the exit's country (the default), or one
-          const _ProxiesMenu(),
+            PopupMenuButton<ProxiesSort>(
+              initialValue: sortBy,
+              onSelected: ref.read(proxiesSortNotifierProvider.notifier).update,
+              icon: const Icon(Icons.import_export_rounded),
+              tooltip: t.pages.proxies.sort,
+              itemBuilder: (context) {
+                return [...ProxiesSort.values.map((e) => PopupMenuItem(value: e, child: Text(e.present(t))))];
+              },
+            ),
+            // "Signal style" (off by default) shows pings as the signal instead of numbers; "Flag
+            // shows" opens its own short menu: the server's and the exit's country (the default), or one
+            const _ProxiesMenu(),
+          ]),
           const Gap(8),
         ],
       ),
@@ -96,35 +107,45 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                   // columns wide enough for a proxy's name: two on a usual window, more only when wider
                   final crossAxisCount = PlatformUtils.isMobile && width < 600 ? 1 : max(1, (width / 420).floor());
                   // the proxies in use, then, folded, the ones keep top left at rest
-                  final inUse = filter.apply(group.items.where((e) => !e.resting).toList(), selectedTag: group.selected);
-                  final resting = filter.apply(group.items.where((e) => e.resting).toList(), selectedTag: group.selected);
+                  final inUse = filter.apply(
+                    group.items.where((e) => !e.resting).toList(),
+                    selectedTag: group.selected,
+                  );
+                  final resting = filter.apply(
+                    group.items.where((e) => e.resting).toList(),
+                    selectedTag: group.selected,
+                  );
                   // a routing rule's group has its own auto groups, "lowest §rule-1§": by their shown name
                   final listed = inUse
                       .where((e) => !(e.isGroup && (e.tagDisplay == lowestGroupTag || e.tagDisplay == balanceGroupTag)))
                       .length;
                   final groups = ref.read(proxiesOverviewNotifierProvider.notifier).groups;
-                  Widget grid(List<OutboundInfo> items) => SliverGrid.builder(
-                    itemCount: items.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: crossAxisCount,
-                      mainAxisExtent: 72,
+                  Widget grid(List<OutboundInfo> items) => SliverPadding(
+                    padding: aurora ? const EdgeInsets.symmetric(horizontal: BlizzardSpacing.s12) : EdgeInsets.zero,
+                    sliver: SliverGrid.builder(
+                      itemCount: items.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: crossAxisCount,
+                        mainAxisExtent: rowHeight,
+                        mainAxisSpacing: aurora ? BlizzardSpacing.s4 : 0,
+                      ),
+                      itemBuilder: (context, index) {
+                        final proxy = items[index];
+                        return ProxyTile(
+                          proxy,
+                          // a row keeps its own proxy when the list re-sorts, so a pop plays only on arrival
+                          key: ValueKey(proxy.tag),
+                          selected: group.selected == proxy.tag,
+                          // a pick goes through hundreds of proxies, a row or two change every second:
+                          // their values change in place, nothing pops or loops
+                          quiet: group.keepTopPicking,
+                          // selecting one at rest loads it and tests it
+                          onTap: () async {
+                            await ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(group.tag, proxy.tag);
+                          },
+                        );
+                      },
                     ),
-                    itemBuilder: (context, index) {
-                      final proxy = items[index];
-                      return ProxyTile(
-                        proxy,
-                        // a row keeps its own proxy when the list re-sorts, so a pop plays only on arrival
-                        key: ValueKey(proxy.tag),
-                        selected: group.selected == proxy.tag,
-                        // a pick goes through hundreds of proxies, a row or two change every second:
-                        // their values change in place, nothing pops or loops
-                        quiet: group.keepTopPicking,
-                        // selecting one at rest loads it and tests it
-                        onTap: () async {
-                          await ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(group.tag, proxy.tag);
-                        },
-                      );
-                    },
                   );
                   // a big profile: how many of its proxies run, and what changes it
                   final keepTop = SliverToBoxAdapter(
@@ -342,9 +363,12 @@ class _FilterDialog extends ConsumerWidget {
     final filter = ref.watch(proxiesFilterNotifierProvider);
     final notifier = ref.read(proxiesFilterNotifierProvider.notifier);
     // the one chosen stays offered even when no proxy of it is listed now
-    final shownProtocols = [...protocols, if (filter.protocol.isNotEmpty && !protocols.contains(filter.protocol)) filter.protocol];
+    final shownProtocols = [
+      ...protocols,
+      if (filter.protocol.isNotEmpty && !protocols.contains(filter.protocol)) filter.protocol,
+    ];
     final title = Theme.of(context).textTheme.titleSmall;
-    return AlertDialog(
+    return BlizzardAlertDialog(
       title: Text(t.pages.proxies.filter.title),
       content: SingleChildScrollView(
         child: Column(
@@ -395,7 +419,10 @@ class _FilterDialog extends ConsumerWidget {
       ),
       actions: [
         TextButton(onPressed: filter.active ? notifier.clear : null, child: Text(t.pages.proxies.filter.clear)),
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(MaterialLocalizations.of(context).okButtonLabel)),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(MaterialLocalizations.of(context).okButtonLabel),
+        ),
       ],
     );
   }

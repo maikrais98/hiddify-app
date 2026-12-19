@@ -11,8 +11,11 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/adaptive_icon.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_protection.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
@@ -94,13 +97,20 @@ class ProfileTile extends HookConsumerWidget {
         remote != null &&
         ((remote.webPageUrl?.isNotEmpty ?? false) || (remote.supportUrl?.isNotEmpty ?? false));
 
+    final aurora = BlizzardPresentation.isActive(context);
     final card = Card(
       margin: EdgeInsets.zero,
+      color: aurora ? theme.colorScheme.surfaceContainer : null,
+      clipBehavior: aurora ? Clip.antiAlias : null,
       shape: RoundedRectangleBorder(
         side: profile.active ? BorderSide(color: theme.colorScheme.outline) : BorderSide.none,
-        borderRadius: showLinks ? ProfileTileConst.topOnlyBorderRadius : ProfileTileConst.cardBorderRadius,
+        borderRadius: showLinks
+            ? ProfileTileConst.topOnlyBorderRadius
+            : aurora
+            ? BorderRadius.circular(BlizzardRadii.card)
+            : ProfileTileConst.cardBorderRadius,
       ),
-      elevation: profile.active ? 0 : 1,
+      elevation: aurora || profile.active ? 0 : 1,
       child: IntrinsicHeight(
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
@@ -121,7 +131,7 @@ class ProfileTile extends HookConsumerWidget {
               if (_canDrag)
                 SizedBox(
                   width: 48,
-                  child: Tooltip(
+                  child: BlizzardTooltip(
                     message: t.pages.profiles.reorder,
                     child: ReorderableDragStartListener(
                       index: dragIndex!,
@@ -462,6 +472,7 @@ class ProfileActionsMenu extends HookConsumerWidget {
             .showConfirmation(
               title: t.dialogs.confirmation.profile.delete.title,
               message: t.dialogs.confirmation.profile.delete.msg,
+              positiveBtnTxt: t.common.delete,
             )
             .then((deleteConfirmed) async {
               if (!deleteConfirmed) return;

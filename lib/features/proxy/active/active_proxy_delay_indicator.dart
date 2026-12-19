@@ -1,7 +1,9 @@
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/core/widget/shimmer_skeleton.dart';
 import 'package:hiddify/core/widget/unique_keys_layout.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
@@ -17,7 +19,7 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
 
   /// Matches the padded delay row so a stream rebind on resume cannot collapse
   /// this slot and recenter the connect button.
-  static const _slotHeight = 40.0;
+  static const _slotHeight = BlizzardMetrics.minimumTarget;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,7 +70,9 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
           const Gap(8),
           Icon(Icons.bolt_rounded, size: 18, color: green),
           const Gap(4),
-          Text(t.connection.health.useFastest, style: bold?.copyWith(color: green)),
+          Flexible(
+            child: Text(t.connection.health.useFastest, style: bold?.copyWith(color: green)),
+          ),
         ],
       ),
       (_, true) => Row(
@@ -77,7 +81,9 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
         children: [
           Icon(Icons.wifi_off_rounded, size: 18, color: error),
           const Gap(6),
-          Text(t.pages.proxies.delay.unavailable, style: bold?.copyWith(color: error)),
+          Flexible(
+            child: Text(t.pages.proxies.delay.unavailable, style: bold?.copyWith(color: error)),
+          ),
         ],
       ),
       _ => Row(
@@ -108,7 +114,7 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
     final pingPill = AnimatedContainer(
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOut,
-      height: 36,
+      constraints: const BoxConstraints(minHeight: _slotHeight, minWidth: _slotHeight),
       decoration: BoxDecoration(
         color: offer
             ? green.withValues(alpha: .16)
@@ -138,7 +144,7 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
           child: AnimatedPadding(
             duration: const Duration(milliseconds: 350),
             curve: Curves.easeOut,
-            padding: EdgeInsets.only(left: offer ? 4 : 14, right: 14),
+            padding: EdgeInsetsDirectional.fromSTEB(offer ? 4 : 14, 8, 14, 8),
             child: AnimatedSize(
               duration: const Duration(milliseconds: 350),
               curve: Curves.easeOut,
@@ -157,9 +163,11 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
       ),
     );
 
-    return SizedBox(
-      height: _slotHeight,
-      child: Center(child: pingPill),
+    return Center(
+      child: BlizzardTooltip(
+        message: offer ? t.connection.health.useFastest : t.pages.proxies.testDelay,
+        child: pingPill,
+      ),
     );
   }
 }

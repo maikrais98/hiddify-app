@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
@@ -33,43 +34,41 @@ class ProfilesModal extends HookConsumerWidget {
           expand: false,
           builder: (context, scrollController) => ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-            child: Stack(
+            child: Column(
               children: [
-                ListView.separated(
-                  padding: const EdgeInsets.all(12).copyWith(bottom: 12 + 8 + 32),
-                  separatorBuilder: (context, index) => const Gap(12),
-                  controller: scrollController,
-                  itemBuilder: (context, index) => ProfileTile(key: ValueKey(data[index].id), profile: data[index]),
-                  itemCount: data.length,
+                Expanded(
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(BlizzardSpacing.s12),
+                    separatorBuilder: (context, index) => const Gap(BlizzardSpacing.s12),
+                    controller: scrollController,
+                    itemBuilder: (context, index) => ProfileTile(key: ValueKey(data[index].id), profile: data[index]),
+                    itemCount: data.length,
+                  ),
                 ),
-                Positioned(
-                  bottom: 0,
-                  left: 16,
-                  right: 16,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        FilledButton.icon(
-                          label: Text(t.common.sort, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          icon: const Icon(Icons.sort_rounded),
-                          onPressed: () => ref.read(dialogNotifierProvider.notifier).showSortProfiles(),
-                        ),
-                        FilledButton.icon(
-                          label: Text(
-                            t.pages.profiles.updateSubscriptions,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          icon: const Icon(Icons.sync_rounded),
-                          onPressed: () => startProfilesUpdate(ref),
-                        ),
-                      ],
-                    ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    BlizzardSpacing.s16,
+                    0,
+                    BlizzardSpacing.s16,
+                    BlizzardSpacing.s8,
+                  ),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        label: Text(t.common.sort, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        icon: const Icon(Icons.sort_rounded),
+                        onPressed: () => ref.read(dialogNotifierProvider.notifier).showSortProfiles(),
+                      ),
+                      FilledButton.icon(
+                        label: Text(t.pages.profiles.updateSubscriptions, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        icon: const Icon(Icons.sync_rounded),
+                        onPressed: () => startProfilesUpdate(ref),
+                      ),
+                    ],
                   ),
                 ),
               ],

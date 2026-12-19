@@ -25,6 +25,8 @@ suggests protocols that can get through.
 | `hiddify-core/v2/hcore/filternet_report.go` | the RPC: runs `filternet.Run` and sends the progress, then the HTML |
 | `assets/translations/*.i18n.json` | `pages.filternet`, `pages.settings.advanced` |
 
+On compact iOS with Aurora, the report uses the same page presentation as the other diagnostics.
+
 ## How it works
 
 1. The user taps "Analyse". It runs only while the connection is `Disconnected`: with the VPN on,

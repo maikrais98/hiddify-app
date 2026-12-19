@@ -11,6 +11,7 @@ import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/utils/proxy_secret.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/core/widget/shimmer_skeleton.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
 import 'package:hiddify/features/profile/add/phone_import/send_to_tv.dart';
@@ -45,7 +46,7 @@ class QrCodeDialog extends HookConsumerWidget {
     final theme = Theme.of(context);
     final linkCopied = _useCopiedFlag();
 
-    return Dialog(
+    return BlizzardDialog(
       child: SizedBox(
         width: 360,
         child: SingleChildScrollView(
@@ -150,7 +151,7 @@ class ShareProfileDialog extends HookConsumerWidget {
     final wide = isWide(context);
     final json = config.data;
 
-    return Dialog(
+    return BlizzardDialog(
       // narrower margins than a dialog's 40: on a phone the options need the room
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: SizedBox(
@@ -249,7 +250,7 @@ class _EncryptedShare extends HookConsumerWidget {
     final wide = ShareProfileDialog.isWide(context);
     final theme = Theme.of(context);
     final s = theme.colorScheme;
-    return Dialog(
+    return BlizzardDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: SizedBox(
         width: wide ? ShareProfileDialog.wideWidth : 380,
@@ -646,7 +647,7 @@ class _FullTextDialog extends StatelessWidget {
       for (var i = 0; i < runes.length; i += _piece)
         String.fromCharCodes(runes.sublist(i, (i + _piece).clamp(0, runes.length))),
     ];
-    return AlertDialog(
+    return BlizzardAlertDialog(
       title: Text(title),
       content: SizedBox(
         width: 560,
@@ -823,7 +824,7 @@ class _ReceiverAddressDialog extends HookConsumerWidget {
       if (controller.text.trim().isNotEmpty) Navigator.of(context).pop(controller.text.trim());
     }
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       icon: const Icon(Icons.devices_rounded),
       title: Text(text.button),
       content: ConstrainedBox(
@@ -1214,7 +1215,7 @@ class _ProxyDialogFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
+    return BlizzardDialog(
       child: SizedBox(
         width: 360,
         child: SingleChildScrollView(
@@ -1516,10 +1517,7 @@ class _FieldEditor extends HookWidget {
       children: [
         field,
         TextButton.icon(
-          style: TextButton.styleFrom(
-            foregroundColor: theme.colorScheme.error,
-            visualDensity: VisualDensity.compact,
-          ),
+          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error, visualDensity: VisualDensity.compact),
           onPressed: remove.onRemove,
           icon: const Icon(Icons.lock_open_rounded, size: 18),
           label: Text(remove.label),

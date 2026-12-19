@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
 import 'package:hiddify/features/profile/config_editor/model/field_docs.dart';
@@ -12,7 +14,13 @@ import 'package:material_ui/material_ui.dart';
 /// What every field of one item's form shares: the item's protocol, the docs, the tags a detour can name, and
 /// the callback that tells the form a value changed. Fields change the item's maps in place.
 class FormScope {
-  const FormScope({required this.type, required this.docs, required this.tags, required this.onChanged, required this.t});
+  const FormScope({
+    required this.type,
+    required this.docs,
+    required this.tags,
+    required this.onChanged,
+    required this.t,
+  });
 
   final String type;
   final FieldDocs docs;
@@ -114,7 +122,10 @@ class SchemaField extends StatelessWidget {
       case SchemaKind.constant:
         return const SizedBox.shrink();
       case SchemaKind.boolean:
-        return shell(null, trailing: Switch(value: value == true, onChanged: _set));
+        return shell(
+          null,
+          trailing: Switch(value: value == true, onChanged: _set),
+        );
       case SchemaKind.string || SchemaKind.integer || SchemaKind.number:
         if (node.enumValues.isNotEmpty) {
           return shell(EnumInput(values: node.enumValues, value: value, onChanged: _set, t: scope.t));
@@ -149,9 +160,23 @@ class SchemaField extends StatelessWidget {
         if (element.kind == SchemaKind.object || element.kind == SchemaKind.discriminated) {
           if (value is Map<String, dynamic>) {
             // a listable object written as one object: edited as that object
-            return ObjectSection(scope: scope, parent: parent, name: name, node: element, path: path, removable: removable);
+            return ObjectSection(
+              scope: scope,
+              parent: parent,
+              name: name,
+              node: element,
+              path: path,
+              removable: removable,
+            );
           }
-          return ObjectListField(scope: scope, parent: parent, name: name, element: element, path: path, removable: removable);
+          return ObjectListField(
+            scope: scope,
+            parent: parent,
+            name: name,
+            element: element,
+            path: path,
+            removable: removable,
+          );
         }
       case SchemaKind.object:
         return ObjectSection(
@@ -187,7 +212,9 @@ class SchemaField extends StatelessWidget {
             ),
           );
         }
-        final option = value == null ? (node.anyOf.isNotEmpty ? node.anyOf : node.oneOf).first : node.unionOptionFor(value);
+        final option = value == null
+            ? (node.anyOf.isNotEmpty ? node.anyOf : node.oneOf).first
+            : node.unionOptionFor(value);
         if (option != null && option.kind != SchemaKind.union) return _build(context, option);
       case SchemaKind.any:
         break;
@@ -222,7 +249,10 @@ class EncryptedValue extends StatelessWidget {
           Icon(Icons.lock_rounded, size: 16, color: theme.colorScheme.onSurfaceVariant),
           const Gap(8),
           Expanded(
-            child: Text(p.encryptedValue, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            child: Text(
+              p.encryptedValue,
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
           ),
           TextButton(onPressed: onReplace, child: Text(p.replace)),
         ],
@@ -785,14 +815,19 @@ class SectionCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .5)),
-    ),
-    child: Padding(padding: padding, child: child),
-  );
+  Widget build(BuildContext context) {
+    final content = Padding(padding: padding, child: child);
+    if (BlizzardPresentation.isActive(context)) return BlizzardSurface(child: content);
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: .5)),
+      ),
+      child: content,
+    );
+  }
 }
 
 /// A nested object, such as TLS or multiplex: a panel with its fields. An object with an `enabled` switch shows
@@ -1040,7 +1075,9 @@ class _OptionPicker extends HookWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Row(children: [Expanded(child: Text(title, style: theme.textTheme.titleLarge))]),
+            child: Row(
+              children: [Expanded(child: Text(title, style: theme.textTheme.titleLarge))],
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1163,10 +1200,7 @@ class VariantBody extends StatelessWidget {
     final variants = node.variants;
     final current = value?['type'] as String?;
     final variant = current == null ? null : variants[current];
-    final variantPath = [
-      ...path.take(path.length - 1),
-      if (path.isNotEmpty) (name: path.last.name, variant: current),
-    ];
+    final variantPath = [...path.take(path.length - 1), if (path.isNotEmpty) (name: path.last.name, variant: current)];
     String display(String type) => labels[type] ?? (path.lastOrNull?.name == 'transport' ? transportName(type) : type);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1275,10 +1309,7 @@ class ObjectListField extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8, right: 8),
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(12)),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
                     child: Column(

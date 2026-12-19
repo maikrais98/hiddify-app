@@ -1,4 +1,6 @@
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/notifier/chain_profile_notifier.dart';
 import 'package:hiddify/features/chain/overview/chain_timeline.dart';
@@ -25,8 +27,8 @@ class ChainOptionsPage extends HookConsumerWidget {
     final psiphonHop =
         (chainStatus.isExtraSecurity() && ref.watch(ConfigOptions.extraSecurityMode) == ChainMode.psiphon) ||
         (chainStatus.isUnblocker() && ref.watch(ConfigOptions.unblockerMode) == ChainMode.psiphon);
-    return Scaffold(
-      appBar: AppBar(title: Text(t.pages.settings.chain.title)),
+    return BlizzardPage(
+      appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(t.pages.settings.chain.title)),
       body: ListView(
         children: [
           const ChainTimeline(level: ChainTimelineLevel.app),

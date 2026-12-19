@@ -1,17 +1,27 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
 import 'package:hiddify/core/widget/animated_text.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_native_connection_control.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/core/widget/unique_keys_layout.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_icon.dart';
@@ -20,6 +30,7 @@ import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/eclipse_button_painter.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/model/connection_health.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
@@ -86,6 +97,120 @@ class ConnectionButton extends HookConsumerWidget {
       AsyncValue(value: Disconnected(connectionFailure: final failure?)) => failure,
       _ => null,
     };
+    // Connected means some server answers; the user's pick or the chain hop can still be down.
+    final health = ref.watch(connectionHealthProvider);
+    final h = t.connection.health;
+    final chainName = health?.chain?.present(t) ?? '';
+    final degraded = look == _Look.connected && (health?.degraded ?? false);
+    final hopPending = look == _Look.connected && (health?.hopPending ?? false);
+
+    final label = switch (look) {
+      _Look.loading => "",
+      _Look.disconnected => t.connection.tapToConnect,
+      _Look.connecting => t.connection.connecting,
+      _Look.waiting => t.connection.waiting,
+      _Look.noProxies => t.connection.noAvailableProxies,
+      // connected says the traffic gets through; when it does not, say what stops it
+      _Look.connected when degraded => health!.pick == HealthState.failed ? h.pickDead : h.hopFailed(chain: chainName),
+      _Look.connected when hopPending => h.hopPending(chain: chainName),
+      _Look.connected => t.connection.connected,
+      _Look.hotReloading => t.connection.hotReloading,
+      _Look.disconnecting => t.connection.disconnecting,
+      _Look.failed => t.connection.failed,
+    };
+    final hint = switch (look) {
+      _Look.failed => t.connection.tapToRetry,
+      _ when holdToStop => t.pages.killSwitch.holdToStop,
+      _ => null,
+    };
+    void showHealth() => ref.read(bottomSheetsNotifierProvider.notifier).showConnectionHealth();
+    final onErrorDetails = failure == null
+        ? null
+        : () => ref.read(dialogNotifierProvider.notifier).showCustomAlertFromErr(failure.present(t));
+    final onHold = holdToStop ? stop : null;
+
+    if (BlizzardPresentation.isActive(context)) {
+      final statusLabel = look == _Look.disconnected ? t.dialogs.keepTags.offlineTitle : label;
+      final action = switch (status) {
+        AsyncData(value: Disconnected(connectionFailure: _?)) || AsyncError() => t.errors.tryAgain,
+        AsyncData(value: Disconnected()) => t.connection.connect,
+        AsyncData(value: Connecting() || Waiting()) => t.common.cancel,
+        AsyncData(value: Connected() || NoAvailableProxies() || HotReloading()) => t.connection.disconnect,
+        _ => label,
+      };
+      final state = switch (look) {
+        _Look.failed => 'error',
+        _Look.disconnected => 'disconnected',
+        _Look.connecting || _Look.waiting => 'connecting',
+        _Look.connected || _Look.noProxies || _Look.hotReloading => 'connected',
+        _Look.disconnecting => 'disconnecting',
+        _Look.loading => 'pending',
+      };
+      final mode = ref.watch(ConfigOptions.serviceMode);
+      final showKillSwitch = ref.watch(ConfigOptions.killSwitch);
+      final goal = ref.watch(ConfigOptions.defaultProxy);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BlizzardSurface(
+            kind: BlizzardSurfaceKind.onScene,
+            child: Padding(
+              padding: const EdgeInsets.all(BlizzardSpacing.s12),
+              child: Column(
+                children: [
+                  Text(mode.presentShort(t), style: Theme.of(context).textTheme.labelLarge),
+                  if (onErrorDetails != null || health != null)
+                    TextButton(
+                      onPressed: onErrorDetails ?? showHealth,
+                      style: TextButton.styleFrom(minimumSize: const Size.square(BlizzardMetrics.minimumTarget)),
+                      child: BlizzardTooltip(
+                        message: onErrorDetails == null ? h.title : t.connection.errorDetails,
+                        child: Text(
+                          statusLabel,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                      ),
+                    )
+                  else
+                    Text(statusLabel, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+                  const ActiveProxyDelayIndicator(),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (showKillSwitch)
+                        TextButton.icon(
+                          onPressed: () => context.goNamed('killSwitchOptions'),
+                          icon: const BlizzardSystemSymbol(icon: Icons.shield_outlined, size: 16),
+                          label: Text(t.pages.killSwitch.title, textAlign: TextAlign.center),
+                        ),
+                      if (health?.hopState == HealthState.ok && health?.chain == ChainType.extraSecurity)
+                        TextButton(onPressed: showHealth, child: Text(chainName)),
+                      if (ref.watch(hasAnyProfileProvider).value == true)
+                        TextButton.icon(
+                          onPressed: () => context.goNamed('autoSelect'),
+                          icon: const BlizzardSystemSymbol(icon: Icons.auto_awesome_rounded, size: 16),
+                          label: Text(goal.present(t), textAlign: TextAlign.center),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Gap(BlizzardMetrics.connectionControlInset),
+          _AuroraConnectionLens(action: action, state: state, onTap: onTap, onHold: onHold),
+          const Gap(BlizzardMetrics.connectionLabelGap),
+          if (action.isNotEmpty)
+            TextButton(
+              onPressed: onTap,
+              child: Text(action, textAlign: TextAlign.center),
+            ),
+          if (hint != null) Text(hint, textAlign: TextAlign.center),
+        ],
+      );
+    }
+
     // the speeds the button's light follows while connected, and only them: the core's status
     // comes every second and something in it always changed
     final (download, upload) = ref.watch(
@@ -95,45 +220,18 @@ class ConnectionButton extends HookConsumerWidget {
       }),
     );
 
-    // Connected means some server answers; the user's pick or the chain hop can still be down.
-    final health = ref.watch(connectionHealthProvider);
-    final h = t.connection.health;
-    final chainName = health?.chain?.present(t) ?? '';
-    final degraded = look == _Look.connected && (health?.degraded ?? false);
-    final hopPending = look == _Look.connected && (health?.hopPending ?? false);
-
     const buttonTheme = ConnectionButtonTheme.light;
     final today = DateTime.now();
-    final button = _ConnectionButton(
+    return _ConnectionButton(
       look: look,
       onTap: onTap,
-      onHold: holdToStop ? stop : null,
-      onErrorDetails: failure == null
-          ? null
-          : () => ref.read(dialogNotifierProvider.notifier).showCustomAlertFromErr(failure.present(t)),
+      onHold: onHold,
+      onErrorDetails: onErrorDetails,
       errorDetailsLabel: t.connection.errorDetails,
       download: download,
       upload: upload,
-      label: switch (look) {
-        _Look.loading => "",
-        _Look.disconnected => t.connection.tapToConnect,
-        _Look.connecting => t.connection.connecting,
-        _Look.waiting => t.connection.waiting,
-        _Look.noProxies => t.connection.noAvailableProxies,
-        // connected says the traffic gets through; when it does not, say what stops it
-        _Look.connected when degraded =>
-          health!.pick == HealthState.failed ? h.pickDead : h.hopFailed(chain: chainName),
-        _Look.connected when hopPending => h.hopPending(chain: chainName),
-        _Look.connected => t.connection.connected,
-        _Look.hotReloading => t.connection.hotReloading,
-        _Look.disconnecting => t.connection.disconnecting,
-        _Look.failed => t.connection.failed,
-      },
-      hint: switch (look) {
-        _Look.failed => t.connection.tapToRetry,
-        _ when holdToStop => t.pages.killSwitch.holdToStop,
-        _ => null,
-      },
+      label: label,
+      hint: hint,
       searching: hopPending,
       // the chain hop, while the core runs with the chain on
       hop: {_Look.connected, _Look.noProxies, _Look.waiting}.contains(look)
@@ -162,7 +260,6 @@ class ConnectionButton extends HookConsumerWidget {
       // stills the whole button.
       reduceFlow: ref.watch(Preferences.reduceAnimations),
     );
-    return button;
   }
 
   /// Coming back from the background, the app sets the core up again, and for a moment the status
@@ -228,6 +325,105 @@ class ConnectionButton extends HookConsumerWidget {
   }
 }
 
+AnimationController _useHoldToStop(VoidCallback? onHold) {
+  const duration = Duration(milliseconds: 1500);
+  // how far the hold to stop has come: fills while the button is pressed, drains when let go
+  final hold = useAnimationController(duration: duration, reverseDuration: duration ~/ 4);
+  final onHoldNow = useRef(onHold)..value = onHold;
+  useEffect(() {
+    void done(AnimationStatus status) {
+      if (status != AnimationStatus.completed) return;
+      hold.value = 0;
+      onHoldNow.value?.call();
+    }
+
+    hold.addStatusListener(done);
+    return () => hold.removeStatusListener(done);
+  }, [hold]);
+  // nothing to hold for any more (the connection went down): the ring empties at once
+  useEffect(() {
+    if (onHold == null) hold.value = 0;
+    return null;
+  }, [onHold == null]);
+
+  return hold;
+}
+
+class _AuroraConnectionLens extends HookWidget {
+  const _AuroraConnectionLens({required this.action, required this.state, this.onTap, this.onHold});
+
+  final String action;
+  final String state;
+  final VoidCallback? onTap;
+  final VoidCallback? onHold;
+
+  @override
+  Widget build(BuildContext context) {
+    const key = ValueKey('home_connection_button');
+    final hold = _useHoldToStop(onHold);
+    final native =
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        !BlizzardEnvironment.opaqueOf(context) &&
+        onHold == null;
+    final color = switch (state) {
+      'connected' => BlizzardPalette.accent,
+      'error' => BlizzardPalette.error,
+      _ => BlizzardPalette.primary,
+    };
+    final control = native
+        ? BlizzardNativeConnectionControl(
+            key: key,
+            enabled: onTap != null,
+            label: action,
+            connectionState: state,
+            onPressed: onTap ?? () {},
+          )
+        : Semantics(
+            button: true,
+            enabled: onTap != null,
+            label: action,
+            onLongPress: onHold,
+            child: BlizzardGlass(
+              active: true,
+              radius: BlizzardRadii.connection,
+              lens: true,
+              child: Material(
+                key: key,
+                type: MaterialType.transparency,
+                child: Listener(
+                  onPointerDown: onHold == null ? null : (_) => hold.forward(),
+                  onPointerUp: onHold == null ? null : (_) => hold.reverse(),
+                  onPointerCancel: onHold == null ? null : (_) => hold.reverse(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: onTap,
+                    onLongPress: onHold == null ? null : () {},
+                    child: Stack(
+                      fit: StackFit.expand,
+                      alignment: Alignment.center,
+                      children: [
+                        Center(
+                          child: BlizzardSystemSymbol(icon: Icons.power_settings_new_rounded, size: 48, color: color),
+                        ),
+                        if (onHold != null)
+                          IgnorePointer(
+                            child: AnimatedBuilder(
+                              animation: hold,
+                              builder: (_, _) => CircularProgressIndicator(value: hold.value, strokeWidth: 3),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+    return SizedBox.square(dimension: BlizzardMetrics.connectionButton, child: control);
+  }
+}
+
 class _ConnectionButton extends HookWidget {
   const _ConnectionButton({
     required this.look,
@@ -257,7 +453,6 @@ class _ConnectionButton extends HookWidget {
   final VoidCallback? onHold;
 
   /// How long the button is held to call [onHold].
-  static const _holdFor = Duration(milliseconds: 1500);
 
   /// Shows what went wrong; null when nothing did.
   final VoidCallback? onErrorDetails;
@@ -335,24 +530,7 @@ class _ConnectionButton extends HookWidget {
     double now() => clock.elapsedMicroseconds / 1e6;
     // keyboard / TV remote focus: a ring round the button, so the face and its logo stay visible
     final focused = useState(false);
-    // how far the hold to stop has come: fills while the button is pressed, drains when let go
-    final hold = useAnimationController(duration: _holdFor, reverseDuration: _holdFor ~/ 4);
-    final onHoldNow = useRef(onHold)..value = onHold;
-    useEffect(() {
-      void done(AnimationStatus status) {
-        if (status != AnimationStatus.completed) return;
-        hold.value = 0;
-        onHoldNow.value?.call();
-      }
-
-      hold.addStatusListener(done);
-      return () => hold.removeStatusListener(done);
-    }, [hold]);
-    // nothing to hold for any more (the connection went down): the ring empties at once
-    useEffect(() {
-      if (onHold == null) hold.value = 0;
-      return null;
-    }, [onHold == null]);
+    final hold = _useHoldToStop(onHold);
 
     // when the look last changed, and from what
     final eclipseLook = _eclipseLook;
@@ -604,7 +782,14 @@ class _ConnectionButton extends HookWidget {
         Gap(24 * scale),
         Column(
           children: [
-            AnimatedText(label, style: theme.textTheme.titleMedium),
+            if (onErrorDetails != null)
+              TextButton(
+                onPressed: onErrorDetails,
+                style: TextButton.styleFrom(minimumSize: const Size.square(BlizzardMetrics.minimumTarget)),
+                child: Text(label, textAlign: TextAlign.center),
+              )
+            else
+              AnimatedText(label, style: theme.textTheme.titleMedium),
             AnimatedSwitcher(
               layoutBuilder: uniqueKeysLayout(),
               duration: const Duration(milliseconds: 250),

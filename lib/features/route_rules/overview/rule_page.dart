@@ -5,6 +5,8 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/route_rules/notifier/rule_notifier.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
 import 'package:hiddify/features/route_rules/widget/proxy_filter_editor.dart';
@@ -50,8 +52,9 @@ class RulePage extends HookConsumerWidget {
       final hide = Timer(const Duration(milliseconds: 2500), () => locked.value = false);
       return hide.cancel;
     }, [locked.value, shakes.value]);
-    return Scaffold(
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardToolbarLeading(context),
         title: Text(
           readOnly ? t.pages.settings.routing.builtinRules.tag : t.pages.settings.routing.routeRule.rule.title,
         ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
@@ -100,9 +101,9 @@ class ProxyWizardPage extends HookConsumerWidget {
       _ => false,
     };
     bool stepValid() => switch (step) {
-      _Step.basics =>
-        !missing('tag') && !tags.contains(draft['tag']) && basics.every((k) => !missing(k)),
-      _Step.credentials => credentials.where((k) => docs.isRequired(type, [(name: k, variant: null)])).every((k) => !missing(k)),
+      _Step.basics => !missing('tag') && !tags.contains(draft['tag']) && basics.every((k) => !missing(k)),
+      _Step.credentials =>
+        credentials.where((k) => docs.isRequired(type, [(name: k, variant: null)])).every((k) => !missing(k)),
       _ => true,
     };
 
@@ -154,7 +155,14 @@ class ProxyWizardPage extends HookConsumerWidget {
           ),
         if (tags.contains(draft['tag'])) Text(s.tagTaken, style: TextStyle(color: theme.colorScheme.error)),
         for (final key in basics)
-          SchemaField(scope: scope, parent: draft, name: key, node: properties[key]!, path: at([key]), removable: false),
+          SchemaField(
+            scope: scope,
+            parent: draft,
+            name: key,
+            node: properties[key]!,
+            path: at([key]),
+            removable: false,
+          ),
       ],
       if (step == _Step.credentials)
         for (final key in credentials)
@@ -268,7 +276,7 @@ class ProxyWizardPage extends HookConsumerWidget {
       if (step == _Step.review) _Review(item: draft, docs: docs, t: t),
     ];
 
-    return Scaffold(
+    return BlizzardPage(
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
@@ -473,10 +481,7 @@ class _ChoiceCard extends StatelessWidget {
                         Text(title, style: theme.textTheme.titleSmall),
                         if (subtitle.isNotEmpty) ...[
                           const Gap(2),
-                          Text(
-                            subtitle,
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
+                          Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                         ],
                       ],
                     ),
@@ -537,7 +542,10 @@ class _Review extends StatelessWidget {
                     if (address != null)
                       Text(
                         address,
-                        style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', color: scheme.onSurfaceVariant),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                   ],
                 ),

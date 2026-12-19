@@ -103,6 +103,7 @@
   },
   "pages": {
     "home": {
+      "addSubscription": "Add subscription",
       "title": "Home",
       "quickSettings": "Quick settings",
       "quickSettingsEdit": "Choose the settings this sheet shows",

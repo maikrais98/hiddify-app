@@ -133,3 +133,20 @@ Widget _settingsRows(List<Widget> children, {required bool roomy}) => Column(
       ),
   ],
 );
+
+/// Settings rows remain a plain list on the Material theme.
+class BlizzardSettingsList extends StatelessWidget {
+  const BlizzardSettingsList({super.key, this.padding, required this.children});
+
+  final EdgeInsetsGeometry? padding;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false;
+    return ListView(
+      padding: active ? const EdgeInsets.all(BlizzardMetrics.screenMargin) : padding,
+      children: active ? [BlizzardSettingsPanel(children: children)] : children,
+    );
+  }
+}

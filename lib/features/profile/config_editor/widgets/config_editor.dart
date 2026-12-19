@@ -6,6 +6,8 @@ import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
@@ -176,7 +178,9 @@ class ConfigEditor extends HookConsumerWidget {
 
     Future<void> editJson() async {
       final text = await Navigator.of(context).push<String>(
-        MaterialPageRoute(builder: (_) => _ConfigJsonPage(json: doc.encode(), t: t)),
+        MaterialPageRoute(
+          builder: (_) => _ConfigJsonPage(json: doc.encode(), t: t),
+        ),
       );
       if (text == null) return;
       final parsed = ConfigDocument.tryParse(text);
@@ -252,7 +256,10 @@ class ConfigEditor extends HookConsumerWidget {
           Expanded(
             child: switch (data) {
               AsyncError(:final error) => Center(
-                child: Padding(padding: const EdgeInsets.all(24), child: Text(s.loadFailed(error: '$error'))),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(s.loadFailed(error: '$error')),
+                ),
               ),
               _ when total == 0 => _EmptyState(onAdd: add, t: t),
               _ => ListView(
@@ -280,8 +287,7 @@ class ConfigEditor extends HookConsumerWidget {
                             onRemove: () => remove(kind, i),
                           ),
                     ],
-                  if (query.value.isNotEmpty &&
-                      !ConfigItemKind.values.any((kind) => doc.items(kind).any(matches)))
+                  if (query.value.isNotEmpty && !ConfigItemKind.values.any((kind) => doc.items(kind).any(matches)))
                     Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(s.noMatch(query: query.value), textAlign: TextAlign.center),
@@ -534,8 +540,9 @@ class _ConfigJsonPage extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final latest = useRef(json);
-    return Scaffold(
+    return BlizzardPage(
       appBar: AppBar(
+        leading: blizzardToolbarLeading(context),
         title: Text(t.pages.configEditor.jsonTitle),
         actions: [
           FilledButton(onPressed: () => Navigator.of(context).pop(latest.value), child: Text(t.common.done)),
