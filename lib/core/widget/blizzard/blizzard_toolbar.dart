@@ -37,3 +37,17 @@ List<Widget> blizzardToolbarActions(BuildContext context, List<Widget> actions) 
     ),
   ];
 }
+
+/// Independent circular targets for the compact Home and server toolbars.
+List<Widget> blizzardToolbarCircles(List<Widget> actions) => [
+  for (final (index, action) in actions.indexed) ...[
+    if (index > 0) const SizedBox(width: BlizzardSpacing.s8),
+    Center(
+      child: BlizzardGlass(
+        active: true,
+        radius: BlizzardRadii.sheet,
+        child: SizedBox.square(dimension: BlizzardMetrics.toolbarButton, child: action),
+      ),
+    ),
+  ],
+];

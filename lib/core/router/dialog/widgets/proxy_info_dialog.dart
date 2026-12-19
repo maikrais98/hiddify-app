@@ -726,8 +726,8 @@ class _SpeedTile extends StatelessWidget {
                 ],
               ),
               const Gap(8),
-              SizedBox(
-                height: 30,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
                 child: Center(
                   child: AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: reading),
                 ),

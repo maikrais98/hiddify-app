@@ -11,9 +11,11 @@ class FixBtn extends ConsumerWidget {
     required this.icon,
     required this.onTap,
     this.tooltip,
+    this.asRow = false,
   });
 
   final double height;
+  final bool asRow;
   final String title;
   final IconData icon;
   final GestureTapCallback onTap;
@@ -23,6 +25,15 @@ class FixBtn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (asRow) {
+      return ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        minTileHeight: 52,
+        onTap: onTap,
+      );
+    }
     final theme = Theme.of(context);
     final isMobile = Breakpoint(context).isMobile();
     final color = theme.colorScheme.primary;

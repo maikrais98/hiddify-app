@@ -6,7 +6,10 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/log/model/log_level.dart' as engine;
@@ -101,6 +104,29 @@ class _LogsPageState extends ConsumerState<LogsPage> with PresLogger {
 
     _stickToBottom();
 
+    final aurora = BlizzardPresentation.isActive(context);
+    final filters = LogFilterBar(
+      category: state.category,
+      minLevel: state.minLevel,
+      onCategory: notifier.filterCategory,
+      onLevel: notifier.filterLevel,
+      search: _search,
+      onSearch: notifier.filterText,
+      showCoreLevel: true,
+      // one tap to the developers: these logs with everything else that explains them
+      action: FilledButton.tonalIcon(
+        onPressed: () => ref.read(dialogNotifierProvider.notifier).showReportProblem(),
+        icon: const Icon(Icons.report_problem_rounded, size: 16),
+        label: Text(t.pages.logs.fullReport),
+        style: FilledButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: Theme.of(context).textTheme.labelMedium,
+        ),
+      ),
+    );
+    final logs = _LogList(logs: state.logs, controller: _scroll);
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
@@ -129,37 +155,34 @@ class _LogsPageState extends ConsumerState<LogsPage> with PresLogger {
           const SizedBox(width: 8),
         ],
       ),
-      // The controls sit under the list, next to the newest line rather than
-      // the oldest one, which is the end everybody watches.
-      body: Column(
-        children: [
-          Expanded(
-            child: _LogList(logs: state.logs, controller: _scroll),
-          ),
-          const Divider(height: 1),
-          LogFilterBar(
-            category: state.category,
-            minLevel: state.minLevel,
-            onCategory: notifier.filterCategory,
-            onLevel: notifier.filterLevel,
-            search: _search,
-            onSearch: notifier.filterText,
-            showCoreLevel: true,
-            // one tap to the developers: these logs with everything else that explains them
-            action: FilledButton.tonalIcon(
-              onPressed: () => ref.read(dialogNotifierProvider.notifier).showReportProblem(),
-              icon: const Icon(Icons.report_problem_rounded, size: 16),
-              label: Text(t.pages.logs.fullReport),
-              style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                textStyle: Theme.of(context).textTheme.labelMedium,
+      body: aurora
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(
+                BlizzardMetrics.screenMargin,
+                0,
+                BlizzardMetrics.screenMargin,
+                BlizzardMetrics.screenMargin,
               ),
+              child: BlizzardSurface(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    children: [
+                      filters,
+                      const Divider(height: 1),
+                      Expanded(child: logs),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : Column(
+              children: [
+                Expanded(child: logs),
+                const Divider(height: 1),
+                filters,
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

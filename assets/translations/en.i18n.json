@@ -834,6 +834,11 @@
       "coreVersion": "Core"
     },
     "settings": {
+      "groups": {
+        "app": "App",
+        "connection": "Connection",
+        "diagnostics": "Diagnostics"
+      },
       "title": "Settings",
       "resetTunnel": "Reset VPN profile",
       "hotkeys": {

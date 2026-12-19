@@ -141,3 +141,5 @@ described above.
 ## Aurora menu appearance
 
 General stores the menu appearance (Glass or Solid), with Glass as the default. Increase Contrast takes priority, followed by Reduce Transparency, followed by the stored choice. System settings do not rewrite the choice. This local preference affects the presentation of menus, sheets and dialogs in compact Aurora.
+
+The compact Settings page groups rows under App, Connection and Diagnostics. When a VPN profile exists, the reset action appears after the groups.

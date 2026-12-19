@@ -172,3 +172,5 @@ deletion dialog labels its confirmation button Delete.
 - The schema and its migrations: [lib/core/db/README.md](../lib/core/db/README.md).
 
 On iOS, Luma registers both the luma:// and hiddify:// profile links. Both use the same import confirmation and source handling.
+
+The compact Aurora profile sheet places sorting beside the title and subscription refresh below the list. Add Profile presents Clipboard, File, QR and Manual before Free and Help. The manual form scrolls independently of its submit action.

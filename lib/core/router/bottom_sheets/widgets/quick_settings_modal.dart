@@ -71,29 +71,41 @@ class QuickSettingsModal extends HookConsumerWidget {
       child: SingleChildScrollView(
         child: Column(
           children: [
-            // the sheet's title, and the way to choose its rows at the title's end
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 8, 8),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
               child: Row(
                 children: [
-                  Expanded(child: Text(t.pages.home.quickSettings, style: Theme.of(context).textTheme.titleMedium)),
-                  TextButton.icon(
-                    icon: const Icon(Icons.edit_rounded, size: 18),
-                    label: Text(t.pages.home.quickSettingsCustomize),
-                    onPressed: () =>
-                        showBlizzardDialog<void>(context: context, builder: (_) => const _QuickSettingsEditor()),
+                  Expanded(
+                    child: Text(
+                      t.pages.home.quickSettings,
+                      style: aurora ? Theme.of(context).textTheme.titleLarge : Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
+                  if (aurora)
+                    SizedBox.square(
+                      dimension: BlizzardMetrics.toolbarButton,
+                      child: CloseButton(onPressed: () => Navigator.of(context).pop()),
+                    ),
                 ],
               ),
             ),
             if (aurora)
               Padding(
-                padding: const EdgeInsets.fromLTRB(BlizzardSpacing.s12, 0, BlizzardSpacing.s12, BlizzardSpacing.s12),
+                padding: const EdgeInsets.symmetric(horizontal: BlizzardSpacing.s16),
                 child: BlizzardSettingsPanel(children: [...shownRows, const KillSwitchQuickRow(divider: false)]),
               )
             else ...[
               for (final (i, row) in shownRows.indexed) ...[if (i > 0) divider, row],
               KillSwitchQuickRow(divider: shownRows.isNotEmpty),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: TextButton.icon(
+                  icon: const Icon(Icons.edit_rounded, size: 18),
+                  label: Text(t.pages.home.quickSettingsCustomize),
+                  onPressed: () =>
+                      showBlizzardDialog<void>(context: context, builder: (_) => const _QuickSettingsEditor()),
+                ),
+              ),
             ],
           ],
         ),

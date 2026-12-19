@@ -40,65 +40,116 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
 
     final aurora = BlizzardPresentation.isActive(context);
     final rowHeight = 80 + (MediaQuery.textScalerOf(context).scale(17) - 17).clamp(0.0, double.infinity) * 3;
+    void testDelay() => ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxies.value?.tag ?? 'select');
+    void showFilters() => showBlizzardDialog<void>(
+      context: context,
+      builder: (_) => _FilterDialog(protocols: proxyProtocols(proxies.value?.items ?? const [])),
+    );
+    Future<void> speedTest() async {
+      final group = proxies.value;
+      if (group == null) return;
+      final count = group.items.where((e) => !e.isGroup && !e.resting).length;
+      if (await ref.read(dialogNotifierProvider.notifier).showSpeedTest(count: count)) {
+        await ref.read(proxiesOverviewNotifierProvider.notifier).speedTestAll();
+      }
+    }
+
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
         title: Text(t.pages.proxies.title),
         actions: [
-          ...blizzardToolbarActions(context, [
-            const KeepTopAction(),
-            IconButton(
-              icon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
-              tooltip: t.pages.proxies.filter.title,
-              onPressed: () => showBlizzardDialog<void>(
-                context: context,
-                builder: (_) => _FilterDialog(protocols: proxyProtocols(proxies.value?.items ?? const [])),
+          if (aurora)
+            ...blizzardToolbarCircles([
+              IconButton(
+                tooltip: t.pages.proxies.testDelay,
+                icon: const Icon(Icons.bolt_rounded),
+                onPressed: testDelay,
               ),
-            ),
-            PopupMenuButton<ProxiesSort>(
-              initialValue: sortBy,
-              onSelected: ref.read(proxiesSortNotifierProvider.notifier).update,
-              icon: const Icon(Icons.import_export_rounded),
-              tooltip: t.pages.proxies.sort,
-              itemBuilder: (context) {
-                return [...ProxiesSort.values.map((e) => PopupMenuItem(value: e, child: Text(e.present(t))))];
-              },
-            ),
-            // "Signal style" (off by default) shows pings as the signal instead of numbers; "Flag
-            // shows" opens its own short menu: the server's and the exit's country (the default), or one
-            const _ProxiesMenu(),
-          ]),
-          const Gap(8),
+              _ProxiesMenu(
+                extra: [
+                  MenuItemButton(
+                    leadingIcon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
+                    onPressed: showFilters,
+                    child: Text(t.pages.proxies.filter.title),
+                  ),
+                  SubmenuButton(
+                    leadingIcon: const Icon(Icons.import_export_rounded),
+                    menuChildren: [
+                      BlizzardPopupMenuSurface(
+                        children: [
+                          for (final order in ProxiesSort.values)
+                            MenuItemButton(
+                              trailingIcon: order == sortBy ? const Icon(Icons.check_rounded) : null,
+                              onPressed: () => ref.read(proxiesSortNotifierProvider.notifier).update(order),
+                              child: Semantics(selected: order == sortBy, child: Text(order.present(t))),
+                            ),
+                        ],
+                      ),
+                    ],
+                    child: Text(t.pages.proxies.sort),
+                  ),
+                  const KeepTopAction(inMenu: true),
+                  if (proxies.value != null)
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.speed_rounded),
+                      onPressed: speedTest,
+                      child: Text(t.pages.proxies.speedTest.title),
+                    ),
+                ],
+              ),
+            ])
+          else
+            ...blizzardToolbarActions(context, [
+              const KeepTopAction(),
+              IconButton(
+                icon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
+                tooltip: t.pages.proxies.filter.title,
+                onPressed: () => showBlizzardDialog<void>(
+                  context: context,
+                  builder: (_) => _FilterDialog(protocols: proxyProtocols(proxies.value?.items ?? const [])),
+                ),
+              ),
+              PopupMenuButton<ProxiesSort>(
+                initialValue: sortBy,
+                onSelected: ref.read(proxiesSortNotifierProvider.notifier).update,
+                icon: const Icon(Icons.import_export_rounded),
+                tooltip: t.pages.proxies.sort,
+                itemBuilder: (context) {
+                  return [...ProxiesSort.values.map((e) => PopupMenuItem(value: e, child: Text(e.present(t))))];
+                },
+              ),
+              // "Signal style" (off by default) shows pings as the signal instead of numbers; "Flag
+              // shows" opens its own short menu: the server's and the exit's country (the default), or one
+              const _ProxiesMenu(),
+            ]),
+          SizedBox(width: aurora ? BlizzardMetrics.screenMargin : BlizzardSpacing.s8),
         ],
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          // the speed of the proxies listed: what it tests and the data it takes show first, and
-          // it starts from there
-          if (proxies.value case final group?)
-            FloatingActionButton.small(
-              heroTag: 'upload-test',
-              onPressed: () async {
-                final count = group.items.where((e) => !e.isGroup && !e.resting).length;
-                if (await ref.read(dialogNotifierProvider.notifier).showSpeedTest(count: count)) {
-                  await ref.read(proxiesOverviewNotifierProvider.notifier).speedTestAll();
-                }
-              },
-              tooltip: t.pages.proxies.speedTest.title,
-              child: const Icon(Icons.speed_rounded),
+      floatingActionButton: aurora
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                // the speed of the proxies listed: what it tests and the data it takes show first, and
+                // it starts from there
+                if (proxies.value != null)
+                  FloatingActionButton.small(
+                    heroTag: 'upload-test',
+                    onPressed: speedTest,
+                    tooltip: t.pages.proxies.speedTest.title,
+                    child: const Icon(Icons.speed_rounded),
+                  ),
+                const Gap(12),
+                FloatingActionButton(
+                  // the group shown: the main one, or a routing rule's
+                  onPressed: testDelay,
+                  tooltip: t.pages.proxies.testDelay,
+                  child: const Icon(Icons.bolt_rounded),
+                ),
+              ],
             ),
-          const Gap(12),
-          FloatingActionButton(
-            // the group shown: the main one, or a routing rule's
-            onPressed: () async =>
-                await ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxies.value?.tag ?? "select"),
-            tooltip: t.pages.proxies.testDelay,
-            child: const Icon(Icons.bolt_rounded),
-          ),
-        ],
-      ),
       body: proxies.when(
         data: (group) => group != null
             ? LayoutBuilder(
@@ -121,7 +172,9 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                       .length;
                   final groups = ref.read(proxiesOverviewNotifierProvider.notifier).groups;
                   Widget grid(List<OutboundInfo> items) => SliverPadding(
-                    padding: aurora ? const EdgeInsets.symmetric(horizontal: BlizzardSpacing.s12) : EdgeInsets.zero,
+                    padding: aurora
+                        ? const EdgeInsets.symmetric(horizontal: BlizzardMetrics.screenMargin)
+                        : EdgeInsets.zero,
                     sliver: SliverGrid.builder(
                       itemCount: items.length,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -288,7 +341,9 @@ class _GroupSwitcher extends ConsumerWidget {
 /// The proxies page's menu: the ping's look, forgetting the used marks, and whose country the
 /// flag is, in a menu of its own.
 class _ProxiesMenu extends ConsumerWidget {
-  const _ProxiesMenu();
+  const _ProxiesMenu({this.extra = const []});
+
+  final List<Widget> extra;
 
   static IconData _flagIcon(ProxyFlag flag) => switch (flag) {
     ProxyFlag.bubble => Icons.mode_comment_rounded,
@@ -304,6 +359,8 @@ class _ProxiesMenu extends ConsumerWidget {
     final signal = ref.watch(proxyPingStyleNotifierProvider) == ProxyPingStyle.signal;
     return BlizzardMenuAnchor(
       menuChildren: [
+        ...extra,
+        if (extra.isNotEmpty) const Divider(height: 1),
         // an icon in front and a check behind, as in the flag's menu, not a checkbox: a checkbox
         // is wider than the other items' icons and pushed this item's text out of line with theirs
         MenuItemButton(

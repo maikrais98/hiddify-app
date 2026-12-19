@@ -30,6 +30,7 @@ void main() {
     final russian = await tester.runAsync(AppLocale.ru.build);
     SharedPreferences.setMockInitialValues({});
     var sheetsOpened = 0;
+    var quickOpened = 0;
     final container = ProviderContainer(
       overrides: [
         translationsProvider.overrideWith((ref) => russian!),
@@ -37,7 +38,7 @@ void main() {
         activeProfileProvider.overrideWith(_NoActiveProfile.new),
         profilesNotifierProvider.overrideWith(_NoProfiles.new),
         connectionNotifierProvider.overrideWith(_DisconnectedConnection.new),
-        bottomSheetsNotifierProvider.overrideWith(() => _RecordingSheets(() => sheetsOpened++)),
+        bottomSheetsNotifierProvider.overrideWith(() => _RecordingSheets(() => sheetsOpened++, () => quickOpened++)),
       ],
     );
     addTearDown(container.dispose);
@@ -57,6 +58,16 @@ void main() {
       ),
     );
     await tester.pump();
+    final quick = find.byKey(const ValueKey('home_quick_settings'));
+    final plus = find.descendant(
+      of: find.byKey(const ValueKey('profile_add_button')),
+      matching: find.byType(IconButton),
+    );
+    expect(tester.getSize(quick), const Size.square(48));
+    expect(tester.getSize(plus), const Size.square(48));
+    expect(tester.getRect(plus).left - tester.getRect(quick).right, 8);
+    await tester.tap(quick);
+    expect(quickOpened, 1);
     final add = find.widgetWithText(FilledButton, 'Добавить подписку');
     expect(add.hitTestable(), findsOneWidget);
     await tester.tap(add);
@@ -135,7 +146,12 @@ class _NoProfiles extends ProfilesNotifier {
 }
 
 class _RecordingSheets extends BottomSheetsNotifier {
-  _RecordingSheets(this.onOpen);
+  _RecordingSheets(this.onOpen, this.onQuick);
+
+  final VoidCallback onQuick;
+
+  @override
+  Future<void> showQuickSettings() async => onQuick();
 
   final VoidCallback onOpen;
 

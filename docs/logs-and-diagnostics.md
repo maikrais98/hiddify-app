@@ -62,3 +62,5 @@ A trace session sets the level to trace for 10 minutes. The core is also given `
   link) comes from `currentOsVersion` in `lib/utils/os_version.dart`, never from
   `Platform.operatingSystemVersion` directly: Windows 11 still calls itself "Windows 10" there, and
   only its build (22000 and up) tells.
+
+Compact Aurora groups diagnostics on Settings and shows log filters above the list, inside the same panel.

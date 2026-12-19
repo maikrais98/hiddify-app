@@ -7,6 +7,7 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
@@ -20,6 +21,7 @@ import 'package:hiddify/features/profile/add/widgets/widgets.dart';
 import 'package:hiddify/features/profile/config_editor/pages/manual_profile_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,6 +122,52 @@ class AddProfileOptions extends HookConsumerWidget {
     // final isLoadingProfile = ref.watch(addProfileNotifierProvider).isLoading;
     final freeSwitch = ref.watch(freeSwitchNotifierProvider);
     final isTv = ref.watch(isAndroidTvProvider).value ?? false;
+    final freeScroll = useScrollController();
+    if (BlizzardPresentation.isActive(context) && !isTv) {
+      final t = ref.watch(translationsProvider).requireValue;
+      Future<void> toggleFree() => ref.read(freeSwitchNotifierProvider.notifier).onChange(!freeSwitch);
+      return LayoutBuilder(
+        builder: (context, constraints) => SizedBox(
+          height: math.min(constraints.maxHeight, BlizzardMetrics.addProfileMinHeight),
+          child: ListView(
+            padding: const EdgeInsets.all(BlizzardSpacing.s16),
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(t.pages.profiles.add, style: Theme.of(context).textTheme.titleLarge)),
+                  SizedBox.square(
+                    dimension: BlizzardMetrics.toolbarButton,
+                    child: CloseButton(onPressed: () => Navigator.of(context).pop()),
+                  ),
+                ],
+              ),
+              const Gap(8),
+              const FixBtns(height: BlizzardMetrics.rowMinHeight, asRows: true),
+              const Gap(16),
+              BlizzardSettingsPanel(
+                children: [
+                  ListTile(
+                    key: const ValueKey('free'),
+                    leading: const Icon(Icons.public_rounded),
+                    title: Text(t.common.free),
+                    trailing: Icon(freeSwitch ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                    onTap: toggleFree,
+                  ),
+                  ListTile(
+                    key: const ValueKey('help'),
+                    leading: const Icon(Icons.help_outline_rounded),
+                    title: Text(t.common.help),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => ref.read(dialogNotifierProvider.notifier).showNoActiveProfile(),
+                  ),
+                ],
+              ),
+              if (freeSwitch) SizedBox(height: 320, child: FreeBtns(scrollController: freeScroll)),
+            ],
+          ),
+        ),
+      );
+    }
     // a TV has no camera to scan with, so it has three buttons; a desktop scans its screen, and
     // has "Other device" too, which a TV does not need since it shows that panel itself
     final threeButtons = isTv;
@@ -235,7 +283,7 @@ class AddProfileManual extends HookConsumerWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 12),
             child: Row(
               children: [
-                Expanded(child: Text(t.common.manually, style: theme.textTheme.headlineMedium)),
+                Expanded(child: Text(t.common.manually, style: theme.textTheme.titleLarge)),
                 IconButton(
                   tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                   icon: const Icon(Icons.close),
@@ -244,99 +292,113 @@ class AddProfileManual extends HookConsumerWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: _BuildProfileCard(
-              title: t.pages.configEditor.manual.entry,
-              subtitle: t.pages.configEditor.manual.entryHint,
-              onTap: () {
-                // the sheet closes and the editor opens as a page of its own
-                Navigator.of(context).pop();
-                rootNavKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => const ManualProfilePage()));
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                t.pages.configEditor.manual.subscriptionTitle,
-                style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: _BuildProfileCard(
+                      title: t.pages.configEditor.manual.entry,
+                      subtitle: t.pages.configEditor.manual.entryHint,
+                      onTap: () {
+                        // the sheet closes and the editor opens as a page of its own
+                        Navigator.of(context).pop();
+                        rootNavKey.currentState?.push(
+                          MaterialPageRoute<void>(builder: (_) => const ManualProfilePage()),
+                        );
+                      },
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        t.pages.configEditor.manual.subscriptionTitle,
+                        style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: CustomTextFormField(
+                      maxLines: 1,
+                      controller: nameTextController,
+                      validator: (value) => (value?.isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
+                      label: t.common.name,
+                      hint: t.pages.profileDetails.form.nameHint,
+                    ),
+                  ),
+                  const Gap(16),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: CustomTextFormField(
+                      maxLines: 1,
+                      controller: urlTextController,
+                      validator: (value) =>
+                          (value != null && !isUrl(value)) ? t.pages.profileDetails.form.invalidUrl : null,
+                      label: t.common.url,
+                      hint: t.pages.profileDetails.form.urlHint,
+                    ),
+                  ),
+                  const Gap(12),
+                  SwitchListTile.adaptive(
+                    title: Text(
+                      t.pages.profileDetails.form.disableAutoUpdate,
+                      style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
+                    ),
+                    value: isAutoUpdateDisable.value,
+                    onChanged: (value) => isAutoUpdateDisable.value = value,
+                  ),
+                  AnimatedSize(
+                    alignment: Alignment.topCenter,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                    child: !isAutoUpdateDisable.value
+                        ? Column(
+                            children: [
+                              const Divider(indent: 16, endIndent: 16),
+                              const Gap(12),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        t.pages.profileDetails.form.autoUpdateInterval,
+                                        style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
+                                      ),
+                                    ),
+                                    Text(
+                                      _genSliderText(t, updateInterval.value.round()),
+                                      style: theme.textTheme.labelSmall!.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Gap(4),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                child: Slider(
+                                  focusNode: sliderFocusNode,
+                                  value: updateInterval.value,
+                                  max: 96,
+                                  divisions: 96,
+                                  label: updateInterval.value.round().toString(),
+                                  onChanged: (double value) => updateInterval.value = value,
+                                ),
+                              ),
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: CustomTextFormField(
-              maxLines: 1,
-              controller: nameTextController,
-              validator: (value) => (value?.isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
-              label: t.common.name,
-              hint: t.pages.profileDetails.form.nameHint,
-            ),
-          ),
-          const Gap(16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: CustomTextFormField(
-              maxLines: 1,
-              controller: urlTextController,
-              validator: (value) => (value != null && !isUrl(value)) ? t.pages.profileDetails.form.invalidUrl : null,
-              label: t.common.url,
-              hint: t.pages.profileDetails.form.urlHint,
-            ),
-          ),
-          const Gap(12),
-          SwitchListTile.adaptive(
-            title: Text(
-              t.pages.profileDetails.form.disableAutoUpdate,
-              style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
-            ),
-            value: isAutoUpdateDisable.value,
-            onChanged: (value) => isAutoUpdateDisable.value = value,
-          ),
-          AnimatedSize(
-            alignment: Alignment.topCenter,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            child: !isAutoUpdateDisable.value
-                ? Column(
-                    children: [
-                      const Divider(indent: 16, endIndent: 16),
-                      const Gap(12),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                t.pages.profileDetails.form.autoUpdateInterval,
-                                style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
-                              ),
-                            ),
-                            Text(
-                              _genSliderText(t, updateInterval.value.round()),
-                              style: theme.textTheme.labelSmall!.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Gap(4),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Slider(
-                          focusNode: sliderFocusNode,
-                          value: updateInterval.value,
-                          max: 96,
-                          divisions: 96,
-                          label: updateInterval.value.round().toString(),
-                          onChanged: (double value) => updateInterval.value = value,
-                        ),
-                      ),
-                    ],
-                  )
-                : const SizedBox.shrink(),
           ),
 
           Padding(

@@ -8,6 +8,8 @@ import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/shimmer_skeleton.dart';
 import 'package:hiddify/features/app_based_routing/data/auto_selection_repository.dart';
@@ -554,9 +556,9 @@ class _PinnedOptions extends ConsumerWidget {
           // turning IPv6 on is the one choice that can break sites: say why first
           confirm: (context, value) async {
             if (value == IPv6Mode.ipv4Only || ref.read(ConfigOptions.ipv6Mode) != IPv6Mode.ipv4Only) return true;
-            final turnOn = await showDialog<bool>(
+            final turnOn = await showBlizzardDialog<bool>(
               context: context,
-              builder: (context) => AlertDialog(
+              builder: (context) => BlizzardAlertDialog(
                 title: Text(routing.ipv6RouteTurnOnTitle),
                 content: SingleChildScrollView(child: Text(routing.ipv6RouteHelp)),
                 actions: [
@@ -658,11 +660,11 @@ class _MenuOption<T> extends HookWidget {
                   icon: Icon(Icons.info_outline_rounded, size: 18, color: color),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                   tooltip: helpTitle,
-                  onPressed: () => showDialog<void>(
+                  onPressed: () => showBlizzardDialog<void>(
                     context: context,
-                    builder: (context) => AlertDialog(
+                    builder: (context) => BlizzardAlertDialog(
                       title: helpTitle != null ? Text(helpTitle!) : null,
                       content: SingleChildScrollView(child: Text(help!)),
                       actions: [
@@ -730,13 +732,13 @@ class _HelpButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       icon: Icon(Icons.info_outline_rounded, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
       tooltip: title,
-      onPressed: () => showDialog<void>(
+      onPressed: () => showBlizzardDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => BlizzardAlertDialog(
           title: Text(title),
           content: SingleChildScrollView(child: Text(help)),
           actions: [

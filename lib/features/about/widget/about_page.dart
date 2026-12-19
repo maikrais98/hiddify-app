@@ -8,12 +8,16 @@ import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/adaptive_icon.dart';
+import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/about/widget/build_versions.dart';
 import 'package:hiddify/features/app_update/notifier/app_update_notifier.dart';
 import 'package:hiddify/features/app_update/notifier/app_update_state.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -81,38 +85,89 @@ class AboutPage extends HookConsumerWidget {
         ),
     ];
 
+    final aurora = BlizzardPresentation.isActive(context);
+    final links = <Widget>[
+      ListTile(
+        title: Text(t.pages.about.reportProblem),
+        subtitle: Text(t.pages.about.reportProblemMsg),
+        trailing: const Icon(Icons.feedback_outlined),
+        onTap: () async {
+          await ref.read(dialogNotifierProvider.notifier).showReportProblem();
+        },
+      ),
+      ListTile(
+        title: Text(t.pages.about.sourceCode),
+        trailing: const Icon(Icons.open_in_new_rounded),
+        onTap: () async {
+          await UriUtils.tryLaunch(Uri.parse('https://github.com/maikrais98/hiddify-app'));
+        },
+      ),
+      ListTile(
+        title: Text(t.pages.about.upstreamSourceCode),
+        trailing: const Icon(Icons.open_in_new_rounded),
+        onTap: () async {
+          await UriUtils.tryLaunch(Uri.parse('https://github.com/hiddify/hiddify-app'));
+        },
+      ),
+      ListTile(
+        title: Text(t.pages.about.telegramChannel),
+        trailing: const Icon(Icons.open_in_new_rounded),
+        onTap: () async {
+          await UriUtils.tryLaunchAppOrWeb(
+            Uri.parse(Constants.telegramChannelAppUrl),
+            Uri.parse(Constants.telegramChannelUrl),
+          );
+        },
+      ),
+      ListTile(
+        title: Text(t.pages.about.termsAndConditions),
+        trailing: const Icon(Icons.open_in_new_rounded),
+        onTap: () async {
+          await UriUtils.tryLaunch(Uri.parse(Constants.termsAndConditionsUrl));
+        },
+      ),
+      ListTile(
+        title: Text(t.pages.about.privacyPolicy),
+        trailing: const Icon(Icons.open_in_new_rounded),
+        onTap: () async {
+          await UriUtils.tryLaunch(Uri.parse(Constants.privacyPolicyUrl));
+        },
+      ),
+    ];
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
         title: Text(t.pages.about.title),
         actions: [
-          PopupMenuButton(
-            icon: Icon(AdaptiveIcon(context).more),
-            itemBuilder: (context) {
-              return [
-                PopupMenuItem(
-                  child: Text(t.common.addToClipboard),
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: appInfo.format()));
-                  },
-                ),
-              ];
-            },
+          BlizzardMenuAnchor(
+            menuChildren: [
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.copy_rounded),
+                onPressed: () => Clipboard.setData(ClipboardData(text: appInfo.format())),
+                child: Text(t.common.addToClipboard),
+              ),
+            ],
+            builder: (context, controller, _) => IconButton(
+              icon: Icon(AdaptiveIcon(context).more),
+              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+              onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+            ),
           ),
           const Gap(8),
         ],
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Assets.images.lumaMark.svg(width: 64, height: 64),
-                  const Gap(16),
-                  Column(
+      body: ListView(
+        padding: aurora ? const EdgeInsets.all(BlizzardMetrics.screenMargin) : null,
+        children: [
+          Padding(
+            padding: aurora ? const EdgeInsets.only(bottom: 20) : const EdgeInsets.all(16),
+            child: Row(
+              mainAxisAlignment: aurora ? MainAxisAlignment.start : MainAxisAlignment.center,
+              children: [
+                Assets.images.lumaMark.svg(width: aurora ? 36 : 64, height: aurora ? 36 : 64),
+                const Gap(16),
+                Flexible(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(Constants.appName, style: Theme.of(context).textTheme.titleLarge),
@@ -122,62 +177,13 @@ class AboutPage extends HookConsumerWidget {
                       const BuildVersions(),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          SliverList(
-            delegate: SliverChildListDelegate([
-              ...conditionalTiles,
-              if (conditionalTiles.isNotEmpty) const Divider(),
-              ListTile(
-                title: Text(t.pages.about.reportProblem),
-                subtitle: Text(t.pages.about.reportProblemMsg),
-                trailing: const Icon(Icons.feedback_outlined),
-                onTap: () async {
-                  await ref.read(dialogNotifierProvider.notifier).showReportProblem();
-                },
-              ),
-              ListTile(
-                title: Text(t.pages.about.sourceCode),
-                trailing: const Icon(Icons.open_in_new_rounded),
-                onTap: () async {
-                  await UriUtils.tryLaunch(Uri.parse('https://github.com/maikrais98/hiddify-app'));
-                },
-              ),
-              ListTile(
-                title: Text(t.pages.about.upstreamSourceCode),
-                trailing: const Icon(Icons.open_in_new_rounded),
-                onTap: () async {
-                  await UriUtils.tryLaunch(Uri.parse('https://github.com/hiddify/hiddify-app'));
-                },
-              ),
-              ListTile(
-                title: Text(t.pages.about.telegramChannel),
-                trailing: const Icon(Icons.open_in_new_rounded),
-                onTap: () async {
-                  await UriUtils.tryLaunchAppOrWeb(
-                    Uri.parse(Constants.telegramChannelAppUrl),
-                    Uri.parse(Constants.telegramChannelUrl),
-                  );
-                },
-              ),
-              ListTile(
-                title: Text(t.pages.about.termsAndConditions),
-                trailing: const Icon(Icons.open_in_new_rounded),
-                onTap: () async {
-                  await UriUtils.tryLaunch(Uri.parse(Constants.termsAndConditionsUrl));
-                },
-              ),
-              ListTile(
-                title: Text(t.pages.about.privacyPolicy),
-                trailing: const Icon(Icons.open_in_new_rounded),
-                onTap: () async {
-                  await UriUtils.tryLaunch(Uri.parse(Constants.privacyPolicyUrl));
-                },
-              ),
-            ]),
-          ),
+          ...conditionalTiles,
+          if (conditionalTiles.isNotEmpty) const Gap(8),
+          if (aurora) BlizzardSettingsPanel(children: links) else ...links,
         ],
       ),
     );

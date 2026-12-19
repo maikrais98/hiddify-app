@@ -4,8 +4,11 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
@@ -66,6 +69,98 @@ class SettingsPage extends HookConsumerWidget {
     //     }
     //   },
     // );
+
+    final aurora = BlizzardPresentation.isActive(context);
+    final appRows = <Widget>[
+      SettingsSection(
+        title: t.pages.settings.general.title,
+        icon: Icons.layers_rounded,
+        namedLocation: context.namedLocation('general'),
+      ),
+      SettingsSection(
+        title: t.pages.settings.subscription.title,
+        icon: Icons.badge_rounded,
+        subtitle: Text(t.pages.settings.subscription.subtitle),
+        namedLocation: context.namedLocation('subscriptionOptions'),
+      ),
+      if (Breakpoint(context).isMobile())
+        SettingsSection(
+          title: t.pages.about.title,
+          icon: Icons.info_rounded,
+          namedLocation: context.namedLocation('about'),
+        ),
+    ];
+    final connectionRows = <Widget>[
+      const ChainSection(),
+      const KillSwitchSection(),
+      SettingsSection(
+        title: t.pages.settings.autoSelect.title,
+        icon: Icons.auto_awesome_rounded,
+        subtitle: Text(ref.watch(ConfigOptions.defaultProxy).present(t)),
+        namedLocation: context.namedLocation('autoSelect'),
+      ),
+      SettingsSection(
+        title: t.pages.settings.routing.title,
+        icon: Icons.route_rounded,
+        namedLocation: context.namedLocation('routingOptions'),
+      ),
+      SettingsSection(
+        title: t.pages.settings.dns.title,
+        icon: Icons.dns_rounded,
+        namedLocation: context.namedLocation('dnsOptions'),
+      ),
+      SettingsSection(
+        title: t.pages.settings.inbound.title,
+        icon: Icons.input_rounded,
+        namedLocation: context.namedLocation('inboundOptions'),
+      ),
+      SettingsSection(
+        title: t.pages.settings.tlsTricks.title,
+        icon: Icons.content_cut_rounded,
+        namedLocation: context.namedLocation('tlsTricks'),
+      ),
+      SettingsSection(
+        title: t.pages.settings.advanced.title,
+        icon: Icons.construction_rounded,
+        subtitle: Text(t.pages.settings.advanced.subtitle),
+        namedLocation: context.namedLocation('advanced'),
+      ),
+    ];
+    final diagnosticRows = <Widget>[
+      SettingsSection(
+        title: t.pages.leakTest.title,
+        icon: Icons.water_drop_outlined,
+        onTap: () => context.goNamed('leakTest'),
+      ),
+      SettingsSection(
+        title: t.pages.networkCheck.title,
+        icon: Icons.network_check_rounded,
+        onTap: () => context.goNamed('networkCheck'),
+      ),
+      if (ref.watch(serviceRunningProvider))
+        SettingsSection(
+          title: t.pages.connections.title,
+          icon: Icons.swap_vert_rounded,
+          onTap: () => context.goNamed('connections'),
+        ),
+      if (Breakpoint(context).isMobile()) ...[
+        SettingsSection(
+          title: t.pages.logs.title,
+          icon: Icons.description_rounded,
+          namedLocation: context.namedLocation('logs'),
+        ),
+      ],
+    ];
+    final resetTunnel =
+        (PlatformUtils.isIOS || PlatformUtils.isMacOS) && ref.watch(hiddifyCoreServiceProvider).core.hasVpnProfile
+        ? ListTile(
+            title: Text(t.pages.settings.resetTunnel),
+            leading: const Icon(Icons.autorenew_rounded),
+            onTap: () async {
+              await ref.read(resetTunnelNotifierProvider.notifier).run();
+            },
+          )
+        : null;
 
     return BlizzardPage(
       appBar: AppBar(
@@ -156,95 +251,38 @@ class SettingsPage extends HookConsumerWidget {
           const Gap(8),
         ],
       ),
-      body: BlizzardSettingsList(
-        children: [
-          // TipCard(message: t.settings.experimentalMsg),
-          SettingsSection(
-            title: t.pages.settings.general.title,
-            icon: Icons.layers_rounded,
-            namedLocation: context.namedLocation('general'),
-          ),
-          SettingsSection(
-            title: t.pages.settings.subscription.title,
-            icon: Icons.badge_rounded,
-            subtitle: Text(t.pages.settings.subscription.subtitle),
-            namedLocation: context.namedLocation('subscriptionOptions'),
-          ),
-          const ChainSection(),
-          const KillSwitchSection(),
-          SettingsSection(
-            title: t.pages.settings.autoSelect.title,
-            icon: Icons.auto_awesome_rounded,
-            subtitle: Text(ref.watch(ConfigOptions.defaultProxy).present(t)),
-            namedLocation: context.namedLocation('autoSelect'),
-          ),
-          SettingsSection(
-            title: t.pages.settings.routing.title,
-            icon: Icons.route_rounded,
-            namedLocation: context.namedLocation('routingOptions'),
-          ),
-          SettingsSection(
-            title: t.pages.settings.dns.title,
-            icon: Icons.dns_rounded,
-            namedLocation: context.namedLocation('dnsOptions'),
-          ),
-          SettingsSection(
-            title: t.pages.settings.inbound.title,
-            icon: Icons.input_rounded,
-            namedLocation: context.namedLocation('inboundOptions'),
-          ),
-          SettingsSection(
-            title: t.pages.settings.tlsTricks.title,
-            icon: Icons.content_cut_rounded,
-            namedLocation: context.namedLocation('tlsTricks'),
-          ),
-          SettingsSection(
-            title: t.pages.settings.advanced.title,
-            icon: Icons.construction_rounded,
-            subtitle: Text(t.pages.settings.advanced.subtitle),
-            namedLocation: context.namedLocation('advanced'),
-          ),
-          if ((PlatformUtils.isIOS || PlatformUtils.isMacOS) &&
-              ref.watch(hiddifyCoreServiceProvider).core.hasVpnProfile)
-            Material(
-              child: ListTile(
-                title: Text(t.pages.settings.resetTunnel),
-                leading: const Icon(Icons.autorenew_rounded),
-                onTap: () async {
-                  await ref.read(resetTunnelNotifierProvider.notifier).run();
-                },
-              ),
+      body: !aurora
+          ? BlizzardSettingsList(
+              children: [...appRows, ...connectionRows, if (resetTunnel != null) resetTunnel, ...diagnosticRows],
+            )
+          : ListView(
+              padding: const EdgeInsets.all(BlizzardMetrics.screenMargin),
+              children: [
+                BlizzardSettingsGroup(
+                  groupKey: const ValueKey('settings_app'),
+                  title: t.pages.settings.groups.app,
+                  children: appRows,
+                ),
+                const Gap(16),
+                BlizzardSettingsGroup(
+                  groupKey: const ValueKey('settings_connection'),
+                  title: t.pages.settings.groups.connection,
+                  children: connectionRows,
+                ),
+                const Gap(16),
+                BlizzardSettingsGroup(
+                  groupKey: const ValueKey('settings_diagnostics'),
+                  title: t.pages.settings.groups.diagnostics,
+                  children: diagnosticRows,
+                ),
+                if (resetTunnel != null) ...[
+                  const Gap(16),
+                  BlizzardSurface(
+                    child: Material(type: MaterialType.transparency, child: resetTunnel),
+                  ),
+                ],
+              ],
             ),
-          SettingsSection(
-            title: t.pages.leakTest.title,
-            icon: Icons.water_drop_outlined,
-            onTap: () => context.goNamed('leakTest'),
-          ),
-          SettingsSection(
-            title: t.pages.networkCheck.title,
-            icon: Icons.network_check_rounded,
-            onTap: () => context.goNamed('networkCheck'),
-          ),
-          if (ref.watch(serviceRunningProvider))
-            SettingsSection(
-              title: t.pages.connections.title,
-              icon: Icons.swap_vert_rounded,
-              onTap: () => context.goNamed('connections'),
-            ),
-          if (Breakpoint(context).isMobile()) ...[
-            SettingsSection(
-              title: t.pages.logs.title,
-              icon: Icons.description_rounded,
-              namedLocation: context.namedLocation('logs'),
-            ),
-            SettingsSection(
-              title: t.pages.about.title,
-              icon: Icons.info_rounded,
-              namedLocation: context.namedLocation('about'),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

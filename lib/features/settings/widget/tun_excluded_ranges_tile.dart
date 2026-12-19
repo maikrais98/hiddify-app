@@ -2,6 +2,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/model/tun_excluded_range.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -34,7 +36,7 @@ class TunExcludedRangesTile extends ConsumerWidget {
         overflow: TextOverflow.ellipsis,
       ),
       trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => showDialog<void>(context: context, builder: (_) => const TunExcludedRangesDialog()),
+      onTap: () => showBlizzardDialog<void>(context: context, builder: (_) => const TunExcludedRangesDialog()),
     );
   }
 }
@@ -63,7 +65,7 @@ class TunExcludedRangesDialog extends HookConsumerWidget {
       controller.clear();
     }
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       title: Text(text.title),
       content: ConstrainedBox(
         constraints: AlertDialogConst.boxConstraints,

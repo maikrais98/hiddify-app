@@ -1,0 +1,163 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/app_info/app_info_provider.dart';
+import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/model/app_info_entity.dart';
+import 'package:hiddify/core/model/environment.dart';
+import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/theme/app_theme_mode.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/features/about/widget/about_page.dart';
+import 'package:hiddify/features/about/widget/build_versions.dart';
+import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/profile/add/add_profile_modal.dart';
+import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
+import 'package:hiddify/features/settings/overview/settings_page.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Add Profile shows four import rows and two separate actions, then validates manual input', (
+    tester,
+  ) async {
+    await _show(tester, const Scaffold(body: _AddProfileBody()));
+    final rows = [
+      'add_from_clipboard_button',
+      'add_from_file_button',
+      'add_by_qr_code_button',
+      'add_manually_button',
+      'free',
+      'help',
+    ].map((key) => find.byKey(ValueKey(key))).toList();
+    for (final (index, row) in rows.indexed) {
+      expect(row, findsOneWidget);
+      expect(tester.getSize(row).height, greaterThanOrEqualTo(52));
+      if (index > 0) expect(tester.getRect(row).top, greaterThanOrEqualTo(tester.getRect(rows[index - 1]).bottom));
+    }
+    await tester.tap(rows[3]);
+    await tester.pumpAndSettle();
+    final inputs = find.byType(TextFormField);
+    expect(inputs, findsNWidgets(2));
+    await tester.enterText(inputs.last, 'invalid');
+    final button = find.widgetWithText(FilledButton, 'Add');
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Name is required'), findsOneWidget);
+    expect(find.text('Invalid URL'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the About source links share a panel', (tester) async {
+    await _show(tester, const AboutPage());
+    expect(find.text('Luma'), findsOneWidget);
+    expect(find.textContaining('6.1.0'), findsOneWidget);
+    expect(find.text('Luma source code'), findsOneWidget);
+    expect(find.text('Hiddify upstream source code'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Settings groups diagnostics separately from connection and app', (tester) async {
+    await _show(tester, SettingsPage());
+    final settings = find.byType(SettingsPage);
+    final list = find.descendant(of: settings, matching: find.byType(ListView));
+    expect(find.text('App'), findsOneWidget);
+    expect(find.text('Connection'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Diagnostics'),
+      100,
+      scrollable: find.descendant(of: list, matching: find.byType(Scrollable)),
+    );
+    expect(find.text(AppLocale.en.buildSync().pages.networkCheck.title), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _AddProfileBody extends ConsumerWidget {
+  const _AddProfileBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => switch (ref.watch(addProfilePageNotifierProvider)) {
+    AddProfilePages.options => const AddProfileOptions(),
+    AddProfilePages.manual => const AddProfileManual(),
+  };
+}
+
+Future<void> _show(WidgetTester tester, Widget page) async {
+  debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+  addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final container = ProviderContainer(
+    overrides: [
+      translationsProvider.overrideWith((ref) => AppLocale.en.buildSync()),
+      appInfoProvider.overrideWith(_AppInfo.new),
+      coreVersionProvider.overrideWith((ref) => null),
+      hasAnyProfileProvider.overrideWith((ref) => Stream.value(false)),
+      serviceRunningProvider.overrideWith((ref) => false),
+    ],
+  );
+  addTearDown(container.dispose);
+  await container.read(sharedPreferencesProvider.future);
+  await container.read(appInfoProvider.future);
+  final router = GoRouter(
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => page),
+      for (final name in [
+        'general',
+        'subscriptionOptions',
+        'autoSelect',
+        'routingOptions',
+        'dnsOptions',
+        'inboundOptions',
+        'tlsTricks',
+        'advanced',
+        'logs',
+        'about',
+        'killSwitchOptions',
+        'chainOptions',
+      ])
+        GoRoute(path: '/$name', name: name, builder: (_, _) => const SizedBox()),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp.router(
+        routerConfig: router,
+        theme: ThemeData.dark().copyWith(extensions: const [BlizzardEligibility(mode: AppThemeMode.dark)]),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(highContrast: true),
+          child: BlizzardPresentation(child: child!),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+class _AppInfo extends AppInfo {
+  @override
+  Future<AppInfoEntity> build() => Future.value(
+    const AppInfoEntity(
+      name: 'Luma',
+      version: '6.1.0',
+      buildNumber: '1',
+      release: Release.general,
+      operatingSystem: 'ios',
+      operatingSystemVersion: '27.2',
+      environment: Environment.dev,
+    ),
+  );
+}

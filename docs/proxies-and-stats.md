@@ -96,3 +96,5 @@ must bring the proxies back.
 - Groups and the selected proxy always stay.
 
 The compact latency indicator uses three independent bars (three below 300 ms, two below 800 ms, one thereafter). Its separate test action exposes the measured delay to assistive technology. Reduced Motion and Low Power Mode keep its decorative cycle still.
+
+On compact Aurora, the Servers toolbar shows delay testing and the overflow menu. The overflow retains filtering, sorting, signal and flag preferences, Keep top and speed testing.

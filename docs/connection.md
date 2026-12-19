@@ -97,3 +97,5 @@ offers an explicit Disconnect action in the lens's actions menu.
   `android/app/src/main/kotlin/com/hiddify/hiddify/constant/Alert.kt`.
 - Windows TUN errors are recognised by their text in `_startFailure` (`MissingPrivilege`,
   `TunAddressInUse`).
+
+Compact Aurora Home places Quick Settings and Add in the toolbar. The connection status shows the active service mode, details and retry independently. The 1500 ms Kill Switch hold remains on the connection lens.

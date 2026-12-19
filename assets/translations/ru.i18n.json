@@ -850,6 +850,11 @@
       "coreVersion": "Версия ядра"
     },
     "settings": {
+      "groups": {
+        "app": "Приложение",
+        "connection": "Соединение",
+        "diagnostics": "Диагностика"
+      },
       "title": "Настройки",
       "resetTunnel": "Сбросить профиль VPN",
       "hotkeys": {

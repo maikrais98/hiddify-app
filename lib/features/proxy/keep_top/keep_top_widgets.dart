@@ -320,7 +320,9 @@ class KeepTopDialog extends HookConsumerWidget {
 /// In the proxy list's action bar, of a big profile, or one that runs only some of its proxies:
 /// opens the keep top dialog.
 class KeepTopAction extends ConsumerWidget {
-  const KeepTopAction({super.key});
+  const KeepTopAction({super.key, this.inMenu = false});
+
+  final bool inMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -335,6 +337,14 @@ class KeepTopAction extends ConsumerWidget {
         keepTop == keepTopAnswering ||
         (keepTop > 0 && total > keepTop);
     if (!keeping && !profile.offersKeepTop(total)) return const SizedBox.shrink();
+    if (inMenu) {
+      return MenuItemButton(
+        leadingIcon: const Icon(Icons.filter_alt_outlined),
+        trailingIcon: keeping ? const Icon(Icons.check_rounded) : null,
+        child: Text(t.dialogs.keepTop.howMany),
+        onPressed: () => ref.read(keepTopNotifierProvider.notifier).choose(profile, total),
+      );
+    }
     return IconButton(
       tooltip: t.dialogs.keepTop.howMany,
       isSelected: keeping,
@@ -1335,7 +1345,7 @@ class _PickSwitch extends HookConsumerWidget {
                             onPressed: () => help.value = !help.value,
                             visualDensity: VisualDensity.compact,
                             padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                             iconSize: 15,
                             color: help.value ? s.primary : s.onSurfaceVariant,
                             icon: Icon(help.value ? Icons.help_rounded : Icons.help_outline_rounded),

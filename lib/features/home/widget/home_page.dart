@@ -41,35 +41,47 @@ class HomePage extends HookConsumerWidget {
       label: Text(t.pages.home.addSubscription, textAlign: TextAlign.center),
     );
 
+    final addAction = Semantics(
+      key: const ValueKey('profile_add_button'),
+      label: t.pages.profiles.add,
+      child: IconButton(
+        tooltip: t.pages.home.addSubscription,
+        icon: const Icon(Icons.add_rounded),
+        onPressed: () => sheets.showAddProfile(),
+      ).withBlizzardTooltip(),
+    );
+
     return Scaffold(
       backgroundColor: aurora ? Colors.transparent : null,
       appBar: AppBar(
         title: aurora ? Text(Constants.appName, style: BlizzardTheme.brandStyle(theme)) : const HomeTitle(),
         actions: [
-          ...blizzardToolbarActions(context, [
-            // wider than a phone, the side menu has it
-            if (ref.watch(serviceRunningProvider) && (ref.watch(isMobileBreakpointProvider) ?? true))
+          if (aurora)
+            ...blizzardToolbarCircles([
               IconButton(
-                tooltip: t.pages.connections.title,
-                icon: const Icon(Icons.swap_vert_rounded),
-                onPressed: () => context.goNamed('connections'),
+                key: const ValueKey('home_quick_settings'),
+                tooltip: t.pages.home.quickSettings,
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () => sheets.showQuickSettings(),
               ).withBlizzardTooltip(),
-            IconButton(
-              tooltip: t.pages.leakTest.title,
-              icon: const Icon(Icons.water_drop_outlined),
-              onPressed: () => context.goNamed('leakTest'),
-            ).withBlizzardTooltip(),
-            Semantics(
-              key: const ValueKey("profile_add_button"),
-              label: t.pages.profiles.add,
-              child: IconButton(
-                tooltip: t.pages.home.addSubscription,
-                icon: Icon(Icons.add_rounded, color: theme.colorScheme.primary),
-                onPressed: () => sheets.showAddProfile(),
+              addAction,
+            ])
+          else
+            ...blizzardToolbarActions(context, [
+              if (ref.watch(serviceRunningProvider) && (ref.watch(isMobileBreakpointProvider) ?? true))
+                IconButton(
+                  tooltip: t.pages.connections.title,
+                  icon: const Icon(Icons.swap_vert_rounded),
+                  onPressed: () => context.goNamed('connections'),
+                ).withBlizzardTooltip(),
+              IconButton(
+                tooltip: t.pages.leakTest.title,
+                icon: const Icon(Icons.water_drop_outlined),
+                onPressed: () => context.goNamed('leakTest'),
               ).withBlizzardTooltip(),
-            ),
-          ]),
-          const Gap(8),
+              addAction,
+            ]),
+          SizedBox(width: aurora ? BlizzardMetrics.screenMargin : BlizzardSpacing.s8),
         ],
       ),
       // The sky and the map are drawn once into their own layer: a ripple or a label changing on
@@ -208,7 +220,7 @@ class HomePage extends HookConsumerWidget {
                     ),
                   ),
                 ),
-                if (hasProfiles == true)
+                if (!aurora && hasProfiles == true)
                   Positioned(
                     right: 0,
                     left: 0,
@@ -234,7 +246,7 @@ class HomePage extends HookConsumerWidget {
                               ),
                               onTap: () => sheets.showQuickSettings(),
                               child: Container(
-                                constraints: BoxConstraints(minHeight: aurora ? BlizzardMetrics.minimumTarget : 32),
+                                constraints: const BoxConstraints(minHeight: 32),
                                 padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,

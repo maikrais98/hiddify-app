@@ -23,7 +23,6 @@ import 'package:hiddify/core/widget/blizzard/blizzard_native_connection_control.
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/core/widget/unique_keys_layout.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_icon.dart';
@@ -154,54 +153,63 @@ class ConnectionButton extends HookConsumerWidget {
         _Look.loading => 'pending',
       };
       final mode = ref.watch(ConfigOptions.serviceMode);
+      final modeLabel = t.pages.settings.inbound.serviceMode;
+      final theme = Theme.of(context);
+      final reason = failure?.present(t).type;
       final showKillSwitch = ref.watch(ConfigOptions.killSwitch);
       final goal = ref.watch(ConfigOptions.defaultProxy);
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           BlizzardSurface(
-            kind: BlizzardSurfaceKind.onScene,
-            child: Padding(
-              padding: const EdgeInsets.all(BlizzardSpacing.s12),
-              child: Column(
-                children: [
-                  Text(mode.presentShort(t), style: Theme.of(context).textTheme.labelLarge),
-                  if (onErrorDetails != null || health != null)
-                    TextButton(
-                      onPressed: onErrorDetails ?? showHealth,
-                      style: TextButton.styleFrom(minimumSize: const Size.square(BlizzardMetrics.minimumTarget)),
-                      child: BlizzardTooltip(
-                        message: onErrorDetails == null ? h.title : t.connection.errorDetails,
-                        child: Text(
-                          statusLabel,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
+            kind: BlizzardSurfaceKind.status,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: BlizzardMetrics.connectionStatusHeight),
+              child: Padding(
+                padding: const EdgeInsets.all(BlizzardSpacing.s12),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '$modeLabel: ${mode.present(t)}',
+                      style: theme.textTheme.labelLarge,
+                      textAlign: TextAlign.center,
+                    ),
+                    Text(
+                      statusLabel,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        color: failure == null ? null : BlizzardPalette.error,
                       ),
-                    )
-                  else
-                    Text(statusLabel, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
-                  const ActiveProxyDelayIndicator(),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    children: [
-                      if (showKillSwitch)
-                        TextButton.icon(
-                          onPressed: () => context.goNamed('killSwitchOptions'),
-                          icon: const BlizzardSystemSymbol(icon: Icons.shield_outlined, size: 16),
-                          label: Text(t.pages.killSwitch.title, textAlign: TextAlign.center),
-                        ),
-                      if (health?.hopState == HealthState.ok && health?.chain == ChainType.extraSecurity)
-                        TextButton(onPressed: showHealth, child: Text(chainName)),
-                      if (ref.watch(hasAnyProfileProvider).value == true)
-                        TextButton.icon(
-                          onPressed: () => context.goNamed('autoSelect'),
-                          icon: const BlizzardSystemSymbol(icon: Icons.auto_awesome_rounded, size: 16),
-                          label: Text(goal.present(t), textAlign: TextAlign.center),
-                        ),
-                    ],
-                  ),
-                ],
+                    ),
+                    if (reason != null && reason != statusLabel)
+                      Text(reason, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                    if (onErrorDetails != null)
+                      TextButton(onPressed: onErrorDetails, child: Text(t.connection.errorDetails))
+                    else if (health != null)
+                      TextButton(onPressed: showHealth, child: Text(h.title)),
+                    const ActiveProxyDelayIndicator(),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      children: [
+                        if (showKillSwitch)
+                          TextButton.icon(
+                            onPressed: () => context.goNamed('killSwitchOptions'),
+                            icon: const BlizzardSystemSymbol(icon: Icons.shield_outlined, size: 16),
+                            label: Text(t.pages.killSwitch.title, textAlign: TextAlign.center),
+                          ),
+                        if (health?.hopState == HealthState.ok && health?.chain == ChainType.extraSecurity)
+                          TextButton(onPressed: showHealth, child: Text(chainName)),
+                        if (ref.watch(hasAnyProfileProvider).value == true)
+                          TextButton.icon(
+                            onPressed: () => context.goNamed('autoSelect'),
+                            icon: const BlizzardSystemSymbol(icon: Icons.auto_awesome_rounded, size: 16),
+                            label: Text(goal.present(t), textAlign: TextAlign.center),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -223,9 +231,18 @@ class ConnectionButton extends HookConsumerWidget {
           ),
           const Gap(BlizzardMetrics.connectionLabelGap),
           if (action.isNotEmpty)
-            TextButton(
-              onPressed: onTap,
-              child: Text(action, textAlign: TextAlign.center),
+            SizedBox(
+              width: 196,
+              child: FilledButton.tonal(
+                onPressed: onTap,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, BlizzardMetrics.minimumTarget),
+                  shape: const StadiumBorder(),
+                  backgroundColor: BlizzardPalette.selected,
+                  foregroundColor: BlizzardPalette.primary,
+                ),
+                child: Text(action, textAlign: TextAlign.center),
+              ),
             ),
           if (hint != null) Text(hint, textAlign: TextAlign.center),
         ],
@@ -509,7 +526,6 @@ class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
         onHold == null;
     final color = switch (widget.state) {
       'connected' => BlizzardPalette.accent,
-      'error' => BlizzardPalette.error,
       _ => BlizzardPalette.primary,
     };
     final control = native

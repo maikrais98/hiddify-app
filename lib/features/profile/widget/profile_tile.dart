@@ -113,7 +113,7 @@ class ProfileTile extends HookConsumerWidget {
       elevation: aurora || profile.active ? 0 : 1,
       child: IntrinsicHeight(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: aurora ? BlizzardMetrics.cardMinHeight : 48),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

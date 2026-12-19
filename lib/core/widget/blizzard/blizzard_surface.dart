@@ -14,6 +14,9 @@ enum BlizzardSurfaceKind {
 
   /// Cards over the undimmed scene (Home): denser than list plates.
   onScene,
+
+  /// The Home connection status over the undimmed Aurora.
+  status,
 }
 
 /// Pure surface styling around existing content and existing interactions.
@@ -48,6 +51,8 @@ class BlizzardSurface extends StatelessWidget {
           decoration: BoxDecoration(
             color: switch (kind) {
               BlizzardSurfaceKind.sheet => materials.sheet,
+              BlizzardSurfaceKind.status =>
+                highContrast || reducedTransparency ? materials.content : const Color(0xCC10232F),
               BlizzardSurfaceKind.onScene => reducedTransparency ? materials.content : materials.plateOnScene,
               BlizzardSurfaceKind.plate =>
                 reducedTransparency
