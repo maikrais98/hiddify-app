@@ -1,0 +1,20 @@
+{
+  "schema": "blizzard-release-reference-approval/v1",
+  "decision": "publish-testflight",
+  "approval_label": "explicit OWNER APPROVAL",
+  "source_sha": "cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c",
+  "marketing_version": "0.1.0",
+  "minimum_build_number": 52,
+  "approver": {
+    "identity": "maikrais98",
+    "role": "owner",
+    "approval": "explicit",
+    "created_at": "2026-12-19T17:01:23Z"
+  },
+  "visual_acceptance": {
+    "status": "waived-by-owner",
+    "design_parity_claimed": false,
+    "reason": "Owner explicitly approved TestFlight delivery of Luma 0.1.0 (build 52) on Hiddify v6.1.0 with visual acceptance waived pending on-device install. Full Flutter 1039 passed/0 failed/0 skipped; strict analyzer 0 errors/0 warnings/0 new infos (56/57 upstream baseline); 26 app contract tests and 187 controller Ruby + 27 controller Python tests passed; unsigned arm64 Xcode 27.2 (27B52) build succeeded; 3-pass Astra review READY_FOR_OWNER_APPROVAL. Physical acceptance pending TestFlight installation. evidence-sha256=35e832d99c609f1019d3d1bd5aff35605082d2fef835b5bd1cccbcbca3bfc9ab. Owner confirmation in thread thr_qm46ydme7b at 2026-12-19T17:01:23Z: «go»."
+  },
+  "reference_scope": "Deliver exact reviewed Hiddify v6.1.0 thin-UI Luma source (cdd10eb827a8d92733ca4a73d4154dbf4bbfba0c) to the existing Luma TestFlight app and tester group, version 0.1.0, build 52 or later only after live Apple collision check. Reference build for owner testing, not native design acceptance or App Store submission. Preserve persistent distribution signing, profile/entitlement validation, vanilla Hiddify core/VPN engine, and protected environment gates."
+}
