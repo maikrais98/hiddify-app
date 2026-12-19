@@ -62,7 +62,9 @@ void _runAgain(WidgetRef ref) {
 /// Checks what sites can learn about the user through the connection: the DNS servers that see
 /// the names of the sites, the address WebRTC hands out, and what the browser itself gives away.
 class LeakTestPage extends HookConsumerWidget {
-  const LeakTestPage({super.key});
+  const LeakTestPage({super.key, this.networkCheckRoute = 'networkCheck'});
+
+  final String networkCheckRoute;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -108,7 +110,7 @@ class LeakTestPage extends HookConsumerWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 32),
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 32),
             children: [
               _Hero(state: state, verdict: verdict, found: found, status: status, animate: animate),
               // with the VPN off, what the network itself lets through: why a connection may fail
@@ -119,9 +121,9 @@ class LeakTestPage extends HookConsumerWidget {
                   child: ListTile(
                     leading: const Icon(Icons.network_check_rounded),
                     title: Text(t.pages.networkCheck.entry),
-                    subtitle: Text(t.pages.networkCheck.intro, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(t.pages.networkCheck.intro),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.goNamed('networkCheck'),
+                    onTap: () => context.goNamed(networkCheckRoute),
                   ),
                 ),
               ],
@@ -600,10 +602,7 @@ class _GeoDetails extends ConsumerWidget {
       padding: const EdgeInsets.only(top: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (label, value) in rows)
-            Text(label.isEmpty ? value : '$label: $value', maxLines: 2, overflow: TextOverflow.ellipsis, style: style),
-        ],
+        children: [for (final (label, value) in rows) Text(label.isEmpty ? value : '$label: $value', style: style)],
       ),
     );
   }

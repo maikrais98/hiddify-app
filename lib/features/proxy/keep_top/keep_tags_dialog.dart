@@ -5,6 +5,7 @@ import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
@@ -418,7 +419,7 @@ class KeepTagsDialog extends HookConsumerWidget {
           unawaited(ref.read(keepTopNotifierProvider.notifier).restore(profile));
         }
       },
-      child: Dialog(
+      child: BlizzardDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(

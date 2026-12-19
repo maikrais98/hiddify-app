@@ -66,7 +66,7 @@ class ConnectionsPage extends HookConsumerWidget {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 4),
                 sliver: SliverToBoxAdapter(
                   child: TextField(
                     keyboardType: TextInputType.url,
@@ -91,7 +91,7 @@ class ConnectionsPage extends HookConsumerWidget {
               ),
               if (running && query.isNotEmpty && list != null && shown!.isEmpty && routeTest == null)
                 SliverPadding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 4),
                   sliver: SliverToBoxAdapter(
                     child: Row(
                       children: [
@@ -110,7 +110,7 @@ class ConnectionsPage extends HookConsumerWidget {
                 ),
               if (running && routeTest != null)
                 SliverPadding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 8),
                   sliver: SliverToBoxAdapter(child: RouteTestCard(query: tested.value)),
                 ),
               // iOS cannot tell which app opened a connection
@@ -140,7 +140,7 @@ class ConnectionsPage extends HookConsumerWidget {
                 _ when list == null => [_message(context, c.notRunning, Icons.link_off_rounded)],
                 _ => [
                   SliverPadding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+                    padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 4),
                     sliver: SliverToBoxAdapter(
                       child: Text(
                         "${c.count(n: shown!.length)}  ·  ↑ ${list.uploadTotal.toInt().size()}  ↓ ${list.downloadTotal.toInt().size()}",
@@ -229,24 +229,22 @@ class _ConnectionTile extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
             ),
-          Text(rule, maxLines: 2, overflow: TextOverflow.ellipsis, style: muted),
-        ],
-      ),
-      isThreeLine: true,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Text(rule, style: muted),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text("↑ ${connection.uploadSpeed.toInt().speed()}", style: muted),
               Text("↓ ${connection.downloadSpeed.toInt().speed()}", style: muted),
               Text("${connection.upload.toInt().size()} / ${connection.download.toInt().size()}", style: muted),
             ],
           ),
-          IconButton(tooltip: c.close, icon: const Icon(Icons.close_rounded), onPressed: onClose),
         ],
+      ),
+      isThreeLine: true,
+      trailing: SizedBox.square(
+        dimension: 48,
+        child: IconButton(tooltip: c.close, icon: const Icon(Icons.close_rounded), onPressed: onClose),
       ),
     );
   }

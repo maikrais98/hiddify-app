@@ -481,7 +481,7 @@ class StealthPanel extends ConsumerWidget {
           builder: (context, box) {
             const gap = 6.0;
             final minTile = MediaQuery.textScalerOf(context).scale(66);
-            final columns = ((box.maxWidth + gap) / (minTile + gap)).floor().clamp(2, 4);
+            final columns = ((box.maxWidth + gap) / (minTile + gap)).floor().clamp(1, 4);
             final width = ((box.maxWidth - gap * (columns - 1)) / columns).floorToDouble();
             return Wrap(
               spacing: gap,
@@ -822,7 +822,7 @@ class _OptionTile extends StatelessWidget {
                           maxLines: 1,
                           softWrap: false,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 10,
+                            fontSize: 13,
                             height: 1.3,
                             letterSpacing: 0,
                             color: selected ? s.onPrimaryContainer.withValues(alpha: 0.75) : s.onSurfaceVariant,
@@ -994,7 +994,7 @@ class _OptionalPassword extends HookConsumerWidget {
                   helperText: hint,
                   helperMaxLines: 3,
                   suffixIcon: IconButton(
-                    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                     tooltip: revealed.value ? p.hidePassword : p.showPassword,
                     icon: Icon(revealed.value ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 16),
                     onPressed: () => revealed.value = !revealed.value,
@@ -1152,7 +1152,7 @@ class _Pill extends StatelessWidget {
           onTap: onTap,
           child: ConstrainedBox(
             // large enough for a finger
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: Row(
@@ -1233,7 +1233,7 @@ class _OpenLockPicker extends HookConsumerWidget {
         onChanged: (v) => onChanged(options.copyWith(openPassword: v)),
         decoration: _fieldDecoration(context, p.password, Icons.key_rounded).copyWith(
           suffixIcon: IconButton(
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             tooltip: revealed.value ? p.hidePassword : p.showPassword,
             icon: Icon(revealed.value ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 16),
             onPressed: () => revealed.value = !revealed.value,

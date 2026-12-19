@@ -56,6 +56,7 @@ class RouteTestCard extends HookConsumerWidget {
             autocorrect: false,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
+              labelText: r.application,
               hintText: PlatformUtils.isAndroid ? r.appHintAndroid : r.appHint,
               prefixIcon: const Icon(Icons.apps_rounded),
               isDense: true,
@@ -142,6 +143,8 @@ class _RouteTestResult extends ConsumerWidget {
         (r.outbound, r.dnsHijack, null)
       else if (blocked)
         (r.blocked, response.error, error)
+      else if (chain.isEmpty && response.outbound.isEmpty)
+        (r.outbound, r.noRoute, null)
       else
         (r.outbound, chain.isNotEmpty ? chain : displayTag(response.outbound), theme.colorScheme.primary),
     ];

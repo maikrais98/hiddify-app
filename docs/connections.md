@@ -76,3 +76,5 @@ reject rule also sets `error`, with the rule: the page shows it as blocked.
   does not see them.
 - A `resolve` rule makes a real DNS query, as a connection would.
 - The tags in the chain may carry `§`-marked parts (`direct §hide§`); `displayTag` cuts them.
+
+The Route Test card labels the optional source app. A successful response with no outbound route shows that result separately from a test error.

@@ -146,9 +146,11 @@ class _BlizzardAlertLayout extends AlertDialog {
 
 /// For dialogs with their own scrollable layout, such as QR sharing.
 class BlizzardDialog extends StatelessWidget {
-  const BlizzardDialog({super.key, this.insetPadding, required this.child});
+  const BlizzardDialog({super.key, this.insetPadding, this.clipBehavior, this.shape, required this.child});
 
   final EdgeInsets? insetPadding;
+  final Clip? clipBehavior;
+  final ShapeBorder? shape;
   final Widget child;
 
   @override
@@ -156,6 +158,9 @@ class BlizzardDialog extends StatelessWidget {
     final active = Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false;
     return Dialog(
       insetPadding: insetPadding,
+      clipBehavior: active ? Clip.none : clipBehavior,
+      shape: active ? null : shape,
+      elevation: active ? 0 : null,
       backgroundColor: active ? Colors.transparent : null,
       surfaceTintColor: active ? Colors.transparent : null,
       child: active

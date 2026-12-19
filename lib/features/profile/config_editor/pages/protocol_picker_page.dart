@@ -66,6 +66,7 @@ class ProtocolPickerPage extends HookConsumerWidget {
       ProtocolCategory.other => s.category.other,
     };
 
+    final roomy = MediaQuery.textScalerOf(context).scale(17) >= 25;
     return BlizzardPage(
       appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(s.pickTitle)),
       body: Align(
@@ -75,7 +76,7 @@ class ProtocolPickerPage extends HookConsumerWidget {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 sliver: SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,19 +108,26 @@ class ProtocolPickerPage extends HookConsumerWidget {
                     ),
                   ),
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    sliver: SliverGrid(
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 320,
-                        mainAxisExtent: 92,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, i) => _ProtocolTile(protocol: protocols[i], docs: docs, t: t),
-                        childCount: protocols.length,
-                      ),
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    sliver: roomy
+                        ? SliverList.separated(
+                            itemCount: protocols.length,
+                            separatorBuilder: (_, _) => const Gap(8),
+                            itemBuilder: (_, index) =>
+                                _ProtocolTile(protocol: protocols[index], docs: docs, t: t, roomy: true),
+                          )
+                        : SliverGrid(
+                            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 320,
+                              mainAxisExtent: 92,
+                              crossAxisSpacing: 8,
+                              mainAxisSpacing: 8,
+                            ),
+                            delegate: SliverChildBuilderDelegate(
+                              (context, i) => _ProtocolTile(protocol: protocols[i], docs: docs, t: t),
+                              childCount: protocols.length,
+                            ),
+                          ),
                   ),
                 ],
               const SliverToBoxAdapter(child: Gap(32)),
@@ -132,11 +140,12 @@ class ProtocolPickerPage extends HookConsumerWidget {
 }
 
 class _ProtocolTile extends StatelessWidget {
-  const _ProtocolTile({required this.protocol, required this.docs, required this.t});
+  const _ProtocolTile({required this.protocol, required this.docs, required this.t, this.roomy = false});
 
   final PickedProtocol protocol;
   final FieldDocs docs;
   final Translations t;
+  final bool roomy;
 
   @override
   Widget build(BuildContext context) {
@@ -165,14 +174,14 @@ class _ProtocolTile extends StatelessWidget {
                   children: [
                     Text(
                       info.displayName,
-                      maxLines: 1,
+                      maxLines: roomy ? null : 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall,
                     ),
                     const Gap(2),
                     Text(
                       (info.description ?? protocol.type).replaceAll('`', ''),
-                      maxLines: 2,
+                      maxLines: roomy ? null : 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),

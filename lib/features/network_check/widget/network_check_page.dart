@@ -55,7 +55,7 @@ class NetworkCheckPage extends HookConsumerWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 32),
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 32),
             children: [
               Text(nc.intro, style: Theme.of(context).textTheme.bodyMedium),
               const Gap(12),

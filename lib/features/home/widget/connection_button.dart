@@ -164,7 +164,10 @@ class ConnectionButton extends HookConsumerWidget {
           BlizzardSurface(
             kind: BlizzardSurfaceKind.status,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: BlizzardMetrics.connectionStatusHeight),
+              constraints: const BoxConstraints(
+                minWidth: double.infinity,
+                minHeight: BlizzardMetrics.connectionStatusHeight,
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(BlizzardSpacing.s12),
                 child: Column(

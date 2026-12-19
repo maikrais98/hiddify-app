@@ -4,6 +4,7 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/model/profile_failure.dart';
 import 'package:hiddify/features/profile/model/received_subscription.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -66,7 +67,7 @@ class InvalidProfileDialog extends HookConsumerWidget {
       ],
     );
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       title: action != null ? Text(action!) : null,
       content: SizedBox(
         width: 468,

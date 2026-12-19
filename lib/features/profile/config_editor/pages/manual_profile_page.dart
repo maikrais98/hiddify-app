@@ -59,7 +59,7 @@ class ManualProfilePage extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                 child: TextField(
                   controller: name,
                   textInputAction: TextInputAction.done,

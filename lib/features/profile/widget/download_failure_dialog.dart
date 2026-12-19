@@ -78,21 +78,22 @@ class DownloadFailureDialog extends HookConsumerWidget {
                   Stack(
                     children: [
                       // the problem's color washes down from the top, behind the icon and the title
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 190,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [tone.container, tone.container.withValues(alpha: 0)],
+                      if (!aurora)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: 190,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [tone.container, tone.container.withValues(alpha: 0)],
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(24, _Badge.size / 2 + 16, 24, 20),
                         child: Column(

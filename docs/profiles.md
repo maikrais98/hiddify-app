@@ -174,3 +174,5 @@ deletion dialog labels its confirmation button Delete.
 On iOS, Luma registers both the luma:// and hiddify:// profile links. Both use the same import confirmation and source handling.
 
 The compact Aurora profile sheet places sorting beside the title and subscription refresh below the list. Add Profile presents Clipboard, File, QR and Manual before Free and Help. The manual form scrolls independently of its submit action.
+
+The profile editor keeps the protocol search in view and shows protocols in a wrapping list at larger text sizes. Update progress and the duplicate, invalid and remove-inactive confirmations use the Aurora modal surface when available.

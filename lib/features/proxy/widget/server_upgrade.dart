@@ -1,5 +1,7 @@
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -101,12 +103,12 @@ class ProfileServerUpgradeIcon extends ConsumerWidget {
 }
 
 /// A dialog that says why the server needs an upgrade.
-Future<void> showServerUpgradeNote(BuildContext context, List<ServerUpgrade> upgrades) => showDialog<void>(
+Future<void> showServerUpgradeNote(BuildContext context, List<ServerUpgrade> upgrades) => showBlizzardDialog<void>(
   context: context,
   builder: (context) => Consumer(
     builder: (context, ref, _) {
       final t = ref.watch(translationsProvider).requireValue;
-      return AlertDialog(
+      return BlizzardAlertDialog(
         icon: Icon(Icons.update_rounded, color: _warningColor(context)),
         title: Text(t.pages.proxies.serverUpgrade.title),
         content: ConstrainedBox(

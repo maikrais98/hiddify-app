@@ -27,7 +27,7 @@ class AutoSelectPage extends ConsumerWidget {
     return BlizzardPage(
       appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(a.title)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         children: [
           RadioGroup<DefaultProxy>(
             groupValue: mode,

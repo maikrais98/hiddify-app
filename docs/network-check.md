@@ -56,3 +56,5 @@ Test use the same page presentation.
   strings under `pages.networkCheck` and a case in `NetworkCheckPage`.
 - The check ids, statuses and suggestions are proto enums shared with the core
   (`hiddify-core/v2/hcore/hcore.proto`); add values, never renumber.
+
+On compact Aurora, Network Check aligns its controls and results with the Diagnostics page margins.

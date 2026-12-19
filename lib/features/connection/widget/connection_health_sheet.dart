@@ -3,6 +3,7 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/notifier/chain_switch.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_icon.dart';
@@ -44,6 +45,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
     final h = t.connection.health;
     final theme = Theme.of(context);
     final health = ref.watch(connectionHealthProvider);
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
     if (health == null) {
       return SafeArea(
         child: Padding(
@@ -99,6 +101,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
         await ref.read(ConfigOptions.chainStatus.notifier).update(ChainStatus.off);
       }
     }
+
     final rowState = chain == null ? HealthState.blocked : hopState;
     final hopStep = _Step(
       state: rowState,
@@ -162,7 +165,8 @@ class ConnectionHealthSheet extends ConsumerWidget {
           },
           title: group == null ? h.yourServer : groupDisplayName(group, t),
           detail: switch (health.pick) {
-            HealthState.ok when group == balanceGroupTag => ref.watch(ConfigOptions.defaultProxy).balanceGroupMode.present(t),
+            HealthState.ok when group == balanceGroupTag =>
+              ref.watch(ConfigOptions.defaultProxy).balanceGroupMode.present(t),
             HealthState.ok => _serverDetail(health.server!),
             HealthState.failed when group != null => h.notResponding,
             HealthState.failed => '${health.server?.name ?? ''}  ·  ${h.notResponding}',
@@ -182,7 +186,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsetsDirectional.fromSTEB(24, 8, 24, 16),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,10 +205,13 @@ class ConnectionHealthSheet extends ConsumerWidget {
             _Summary(state: summaryState, title: h.title, summary: summary),
             const Gap(20),
             for (final (i, step) in steps.indexed)
-              _Rail(last: i == steps.length - 1, child: step)
-                  .animate(delay: (60 * i).ms)
-                  .fadeIn(duration: 220.ms)
-                  .slideY(begin: .15, end: 0, duration: 220.ms, curve: Curves.easeOutCubic),
+              if (still)
+                _Rail(last: i == steps.length - 1, child: step)
+              else
+                _Rail(last: i == steps.length - 1, child: step)
+                    .animate(delay: (60 * i).ms)
+                    .fadeIn(duration: 220.ms)
+                    .slideY(begin: .15, end: 0, duration: 220.ms, curve: Curves.easeOutCubic),
             const Gap(8),
             Wrap(
               alignment: WrapAlignment.spaceBetween,

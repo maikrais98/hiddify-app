@@ -76,7 +76,18 @@ void main() {
       100,
       scrollable: find.descendant(of: list, matching: find.byType(Scrollable)),
     );
-    expect(find.text(AppLocale.en.buildSync().pages.networkCheck.title), findsOneWidget);
+    final networkCheck = find.text(AppLocale.en.buildSync().pages.networkCheck.title);
+    await tester.ensureVisible(networkCheck);
+    await tester.pump();
+    expect(networkCheck.hitTestable(), findsOneWidget);
+    await tester.tap(networkCheck);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Fixture Network Check'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Diagnostics'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -111,7 +122,17 @@ Future<void> _show(WidgetTester tester, Widget page) async {
   await container.read(appInfoProvider.future);
   final router = GoRouter(
     routes: [
-      GoRoute(path: '/', builder: (_, _) => page),
+      GoRoute(
+        path: '/',
+        builder: (_, _) => page,
+        routes: [
+          GoRoute(
+            path: 'network-check',
+            name: 'settingsNetworkCheck',
+            builder: (_, _) => Scaffold(appBar: AppBar(title: const Text('Fixture Network Check'))),
+          ),
+        ],
+      ),
       for (final name in [
         'general',
         'subscriptionOptions',

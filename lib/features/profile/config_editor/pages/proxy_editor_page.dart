@@ -5,6 +5,7 @@ import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
@@ -161,7 +162,7 @@ class ProxyEditorPage extends HookConsumerWidget {
 }
 
 Future<bool> _confirmDiscard(BuildContext context, Translations t) async =>
-    await showDialog<bool>(
+    await showBlizzardDialog<bool>(
       context: context,
       builder: (context) => BlizzardAlertDialog(
         title: Text(t.pages.configEditor.discardTitle),
@@ -210,7 +211,7 @@ class _ItemForm extends StatelessWidget {
     List<PathSegment> at(String key) => [(name: key, variant: null)];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       children: [
         _ProtocolHeader(kind: kind, info: info, item: item, persian: persian, t: scope.t),
         _SectionTitle(s.general),
@@ -283,7 +284,7 @@ class _ItemForm extends StatelessWidget {
                 shape: const Border(),
                 leading: const Icon(Icons.alt_route_rounded),
                 title: Text(s.connectionOptions),
-                subtitle: Text(s.connectionOptionsHint, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text(s.connectionOptionsHint),
                 childrenPadding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
                 children: [
                   ObjectFields(

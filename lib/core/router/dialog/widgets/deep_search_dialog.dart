@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +22,7 @@ class DeepSearchDialog extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue.pages.proxies.deepSearch;
     final region = this.region;
-    return AlertDialog(
+    return BlizzardAlertDialog(
       icon: const Icon(Icons.travel_explore_rounded),
       title: Text(region == null ? t.title : t.regionTitle(region: region)),
       content: ConstrainedBox(

@@ -2,6 +2,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,7 +17,7 @@ class QrCodesDialog extends HookConsumerWidget {
     final texts = t.pages.profiles.qrImage;
     final theme = Theme.of(context);
     final picked = useState(<int>{for (var i = 0; i < codes.length; i++) i});
-    return AlertDialog(
+    return BlizzardAlertDialog(
       title: Text(texts.found(n: codes.length)),
       // long links can be taller than the window
       scrollable: true,
@@ -38,8 +39,6 @@ class QrCodesDialog extends HookConsumerWidget {
                 // the Persian font would draw its digits as Persian ones
                 title: Text(
                   code,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   textDirection: TextDirection.ltr,
                   style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
                 ),

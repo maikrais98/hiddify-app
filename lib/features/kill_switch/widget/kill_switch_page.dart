@@ -88,7 +88,7 @@ class KillSwitchPage extends ConsumerWidget {
           ),
           _Point(Icons.wifi_off_rounded, k.how.drop),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
             child: BlizzardSettingsGroup(
               groupKey: const ValueKey('kill_switch_options'),
               title: k.options,
@@ -175,7 +175,7 @@ class _Hero extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 380),
         curve: Curves.easeOutCubic,
@@ -277,7 +277,7 @@ class _Heading extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 20, 16, 4),
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 20, 4),
       child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
     );
   }
@@ -292,7 +292,7 @@ class _Point extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 6),
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 6, 20, 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

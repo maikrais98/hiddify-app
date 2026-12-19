@@ -9,6 +9,7 @@ import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/home_page.dart';
@@ -63,6 +64,10 @@ void main() {
       of: find.byKey(const ValueKey('profile_add_button')),
       matching: find.byType(IconButton),
     );
+    final status = find.byWidgetPredicate(
+      (widget) => widget is BlizzardSurface && widget.kind == BlizzardSurfaceKind.status,
+    );
+    expect(tester.getSize(status).width, 350);
     expect(tester.getSize(quick), const Size.square(48));
     expect(tester.getSize(plus), const Size.square(48));
     expect(tester.getRect(plus).left - tester.getRect(quick).right, 8);

@@ -208,8 +208,7 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                   GoRoute(
                     name: 'connections',
                     path: '/connections',
-                    builder: (_, _) =>
-                        FocusScope(node: branchesScope['connections'], child: const ConnectionsPage()),
+                    builder: (_, _) => FocusScope(node: branchesScope['connections'], child: const ConnectionsPage()),
                   ),
                 ],
               ),
@@ -348,6 +347,27 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                           customTransition(TransitionType.slide, state.pageKey, const ChainOptionsPage()),
                     ),
                     if (isMobileBreakpoint) ...[
+                      GoRoute(
+                        name: 'settingsLeakTest',
+                        path: 'leak-test',
+                        pageBuilder: (_, state) => customTransition(
+                          TransitionType.slide,
+                          state.pageKey,
+                          const LeakTestPage(networkCheckRoute: 'settingsNetworkCheck'),
+                        ),
+                      ),
+                      GoRoute(
+                        name: 'settingsNetworkCheck',
+                        path: 'network-check',
+                        pageBuilder: (_, state) =>
+                            customTransition(TransitionType.slide, state.pageKey, const NetworkCheckPage()),
+                      ),
+                      GoRoute(
+                        name: 'settingsConnections',
+                        path: 'connections',
+                        pageBuilder: (_, state) =>
+                            customTransition(TransitionType.slide, state.pageKey, const ConnectionsPage()),
+                      ),
                       GoRoute(
                         name: 'logs',
                         path: 'logs',

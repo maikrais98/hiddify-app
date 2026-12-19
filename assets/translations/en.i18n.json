@@ -1770,6 +1770,8 @@
       "showPrograms": "Show program names",
       "showProgramsMsg": "Asks the system which program opened each connection. Uses a little more CPU, and reconnects.",
       "routeTest": {
+        "application": "Source app (optional)",
+        "noRoute": "No outbound route",
         "title": "Test a route",
         "subtitle": "Where would a site go? Nothing is opened.",
         "hint": "Domain, IP address or link",

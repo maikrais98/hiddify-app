@@ -1,6 +1,7 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +33,7 @@ class RemoveInactiveProfilesDialog extends HookConsumerWidget {
       (reason: InactiveReason.updateFailing, since: null, profile: _) => strings.reason.updateFailing,
     };
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       icon: const Icon(Icons.delete_sweep_rounded),
       title: Text(strings.title),
       content: ConstrainedBox(
@@ -54,7 +55,7 @@ class RemoveInactiveProfilesDialog extends HookConsumerWidget {
                       onChanged: (value) => checked.value = value ?? false
                           ? {...checked.value, item.profile.id}
                           : ({...checked.value}..remove(item.profile.id)),
-                      title: Text(item.profile.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      title: Text(item.profile.name),
                       subtitle: Text(reason(item), style: TextStyle(color: theme.colorScheme.error)),
                     ),
                 ],

@@ -7,13 +7,16 @@ import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/notifier/profiles_update_notifier.dart';
 import 'package:hiddify/features/profile/notifier/profiles_update_run.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _success = Color(0xFF32BC32);
+const _success = BlizzardPalette.accent;
 const _motion = Duration(milliseconds: 350);
 
 /// Updates every subscription, with its progress in a dialog the user can send to the background.
@@ -59,12 +62,12 @@ class ProfilesUpdateDialog extends HookConsumerWidget {
       _ => current?.profile.name ?? strings.progress(done: run.done, total: run.total),
     };
 
-    return AlertDialog(
+    return BlizzardAlertDialog(
       contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
       content: ConstrainedBox(
         constraints: AlertDialogConst.boxConstraints,
         child: AnimatedSize(
-          duration: _motion,
+          duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           child: Column(
@@ -127,7 +130,7 @@ class _Swap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: _motion,
+    duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
     switchInCurve: Curves.easeOutCubic,
     switchOutCurve: Curves.easeInCubic,
     layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
@@ -166,7 +169,7 @@ class _ProgressRing extends StatelessWidget {
         children: [
           // a soft glow in the ring's color
           AnimatedContainer(
-            duration: _motion,
+            duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(colors: [color.withValues(alpha: .18), color.withValues(alpha: 0)]),
@@ -177,7 +180,7 @@ class _ProgressRing extends StatelessWidget {
           else
             TweenAnimationBuilder<double>(
               tween: Tween(end: progress),
-              duration: _motion,
+              duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
               curve: Curves.easeOutCubic,
               builder: (context, value, _) => SizedBox.expand(
                 child: CircularProgressIndicator(
@@ -190,7 +193,7 @@ class _ProgressRing extends StatelessWidget {
               ),
             ),
           AnimatedSwitcher(
-            duration: _motion,
+            duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
             transitionBuilder: (child, animation) => ScaleTransition(
               scale: CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
               child: FadeTransition(opacity: animation, child: child),
@@ -237,7 +240,7 @@ class _Steps extends ConsumerWidget {
           ProfileUpdateStep.failed => (t.presentShortError(item.error!), theme.colorScheme.error),
         };
         return AnimatedOpacity(
-          duration: _motion,
+          duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
           opacity: item.step == ProfileUpdateStep.waiting ? .55 : 1,
           child: ListTile(
             dense: true,
@@ -270,7 +273,7 @@ class _StepIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: _motion,
+    duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
     transitionBuilder: (child, animation) => ScaleTransition(
       scale: CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
       child: child,
@@ -464,7 +467,7 @@ class _Stat extends StatelessWidget {
     final dim = count == 0;
     return Expanded(
       child: AnimatedOpacity(
-        duration: _motion,
+        duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
         opacity: dim ? .5 : 1,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
@@ -563,11 +566,11 @@ class ProfilesUpdatePill extends HookConsumerWidget {
       child: IgnorePointer(
         ignoring: !visible,
         child: AnimatedSlide(
-          duration: _motion,
+          duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
           curve: visible ? Curves.easeOutBack : Curves.easeInCubic,
           offset: visible ? Offset.zero : const Offset(0, 2),
           child: AnimatedOpacity(
-            duration: _motion,
+            duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
             opacity: visible ? 1 : 0,
             child: Center(child: shown.value == null ? const SizedBox.shrink() : _Pill(run: shown.value!)),
           ),
@@ -614,7 +617,7 @@ class _Pill extends ConsumerWidget {
                     ? Icon(failed > 0 ? Icons.error_rounded : Icons.check_circle_rounded, size: 20, color: color)
                     : TweenAnimationBuilder<double>(
                         tween: Tween(end: run.total == 0 ? 0 : run.done / run.total),
-                        duration: _motion,
+                        duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
                         builder: (context, value, _) => CircularProgressIndicator(
                           value: run.items == null ? null : value,
                           strokeWidth: 3,

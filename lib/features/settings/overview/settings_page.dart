@@ -71,6 +71,7 @@ class SettingsPage extends HookConsumerWidget {
     // );
 
     final aurora = BlizzardPresentation.isActive(context);
+    final compact = Breakpoint(context).isMobile();
     final appRows = <Widget>[
       SettingsSection(
         title: t.pages.settings.general.title,
@@ -83,7 +84,7 @@ class SettingsPage extends HookConsumerWidget {
         subtitle: Text(t.pages.settings.subscription.subtitle),
         namedLocation: context.namedLocation('subscriptionOptions'),
       ),
-      if (Breakpoint(context).isMobile())
+      if (compact)
         SettingsSection(
           title: t.pages.about.title,
           icon: Icons.info_rounded,
@@ -130,20 +131,20 @@ class SettingsPage extends HookConsumerWidget {
       SettingsSection(
         title: t.pages.leakTest.title,
         icon: Icons.water_drop_outlined,
-        onTap: () => context.goNamed('leakTest'),
+        onTap: () => context.goNamed(compact ? 'settingsLeakTest' : 'leakTest'),
       ),
       SettingsSection(
         title: t.pages.networkCheck.title,
         icon: Icons.network_check_rounded,
-        onTap: () => context.goNamed('networkCheck'),
+        onTap: () => context.goNamed(compact ? 'settingsNetworkCheck' : 'networkCheck'),
       ),
       if (ref.watch(serviceRunningProvider))
         SettingsSection(
           title: t.pages.connections.title,
           icon: Icons.swap_vert_rounded,
-          onTap: () => context.goNamed('connections'),
+          onTap: () => context.goNamed(compact ? 'settingsConnections' : 'connections'),
         ),
-      if (Breakpoint(context).isMobile()) ...[
+      if (compact) ...[
         SettingsSection(
           title: t.pages.logs.title,
           icon: Icons.description_rounded,

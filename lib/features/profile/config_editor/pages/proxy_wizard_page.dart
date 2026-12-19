@@ -352,7 +352,7 @@ class ProxyWizardPage extends HookConsumerWidget {
             child: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                 child: Row(
                   children: [
                     if (index.value > 0)
@@ -582,7 +582,7 @@ class _Review extends StatelessWidget {
           decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(14)),
           child: SelectableText(
             const JsonEncoder.withIndent('  ').convert(_withoutEmptyStrings(item)),
-            style: const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo', 'Consolas'], fontSize: 12.5),
+            style: const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo', 'Consolas'], fontSize: 13),
           ),
         ),
       ],

@@ -9,6 +9,8 @@ import 'package:hiddify/core/localization/locale_preferences.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/crash_report/data/crash_excerpt.dart';
 import 'package:hiddify/features/crash_report/data/diagnostics_exporter.dart';
@@ -283,7 +285,8 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
     final t = ref.watch(translationsProvider).requireValue;
     final sent = _upload == _Upload.sent;
     final traceUntil = ref.watch(traceSessionProvider);
-    return AlertDialog(
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
+    return BlizzardAlertDialog(
       icon: Icon(widget.icon),
       title: Text(widget.title),
       // one width for both pages and every destination: sized by its content, the dialog grew
@@ -292,15 +295,15 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
         width: _dialogWidth,
         child: SingleChildScrollView(
           child: AnimatedSize(
-            duration: _motion,
+            duration: still ? Duration.zero : _motion,
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
             child: AnimatedSwitcher(
-              duration: _motion,
+              duration: still ? Duration.zero : _motion,
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               layoutBuilder: _topStack,
-              transitionBuilder: _fadeSlide,
+              transitionBuilder: still ? (child, _) => child : _fadeSlide,
               child: _offer
                   ? KeyedSubtree(key: const ValueKey('trace'), child: _tracePage(t, traceUntil))
                   : _sending
@@ -576,12 +579,7 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
           run: report == null ? null : () => _save(t),
         ),
         if (encrypted)
-          (
-            label: s.saveUnencryptedCopy,
-            icon: Icons.lock_open_rounded,
-            primary: false,
-            run: () => _saveUnencrypted(t),
-          ),
+          (label: s.saveUnencryptedCopy, icon: Icons.lock_open_rounded, primary: false, run: () => _saveUnencrypted(t)),
       ],
     );
   }
