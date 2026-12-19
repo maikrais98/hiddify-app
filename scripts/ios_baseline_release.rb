@@ -15,6 +15,7 @@ require "uri"
 
 module IOSBaselineRelease
   API_ORIGIN = "https://api.appstoreconnect.apple.com"
+  OPERATIONS = %w[preflight upload status resume metadata].freeze
   READY_STATES = %w[READY_FOR_BETA_TESTING IN_BETA_TESTING].freeze
   PROCESSING_FAILURE_STATES = %w[FAILED INVALID PROCESSING_EXCEPTION].freeze
   BETA_FAILURE_STATES = %w[
@@ -78,6 +79,10 @@ module IOSBaselineRelease
       validate(values[:tester_id], /\A[A-Za-z0-9-]{1,128}\z/, "TESTER_ID")
       validate(values[:version], /\A[0-9]+(?:\.[0-9]+){1,2}\z/, "VERSION")
       validate(values[:build_number], /\A[1-9][0-9]*\z/, "BUILD_NUMBER")
+
+      if operation == "resume" && env["RESUME_CONFIRMATION"] != values.fetch(:build_number)
+        raise SafeError, "RESUME_CONFIRMATION_REQUIRED"
+      end
 
       ipa_path = nil
       if operation == "upload"
@@ -188,7 +193,7 @@ module IOSBaselineRelease
 
     def initialize(transport:, token_provider:, sleeper: ->(seconds) { sleep(seconds) }, max_retries: 4,
       clock: -> { Time.now.to_i }, random: -> { Random.rand },
-      timeouts: { connect: 15, read: 30, write: 30 })
+      timeouts: { connect: 15, read: 30, write: 30 }, read_only: false)
       @transport = transport
       @token_provider = token_provider
       @sleeper = sleeper
@@ -196,6 +201,7 @@ module IOSBaselineRelease
       @clock = clock
       @random = random
       @timeouts = timeouts
+      @read_only = read_only
     end
 
     def get(path)
@@ -203,6 +209,8 @@ module IOSBaselineRelease
     end
 
     def post(path, body, retry_request: false)
+      raise SafeError, "ASC_READ_ONLY" if @read_only
+
       request("POST", path, body: body, retry_request: retry_request)
     end
 
@@ -428,7 +436,7 @@ module IOSBaselineRelease
       if operation == "metadata"
         return MetadataReader.new(env: @env, transport: @transport, sleeper: @sleeper, clock: @clock).run
       end
-      raise SafeError, "INVALID_OPERATION" unless %w[preflight upload status].include?(operation)
+      raise SafeError, "INVALID_OPERATION" unless OPERATIONS.include?(operation)
 
       config = Config.from_env(@env, operation: operation)
       token_provider = JwtProvider.new(
@@ -437,7 +445,8 @@ module IOSBaselineRelease
         private_key: config.private_key,
         clock: @clock
       )
-      @client = Client.new(transport: @transport, token_provider: token_provider, sleeper: @sleeper)
+      @client = Client.new(transport: @transport, token_provider: token_provider, sleeper: @sleeper,
+        read_only: %w[preflight status].include?(operation))
       @config = config
       app = exact_app!
       group = exact_internal_group!(app.fetch("id"))
@@ -456,8 +465,10 @@ module IOSBaselineRelease
           private_key: config.private_key
         )
         wait_for_delivery!(app.fetch("id"), group)
-      when "status"
+      when "resume"
         wait_for_delivery!(app.fetch("id"), group)
+      when "status"
+        read_delivery_status(app.fetch("id"), group.fetch("id"))
       end
     end
 
@@ -490,6 +501,22 @@ module IOSBaselineRelease
       raise SafeError, "BUILD_ALREADY_EXISTS" unless builds.empty?
     end
 
+    def read_delivery_status(app_id, group_id)
+      build = exact_build(app_id)
+      processing_state = build&.dig("attributes", "processingState")
+      beta_state = build_beta_state(build.fetch("id")) if processing_state == "VALID"
+      assigned = build ? assigned?(group_id, build.fetch("id")) : false
+      ready = assigned && READY_STATES.include?(beta_state)
+      {
+        "code" => ready ? "TESTFLIGHT_READY" : "TESTFLIGHT_STATUS",
+        "version" => @config.version,
+        "buildNumber" => @config.build_number,
+        "processingState" => processing_state,
+        "betaState" => beta_state,
+        "assigned" => assigned
+      }
+    end
+
     def wait_for_delivery!(app_id, group)
       build = wait_for_valid_build!(app_id)
       ensure_assignment!(group.fetch("id"), build.fetch("id"))
@@ -510,20 +537,24 @@ module IOSBaselineRelease
 
     def wait_for_valid_build!(app_id)
       @config.poll_attempts.times do
-        version = exact_version(app_id)
-        if version
-          builds = exact_builds(version.fetch("id"))
-          raise SafeError, "BUILD_AMBIGUOUS" if builds.length > 1
-          build = builds.first
-          if build
-            state = build.dig("attributes", "processingState")
-            return build if state == "VALID"
-            raise SafeError, "APPLE_PROCESSING_FAILED" if PROCESSING_FAILURE_STATES.include?(state)
-          end
-        end
+        build = exact_build(app_id)
+        state = build&.dig("attributes", "processingState")
+        return build if state == "VALID"
+        raise SafeError, "APPLE_PROCESSING_FAILED" if PROCESSING_FAILURE_STATES.include?(state)
+
         @sleeper.call(@config.poll_interval)
       end
       raise SafeError, "BUILD_NOT_OBSERVABLE"
+    end
+
+    def exact_build(app_id)
+      version = exact_version(app_id)
+      return nil unless version
+
+      builds = exact_builds(version.fetch("id"))
+      raise SafeError, "BUILD_AMBIGUOUS" if builds.length > 1
+
+      builds.first
     end
 
     def exact_version(app_id)
@@ -580,15 +611,19 @@ module IOSBaselineRelease
 
     def wait_for_ready_state!(build_id)
       @config.poll_attempts.times do
-        payload = @client.get("/v1/builds/#{encode(build_id)}/buildBetaDetail")
-        detail = payload.fetch("data") { raise SafeError, "ASC_RESPONSE_INVALID" }
-        state = detail.dig("attributes", "internalBuildState")
+        state = build_beta_state(build_id)
         return state if READY_STATES.include?(state)
         raise SafeError, "TESTFLIGHT_READINESS_BLOCKED" if BETA_FAILURE_STATES.include?(state)
 
         @sleeper.call(@config.poll_interval)
       end
       raise SafeError, "TESTFLIGHT_READINESS_TIMEOUT"
+    end
+
+    def build_beta_state(build_id)
+      payload = @client.get("/v1/builds/#{encode(build_id)}/buildBetaDetail")
+      detail = payload.fetch("data") { raise SafeError, "ASC_RESPONSE_INVALID" }
+      detail.dig("attributes", "internalBuildState")
     end
 
     def ensure_exact_tester!(group_id)
@@ -606,7 +641,7 @@ module IOSBaselineRelease
 
   def self.run_cli(arguments, env: ENV, out: $stdout, err: $stderr, runner: nil)
     operation = arguments.shift
-    unless arguments.empty? && %w[preflight upload status metadata].include?(operation)
+    unless arguments.empty? && OPERATIONS.include?(operation)
       err.puts(JSON.generate("code" => "USAGE_ERROR"))
       return 64
     end
