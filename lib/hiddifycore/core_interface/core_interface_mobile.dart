@@ -100,10 +100,9 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
 
   @override
   Future<void> dispose() async {
-    final subscription = _nativeStatusSubscription;
-    if (subscription == null) return;
+    if (_nativeStatusSubscription == null) return;
+    await _nativeStatusSubscription?.cancel();
     _nativeStatusSubscription = null;
-    await subscription.cancel();
     await _status.close();
   }
 
