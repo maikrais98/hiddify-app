@@ -1,6 +1,7 @@
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/features/connection/data/connection_data_providers.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/credentials/ovpn_prompt.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
@@ -26,7 +27,10 @@ class _ConnectionWrapperState extends ConsumerState<ConnectionWrapper> with AppL
   Widget build(BuildContext context) {
     // proxy mode routes nothing by itself: when the user picks it, how apps are pointed at it
     ref.listen(ConfigOptions.serviceMode, (previous, next) async {
-      if (previous != next && next == ServiceMode.proxy && !ref.read(ConfigOptions.hideLocalProxyOnPick)) {
+      if (previous != next &&
+          next == ServiceMode.proxy &&
+          ref.read(appliedServiceModeProvider) != ServiceMode.proxy &&
+          !ref.read(ConfigOptions.hideLocalProxyOnPick)) {
         await ref.read(dialogNotifierProvider.notifier).showLocalProxy(onPick: true);
       }
     });

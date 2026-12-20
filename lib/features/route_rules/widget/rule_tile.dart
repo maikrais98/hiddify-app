@@ -114,21 +114,18 @@ class RuleTile extends HookConsumerWidget {
                 children: [
                   Icon(_outboundIcon(rule.outbound), size: 14, color: _outboundColor(rule.outbound, theme)),
                   const SizedBox(width: 4),
-                  Text(
-                    t.pages.settings.routing.routeRule.rule.outbound[rule.outbound.name] ?? rule.outbound.name,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: _outboundColor(rule.outbound, theme),
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      t.pages.settings.routing.routeRule.rule.outbound[rule.outbound.name] ?? rule.outbound.name,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: _outboundColor(rule.outbound, theme),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
               ),
-              subtitle: Text(
-                builtin?.present(t, region) ?? rule.name,
-                style: theme.textTheme.bodyLarge,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              subtitle: Text(builtin?.present(t, region) ?? rule.name, style: theme.textTheme.bodyLarge),
               leading: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

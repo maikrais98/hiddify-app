@@ -34,6 +34,7 @@ class GenericListPage extends HookConsumerWidget {
         title: Text(ruleEnum.present(t)),
         actions: [
           IconButton(
+            tooltip: t.pages.settings.routing.routeRule.genericList.clearList,
             onPressed: list.isEmpty
                 ? null
                 : () async {
@@ -50,29 +51,33 @@ class GenericListPage extends HookConsumerWidget {
           const Gap(8),
         ],
       ),
-      floatingActionButton: list.isNotEmpty
-          ? FloatingActionButton(onPressed: addNewValue, child: const Icon(Icons.add_rounded))
-          : FloatingActionButton.extended(
-              onPressed: addNewValue,
-              label: Text(t.pages.settings.routing.routeRule.genericList.addNew),
-              icon: const Icon(Icons.add_rounded),
-            ),
       body: ListView.builder(
-        itemBuilder: (context, index) => GenericListTile(
-          value: list[index],
-          onRemove: () => ref.read(provider.notifier).remove(index),
-          onUpdate: () async {
-            final result = await ref
-                .read(dialogNotifierProvider.notifier)
-                .showSettingText(
-                  lable: t.pages.settings.routing.routeRule.genericList.update,
-                  value: '${list[index]}',
-                  validator: ruleEnum.validator(t),
-                );
-            if (result is String) ref.read(provider.notifier).update(index, result);
-          },
-        ),
-        itemCount: list.length,
+        itemBuilder: (context, position) {
+          if (position == 0) {
+            return ListTile(
+              minTileHeight: 48,
+              leading: const Icon(Icons.add_rounded),
+              title: Text(t.pages.settings.routing.routeRule.genericList.addNew),
+              onTap: addNewValue,
+            );
+          }
+          final index = position - 1;
+          return GenericListTile(
+            value: list[index],
+            onRemove: () => ref.read(provider.notifier).remove(index),
+            onUpdate: () async {
+              final result = await ref
+                  .read(dialogNotifierProvider.notifier)
+                  .showSettingText(
+                    lable: t.pages.settings.routing.routeRule.genericList.update,
+                    value: '${list[index]}',
+                    validator: ruleEnum.validator(t),
+                  );
+              if (result is String) ref.read(provider.notifier).update(index, result);
+            },
+          );
+        },
+        itemCount: list.length + 1,
       ),
     );
   }
@@ -87,6 +92,7 @@ class GenericListTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(translationsProvider).requireValue;
     return ListTile(
       onTap: onUpdate,
       title: TextScroll(
@@ -96,7 +102,7 @@ class GenericListTile extends ConsumerWidget {
         pauseOnBounce: const Duration(seconds: 2),
         pauseBetween: const Duration(seconds: 2),
       ),
-      trailing: IconButton(onPressed: onRemove, icon: const Icon(Icons.remove)),
+      trailing: IconButton(tooltip: t.common.delete, onPressed: onRemove, icon: const Icon(Icons.remove)),
     );
   }
 }

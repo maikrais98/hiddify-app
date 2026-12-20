@@ -549,7 +549,7 @@ class KeepTagsDialog extends HookConsumerWidget {
                       options: [
                         for (final (code, count) in countryCounts)
                           if (!code.startsWith(_countryGroup) && code != _otherCountries)
-                            (code, '${flagOf(code)}  ${countryNames[code] ?? code}', count),
+                            (code, '${flagOf(code)}  ${countryName(code, t.$meta.locale.languageCode)}', count),
                         // then the groups of rare countries, by their flags, and the proxies of no country
                         for (final (code, count) in countryCounts)
                           if (code.startsWith(_countryGroup)) (code, groupLabel(code), count),
@@ -560,8 +560,9 @@ class KeepTagsDialog extends HookConsumerWidget {
                       onChanged: (value) => countryFilter.value = value,
                       // a country by its code or name; a group by those of its countries
                       searchTerms: (entry) => [
-                        for (final code in countryGroups[entry] ?? [entry]) '$code ${countryNames[code] ?? ''}',
-                      ].join(' '),
+                        for (final code in countryGroups[entry] ?? [entry])
+                          '$code ${countryName(code, 'ru')} ${countryNames[code] ?? ''}',
+                      ].join(' ').replaceAll('ё', 'е'),
                     ),
                 ],
               ),
@@ -751,7 +752,7 @@ class _FacetButton extends HookWidget {
     final s = Theme.of(context).colorScheme;
     final query = useTextEditingController();
     useListenable(query);
-    final needle = query.text.trim().toLowerCase();
+    final needle = query.text.trim().toLowerCase().replaceAll('ё', 'е');
     final names = {for (final (value, name, _) in options) value: name};
     final title = switch (selected.length) {
       0 => label,

@@ -25,6 +25,7 @@ class LanSharingPreferenceWidget extends ConsumerWidget {
     return ListTile(
       leading: showLeading ? const Icon(Icons.share_rounded, size: 28) : null,
       title: Text(showLeading ? t.pages.settings.inbound.lanSharing : t.pages.settings.inbound.connectionSharing),
+      subtitle: Text(t.pages.settings.inbound.lanSharingHint),
       // the row opens the dialog; only the switch turns sharing on or off
       onTap: () => ref.read(dialogNotifierProvider.notifier).showLanSharingQr(),
       trailing: Row(

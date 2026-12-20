@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/analytics/analytics_controller.dart';
 import 'package:hiddify/core/app_info/app_info_provider.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/app_info_entity.dart';
 import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/bottom_sheets/widgets/quick_settings_modal.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
@@ -15,12 +17,17 @@ import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/about/widget/about_page.dart';
 import 'package:hiddify/features/about/widget/build_versions.dart';
+import 'package:hiddify/features/auto_start/notifier/auto_start_notifier.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/log/overview/logs_page.dart';
 import 'package:hiddify/features/profile/add/add_profile_modal.dart';
+import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
+import 'package:hiddify/features/profile/overview/profiles_modal.dart';
+import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/settings/notifier/reset_tunnel/reset_tunnel_notifier.dart';
+import 'package:hiddify/features/settings/overview/sections/general_page.dart';
 import 'package:hiddify/features/settings/overview/settings_page.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service.dart';
@@ -30,8 +37,63 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUpAll(AppLocale.ru.build);
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets('Aurora Settings keeps Appearance and Diagnostics reachable at ${width.toInt()} pt and 200%', (
+      tester,
+    ) async {
+      final t = AppLocale.ru.buildSync();
+      await _show(tester, SettingsPage(), size: Size(width, 640), scale: 2, locale: AppLocale.ru);
+      final general = find.text(t.pages.settings.general.title);
+      expect(general.hitTestable(), findsOneWidget);
+      await tester.tap(general);
+      await tester.pumpAndSettle();
+      final appearance = find.byKey(const ValueKey('general_appearance'));
+      expect(appearance, findsOneWidget);
+      final theme = find.descendant(
+        of: appearance,
+        matching: find.widgetWithText(ListTile, t.pages.settings.general.themeMode),
+      );
+      await tester.ensureVisible(theme);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(theme.hitTestable(), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      final journal = find.text(t.pages.logs.title);
+      await tester.scrollUntilVisible(journal, 250);
+      await tester.ensureVisible(journal);
+      await tester.pump();
+      expect(journal.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('opening an empty profile list keeps Add profile available until the sheet is dismissed', (tester) async {
+    final t = AppLocale.en.buildSync();
+    await _show(
+      tester,
+      Scaffold(
+        body: Consumer(
+          builder: (_, ref, _) => TextButton(
+            onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showProfilesOverview(),
+            child: Text(t.pages.profiles.openProfiles),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text(t.pages.profiles.openProfiles));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilesModal), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, t.pages.profiles.add).hitTestable(), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilesModal), findsNothing);
+    expect(find.text(t.pages.profiles.openProfiles).hitTestable(), findsOneWidget);
   });
 
   testWidgets('Aurora can restore rows after hiding every Quick Settings item', (tester) async {
@@ -60,7 +122,7 @@ void main() {
       200,
       scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.tap(tile);
     await tester.pumpAndSettle();
     final warning = find.text(t.pages.settings.resetTunnelWarning);
@@ -69,12 +131,15 @@ void main() {
     expect(tester.getTopLeft(confirm).dy, greaterThan(tester.getBottomLeft(warning).dy));
     expect(reset.calls, 0);
     await tester.tap(find.text(t.common.cancel));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(reset.calls, 0);
     await tester.tap(tile);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.tap(confirm);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(reset.calls, 1);
   }, skip: !Platform.isMacOS && !Platform.isIOS);
 
@@ -105,7 +170,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Name is required'), findsOneWidget);
-    expect(find.text('Invalid URL'), findsOneWidget);
+    expect(find.text('Enter the full subscription link'), findsOneWidget);
     await tester.enterText(inputs.first, 'Example');
     tester.view.viewInsets = const FakeViewPadding(bottom: 240);
     await tester.pump();
@@ -114,7 +179,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Name is required'), findsNothing);
-    final error = find.text('Invalid URL');
+    final error = find.text('Enter the full subscription link');
     expect(error.hitTestable(), findsOneWidget);
     expect(tester.getBottomLeft(error).dy, lessThanOrEqualTo(tester.getTopLeft(button).dy));
     expect(tester.takeException(), isNull);
@@ -192,6 +257,7 @@ Future<void> _show(
   _Reset? reset,
   Size size = const Size(390, 844),
   double scale = 1,
+  AppLocale locale = AppLocale.en,
 }) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -200,20 +266,25 @@ Future<void> _show(
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
-      translationsProvider.overrideWith((ref) => AppLocale.en.buildSync()),
+      translationsProvider.overrideWith((ref) => locale.buildSync()),
+      analyticsControllerProvider.overrideWith(_Analytics.new),
       appInfoProvider.overrideWith(_AppInfo.new),
+      autoStartNotifierProvider.overrideWith(_AutoStart.new),
       if (reset != null) ...[
         resetTunnelNotifierProvider.overrideWith(() => reset),
         hiddifyCoreServiceProvider.overrideWithValue(_Service()),
       ],
       coreVersionProvider.overrideWith((ref) => null),
       hasAnyProfileProvider.overrideWith((ref) => Stream.value(false)),
+      profilesNotifierProvider.overrideWith(_NoProfiles.new),
       serviceRunningProvider.overrideWith((ref) => false),
     ],
   );
   addTearDown(container.dispose);
   await container.read(sharedPreferencesProvider.future);
+  await container.read(analyticsControllerProvider.future);
   await container.read(appInfoProvider.future);
+  await container.read(autoStartNotifierProvider.future);
   final router = GoRouter(
     navigatorKey: rootNavKey,
     routes: [
@@ -221,6 +292,7 @@ Future<void> _show(
         path: '/',
         builder: (_, _) => page,
         routes: [
+          GoRoute(path: 'general', name: 'general', builder: (_, _) => const GeneralPage()),
           GoRoute(
             path: 'network-check',
             name: 'settingsNetworkCheck',
@@ -229,7 +301,6 @@ Future<void> _show(
         ],
       ),
       for (final name in [
-        'general',
         'subscriptionOptions',
         'autoSelect',
         'routingOptions',
@@ -261,6 +332,21 @@ Future<void> _show(
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
+}
+
+class _Analytics extends AnalyticsController {
+  @override
+  Future<bool> build() async => false;
+}
+
+class _NoProfiles extends ProfilesNotifier {
+  @override
+  Stream<List<ProfileEntity>> build() => Stream.value(const []);
+}
+
+class _AutoStart extends AutoStartNotifier {
+  @override
+  Future<bool> build() async => false;
 }
 
 class _AppInfo extends AppInfo {

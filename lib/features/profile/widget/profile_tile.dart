@@ -16,6 +16,7 @@ import 'package:hiddify/core/widget/adaptive_icon.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
+import 'package:hiddify/features/profile/details/profile_details_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_protection.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
@@ -461,8 +462,14 @@ class ProfileActionsMenu extends HookConsumerWidget {
           leadingIcon: const Icon(Icons.edit_rounded),
           title: t.common.edit,
           onTap: () {
-            if (Breakpoint(context).isMobile()) context.pop();
-            context.goNamed('profileDetails', pathParameters: {'id': profile.id});
+            if (Breakpoint(context).isMobile()) {
+              Navigator.of(
+                context,
+                rootNavigator: true,
+              ).push<void>(MaterialPageRoute(builder: (_) => ProfileDetailsPage(id: profile.id)));
+            } else {
+              context.goNamed('profileDetails', pathParameters: {'id': profile.id});
+            }
           },
         ),
       if (lock.content != ProfileProtection.none)

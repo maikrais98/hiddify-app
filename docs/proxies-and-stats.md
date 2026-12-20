@@ -97,4 +97,17 @@ must bring the proxies back.
 
 The compact latency indicator uses three independent bars (three below 300 ms, two below 800 ms, one thereafter). Its separate test action exposes the measured delay to assistive technology. Reduced Motion and Low Power Mode keep its decorative cycle still.
 
-On compact Aurora, the Servers toolbar shows delay testing and the overflow menu. The overflow retains filtering, sorting, signal and flag preferences, Keep top and speed testing.
+The `ProxiesOverviewPage` toolbar keeps the group delay test above the list. Its overflow
+offers filtering, sorting, signal and flag preferences, Keep top and speed testing.
+An empty list offers Open profiles whether or not a connection is active.
+
+In `ProxyTile`, a row tap selects the proxy. The details button has its own tap and keyboard
+target, and holding the row also opens `ProxyInfoDialog`. The delay action keeps the value
+and unit together and can run a test without changing selection. At large text sizes on
+narrow screens the delay and details actions sit below the name. The pin control in the
+details dialog scrolls above the fixed action area.
+
+`KeepTopDialog` keeps the count and region in one panel. Going back from the region search
+preserves the draft, and `KeepTopNotifier.choose` saves it only on confirmation. The region
+picker and `KeepTagsDialog` show Russian country names in the Russian locale. Searches can
+also use the English name or the ISO country code.

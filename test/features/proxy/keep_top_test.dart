@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/features/profile/data/profile_parser.dart';
@@ -209,12 +208,18 @@ void main() {
     WidgetTester tester,
     Future<void> Function() act, {
     List<(String, int)> available = const [],
+    AppLocale locale = AppLocale.en,
+    double scale = 1,
   }) async {
     KeepTopChoice? result;
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [translationsProvider.overrideWith((ref) => AppLocale.en.buildSync())],
+        overrides: [translationsProvider.overrideWith((ref) => locale.buildSync())],
         child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: true),
+            child: child!,
+          ),
           home: Builder(
             builder: (context) => TextButton(
               onPressed: () async => result = await showDialog<KeepTopChoice>(
@@ -234,11 +239,16 @@ void main() {
     return result;
   }
 
-  // the chevron of the keep button opens the counts
-  Future<void> openCounts(WidgetTester tester) async {
-    await tester.tap(find.byIcon(Icons.expand_more_rounded));
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  Future<void> openCounts(WidgetTester tester) => tapVisible(tester, find.text('How many to keep running'));
+
+  Future<void> back(WidgetTester tester) => tapVisible(tester, find.byTooltip('Back'));
 
   testWidgets('the dialog keeps the count the user picks', (tester) async {
     final result = await answer(tester, () async {
@@ -247,7 +257,8 @@ void main() {
       expect(find.text('100'), findsNothing, reason: 'not more than the profile has');
       await tester.tap(find.text('20'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Keep the 20 fastest'));
+      await back(tester);
+      await tapVisible(tester, find.text('Keep the 20 fastest'));
     });
     expect((result?.keep, result?.quick), (20, true));
   });
@@ -257,7 +268,8 @@ void main() {
       await openCounts(tester);
       await tester.tap(find.text('All'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Use all 50'));
+      await back(tester);
+      await tapVisible(tester, find.text('Use all 50'));
     });
     expect((result?.keep, result?.quick), (-1, true));
   });
@@ -266,50 +278,58 @@ void main() {
     final result = await answer(tester, () async {
       await openCounts(tester);
       await tester.tap(find.text('Working'));
-      // its dots shimmer until the dialog closes
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.tap(find.text('Keep working ones'));
+      await tester.pumpAndSettle();
+      await back(tester);
+      await tapVisible(tester, find.text('Keep working ones'));
     });
     expect((result?.keep, result?.quick), (keepTopAnswering, true));
   });
 
-  testWidgets('the dialog keeps the regions the user finds', (tester) async {
-    final result = await answer(tester, () async {
-      await openCounts(tester);
-      await tester.tap(find.text('Region'));
-      await tester.pumpAndSettle();
-      // the profile's own countries are listed at once, the most proxies first
-      expect(find.textContaining('Germany'), findsOneWidget);
-      await tester.tap(find.textContaining('Netherlands'));
-      await tester.pumpAndSettle();
-      // any other country by its name, or "uk"
-      final field = find.byType(TextField);
-      await tester.enterText(field, 'turk');
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Turkey'));
-      await tester.pumpAndSettle();
-      await tester.enterText(field, 'uk');
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('United Kingdom'));
-      await tester.pumpAndSettle();
-      // ticked again, it is off
-      await tester.enterText(field, '');
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.textContaining('Netherlands'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Netherlands'));
-      await tester.pumpAndSettle();
-      // the menus stayed open; closing them, the choice stays
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      if (find.byType(TextField).evaluate().isNotEmpty) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(find.textContaining('Keep the 10 fastest'));
-    }, available: const [('DE', 12), ('FR', 7), ('NL', 4)]);
-    expect(result?.countries, unorderedEquals(['TR', 'GB']));
-  });
+  for (final width in [320.0, 390.0]) {
+    testWidgets('quantity and Russian regions share one dialog at ${width.toInt()} and 200%', (tester) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final t = (await tester.runAsync(AppLocale.ru.build))!;
+      final strings = t.dialogs.keepTop;
+      final result = await answer(
+        tester,
+        () async {
+          await tapVisible(tester, find.text(strings.howMany));
+          await tapVisible(tester, find.text('20'));
+          await tapVisible(tester, find.text(strings.region));
+          expect(find.byType(Dialog), findsOneWidget);
+          expect(find.text(strings.title), findsNothing);
+          expect(find.byType(ChoiceChip), findsNothing);
+          final field = find.byType(TextField);
+          await tester.showKeyboard(field);
+          tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+          await tester.enterText(field, 'норвег');
+          await tester.pumpAndSettle();
+          await tapVisible(tester, find.textContaining('Норвегия'));
+          await tester.enterText(field, 'North Macedonia');
+          await tester.pumpAndSettle();
+          await tapVisible(tester, find.textContaining('Северная Македония'));
+          await tester.enterText(field, 'KP');
+          await tester.pumpAndSettle();
+          await tapVisible(tester, find.textContaining('Северная Корея'));
+          expect(tester.takeException(), isNull);
+          tester.view.resetViewInsets();
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '20')).selected, isTrue);
+          await back(tester);
+          await tapVisible(tester, find.text(strings.keep(keep: 20)));
+          expect(tester.takeException(), isNull);
+        },
+        available: const [('NO', 12), ('MK', 7), ('KP', 4)],
+        locale: AppLocale.ru,
+        scale: 2,
+      );
+      expect(result?.keep, 20);
+      expect(result?.countries, unorderedEquals(['NO', 'MK', 'KP']));
+    });
+  }
 
   testWidgets('the dialog hands over to choosing by hand', (tester) async {
     final result = await answer(tester, () async {
@@ -347,9 +367,10 @@ void main() {
     final result = await answer(tester, () async {
       await openCounts(tester);
       await tester.tap(find.text('Working'));
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      await back(tester);
       expect(find.text('Stop at the first working'), findsNothing);
-      await tester.tap(find.text('Keep working ones'));
+      await tapVisible(tester, find.text('Keep working ones'));
     });
     expect((result?.keep, result?.firstFound), (keepTopAnswering, false));
   });

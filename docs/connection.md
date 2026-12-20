@@ -87,8 +87,19 @@ connection control. `HomePage` keeps Add in the toolbar. With profiles, Leak Tes
 and Quick Settings appears above the dock. Large text swaps these two actions so the settings
 stay in reach. Without profiles the toolbar shows Quick Settings and Add, and Home also offers
 Add Subscription. Proxy mode offers Manual instructions in `_AuroraShortcuts`.
+When the proxy is on, `ConnectionButton` identifies that mode and points users who want to
+connect Safari and other apps to VPN in Quick Settings.
+`appliedServiceModeProvider` reads the running session's configuration for Home and Route Test.
+Both use the selected preference when there is no applied configuration to report.
 
 The status card shows the service mode and opens error details or a connection check.
+When the core reports `NoAvailableProxies`, `ConnectionButton` offers Open profiles and
+keeps Disconnect available. This status can still have a running tunnel. The status card
+omits the old delay and auto-selection shortcut, and `ActiveProxyFooter` clears the old
+server card. An ordinary connection failure offers Retry connection.
+`ConnectionHealthSheet` reports the selected server's measured delay when its checks pass.
+The core's Connected state reports tunnel status. Route Test reports the rule selected for
+an address. Checking a website requires opening it through the tunnel.
 With Kill Switch hold-to-stop enabled, an instruction replaces the ordinary disconnect button.
 The lens requires one continuous 1500 ms press. Leaving the lens, losing the gesture to scrolling,
 covering the route, backgrounding the app, or changing VPN status cancels the hold. VoiceOver

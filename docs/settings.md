@@ -49,6 +49,22 @@ is stored with `!` before it (`TunExcludedRange`). Tailscale's ranges are offere
 on ones go to the core as `route-exclude-address`, which ignores them behind the kill switch and on
 a Linux TUN without auto redirect.
 
+`LanSharingPreferenceWidget` uses the same SOCKS5 sharing explanation in Inbound and Quick
+Settings. The row opens the connection details and the switch controls the local listener.
+`LanSharingQrDialog` keeps the code available while editing the port or password. If the device
+has no local address it describes how to reconnect to a local network. The link menu shows
+the 1.4-second copied confirmation after the clipboard accepts the link.
+While sharing is enabled, Check again runs a new local-address lookup in the same dialog.
+
+## Routing and DNS editors
+
+`RoutingOptionsPage` and `GenericListPage` place Add inside the scrolling list so it does not
+cover a switch or a row action. `SettingGenericList` aligns the CIDR copy action with the
+dialog content and wraps the actions on narrow screens.
+
+`DnsOptionsPage` shows the host for DoH addresses. `SettingInputDialog` keeps the full value
+editable and puts matching suggestions in the scrollable content above Save, Cancel and Reset.
+
 ## A change while connected
 
 `ConfigOptionNotifier` listens to `singboxConfigOptions`. It acts only while the service runs, and

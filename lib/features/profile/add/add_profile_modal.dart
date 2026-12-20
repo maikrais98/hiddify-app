@@ -255,6 +255,7 @@ class AddProfileManual extends HookConsumerWidget {
     final theme = Theme.of(context);
     final t = ref.watch(translationsProvider).requireValue;
     final formKey = useMemoized(() => GlobalKey<FormState>());
+    final formScroll = useScrollController();
     final nameTextController = useTextEditingController();
     final urlTextController = useTextEditingController();
     final isAutoUpdateDisable = useState<bool>(false);
@@ -291,116 +292,123 @@ class AddProfileManual extends HookConsumerWidget {
             ),
           ),
           Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: _BuildProfileCard(
-                      title: t.pages.configEditor.manual.entry,
-                      subtitle: t.pages.configEditor.manual.entryHint,
-                      onTap: () {
-                        // the sheet closes and the editor opens as a page of its own
-                        Navigator.of(context).pop();
-                        rootNavKey.currentState?.push(
-                          MaterialPageRoute<void>(builder: (_) => const ManualProfilePage()),
-                        );
-                      },
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        t.pages.configEditor.manual.subscriptionTitle,
-                        style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+            child: Scrollbar(
+              controller: formScroll,
+              thumbVisibility: MediaQuery.textScalerOf(context).scale(16) > 20,
+              child: SingleChildScrollView(
+                controller: formScroll,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: _BuildProfileCard(
+                        title: t.pages.configEditor.manual.entry,
+                        subtitle: t.pages.configEditor.manual.entryHint,
+                        onTap: () {
+                          // the sheet closes and the editor opens as a page of its own
+                          Navigator.of(context).pop();
+                          rootNavKey.currentState?.push(
+                            MaterialPageRoute<void>(builder: (_) => const ManualProfilePage()),
+                          );
+                        },
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: CustomTextFormField(
-                      maxLines: 1,
-                      controller: nameTextController,
-                      validator: (value) => (value?.isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
-                      label: t.common.name,
-                      hint: t.pages.profileDetails.form.nameHint,
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          t.pages.configEditor.manual.subscriptionTitle,
+                          style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+                        ),
+                      ),
                     ),
-                  ),
-                  const Gap(16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: CustomTextFormField(
-                      maxLines: 1,
-                      controller: urlTextController,
-                      validator: (value) =>
-                          (value != null && !isUrl(value)) ? t.pages.profileDetails.form.invalidUrl : null,
-                      label: t.common.url,
-                      hint: t.pages.profileDetails.form.urlHint,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: CustomTextFormField(
+                        maxLines: 1,
+                        controller: nameTextController,
+                        validator: (value) => (value?.isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
+                        label: t.common.name,
+                        hint: t.pages.profileDetails.form.nameHint,
+                      ),
                     ),
-                  ),
-                  const Gap(12),
-                  SwitchListTile.adaptive(
-                    title: Text(
-                      t.pages.profileDetails.form.disableAutoUpdate,
-                      style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
+                    const Gap(16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: CustomTextFormField(
+                        maxLines: 1,
+                        controller: urlTextController,
+                        validator: (value) =>
+                            isUrl(value ?? '') ? null : t.pages.profileDetails.form.subscriptionUrlError,
+                        label: t.common.url,
+                        hint: t.pages.profileDetails.form.urlHint,
+                      ),
                     ),
-                    value: isAutoUpdateDisable.value,
-                    onChanged: (value) => isAutoUpdateDisable.value = value,
-                  ),
-                  AnimatedSize(
-                    alignment: Alignment.topCenter,
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOut,
-                    child: !isAutoUpdateDisable.value
-                        ? Column(
-                            children: [
-                              const Divider(indent: 16, endIndent: 16),
-                              const Gap(12),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        t.pages.profileDetails.form.autoUpdateInterval,
-                                        style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
+                    const Gap(12),
+                    SwitchListTile.adaptive(
+                      title: Text(
+                        t.pages.profileDetails.form.disableAutoUpdate,
+                        style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
+                      ),
+                      value: isAutoUpdateDisable.value,
+                      onChanged: (value) => isAutoUpdateDisable.value = value,
+                    ),
+                    AnimatedSize(
+                      alignment: Alignment.topCenter,
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                      child: !isAutoUpdateDisable.value
+                          ? Column(
+                              children: [
+                                const Divider(indent: 16, endIndent: 16),
+                                const Gap(12),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          t.pages.profileDetails.form.autoUpdateInterval,
+                                          style: theme.textTheme.titleSmall!.copyWith(
+                                            color: theme.colorScheme.onSurface,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                    Text(
-                                      _genSliderText(t, updateInterval.value.round()),
-                                      style: theme.textTheme.labelSmall!.copyWith(
-                                        color: theme.colorScheme.onSurfaceVariant,
+                                      Text(
+                                        _genSliderText(t, updateInterval.value.round()),
+                                        style: theme.textTheme.labelSmall!.copyWith(
+                                          color: theme.colorScheme.onSurfaceVariant,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const Gap(4),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
-                                child: Slider(
-                                  focusNode: sliderFocusNode,
-                                  value: updateInterval.value,
-                                  max: 96,
-                                  divisions: 96,
-                                  label: updateInterval.value.round().toString(),
-                                  onChanged: (double value) => updateInterval.value = value,
+                                const Gap(4),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  child: Slider(
+                                    focusNode: sliderFocusNode,
+                                    value: updateInterval.value,
+                                    max: 96,
+                                    divisions: 96,
+                                    label: updateInterval.value.round().toString(),
+                                    onChanged: (double value) => updateInterval.value = value,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
+                              ],
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
 
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: Row(
               children: [
                 Expanded(

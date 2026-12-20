@@ -44,21 +44,26 @@ class _KeepLoaded extends HookConsumerWidget {
     final info = t.dialogs.proxyInfo;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: SwitchListTile.adaptive(
-        contentPadding: const EdgeInsetsDirectional.only(start: 4),
-        title: Text(info.keepLoaded),
-        subtitle: Text(info.keepLoadedBody),
-        value: profile.keepTopPinned.contains(proxy.tag),
-        onChanged: busy.value
-            ? null
-            : (keep) async {
-                busy.value = true;
-                try {
-                  await ref.read(keepTopNotifierProvider.notifier).setPinned(profile, proxy.tag, keep: keep);
-                } finally {
-                  if (context.mounted) busy.value = false;
-                }
-              },
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .6),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: SwitchListTile.adaptive(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          title: Text(info.keepLoaded),
+          subtitle: Text(info.keepLoadedBody),
+          value: profile.keepTopPinned.contains(proxy.tag),
+          onChanged: busy.value
+              ? null
+              : (keep) async {
+                  busy.value = true;
+                  try {
+                    await ref.read(keepTopNotifierProvider.notifier).setPinned(profile, proxy.tag, keep: keep);
+                  } finally {
+                    if (context.mounted) busy.value = false;
+                  }
+                },
+        ),
       ),
     );
   }
@@ -147,57 +152,63 @@ class ProxyInfoDialog extends ConsumerWidget with PresLogger {
     final locked = active != null && (ref.watch(profileLockProvider(active)).value?.isProtected ?? true);
     final canShare = !locked && _canShare(proxy);
     return BlizzardAlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      scrollable: true,
       title: _Header(proxy),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              OutboundInfoWidget(outboundInfo: proxy),
-              _PsiphonCountry(proxy),
-              if (canShare) _KeepLoaded(proxy),
-            ],
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OutboundInfoWidget(outboundInfo: proxy),
+            _PsiphonCountry(proxy),
+            if (canShare) _KeepLoaded(proxy),
+          ],
         ),
       ),
-      // One row, not an OverflowBar of two children: on a 360-wide phone the bar wraps Close
-      // onto the next line. Four labelled buttons don't fit either (#2855).
-      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 12),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       actions: [
-        Row(
-          children: [
-            if (!const {'direct', 'block', 'dns'}.contains(proxy.type.toLowerCase()))
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: () => ServiceCheckDialog.show(
-                  context,
-                  tag: proxy.tag,
-                  name: proxy.isGroup ? groupDisplayName(proxy.tagDisplay, t) : proxy.tagDisplay,
-                ),
-                icon: const Icon(Icons.fact_check_outlined),
-                tooltip: t.dialogs.proxyInfo.services,
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Wrap(
+                children: [
+                  if (!const {'direct', 'block', 'dns'}.contains(proxy.type.toLowerCase()))
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => ServiceCheckDialog.show(
+                        context,
+                        tag: proxy.tag,
+                        name: proxy.isGroup ? groupDisplayName(proxy.tagDisplay, t) : proxy.tagDisplay,
+                      ),
+                      icon: const Icon(Icons.fact_check_outlined),
+                      tooltip: t.dialogs.proxyInfo.services,
+                    ),
+                  if (canShare) ...[
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _edit(context, ref, proxy),
+                      icon: const Icon(Icons.edit_rounded),
+                      tooltip: t.pages.proxies.single.edit,
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _share(ref, proxy),
+                      icon: const Icon(Icons.ios_share_rounded),
+                      tooltip: t.pages.proxies.single.share,
+                    ),
+                  ],
+                ],
               ),
-            if (canShare) ...[
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: () => _edit(context, ref, proxy),
-                icon: const Icon(Icons.edit_rounded),
-                tooltip: t.pages.proxies.single.edit,
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: () => _share(ref, proxy),
-                icon: const Icon(Icons.ios_share_rounded),
-                tooltip: t.pages.proxies.single.share,
-              ),
+              TextButton(onPressed: context.pop, child: Text(t.common.close)),
             ],
-            const Spacer(),
-            TextButton(onPressed: context.pop, child: Text(t.common.close)),
-          ],
+          ),
         ),
       ],
     );
@@ -523,7 +534,9 @@ class _InfoRow extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: s.primary),
           const Gap(10),
-          Text(title, style: theme.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
+          Flexible(
+            child: Text(title, style: theme.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
+          ),
           const Gap(12),
           Expanded(
             child: SelectableText(
@@ -581,27 +594,26 @@ class _Speeds extends ConsumerWidget {
       );
     }
 
-    return Row(
-      children: [
-        Expanded(
-          child: _SpeedTile(
-            icon: Icons.wifi_rounded,
-            label: info.ping,
-            value: delay > 0 && delay < 65000 ? '$delay' : null,
-            unit: 'ms',
-            color: pingColor,
-            failed: delay >= 65000 && !pingCached,
-            cached: pingCached,
-            hint: info.tapToTest,
-            onTap: () => notifier.urlTest(proxy.tag),
-          ),
-        ),
-        const Gap(8),
-        Expanded(child: speed(download: false)),
-        const Gap(8),
-        Expanded(child: speed(download: true)),
-      ],
-    );
+    final measures = [
+      _SpeedTile(
+        icon: Icons.wifi_rounded,
+        label: info.ping,
+        value: delay > 0 && delay < 65000 ? '$delay' : null,
+        unit: 'ms',
+        color: pingColor,
+        failed: delay >= 65000 && !pingCached,
+        cached: pingCached,
+        hint: info.tapToTest,
+        onTap: () => notifier.urlTest(proxy.tag),
+      ),
+      speed(download: false),
+      speed(download: true),
+    ];
+    // Stacking keeps both the reading and the label legible at large text sizes.
+    if (MediaQuery.textScalerOf(context).scale(14) > 21) {
+      return Column(spacing: 8, crossAxisAlignment: CrossAxisAlignment.stretch, children: measures);
+    }
+    return Row(spacing: 8, children: [for (final measure in measures) Expanded(child: measure)]);
   }
 }
 

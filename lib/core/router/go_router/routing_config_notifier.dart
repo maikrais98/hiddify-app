@@ -77,6 +77,15 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
       showProfilesAction = ref.watch(hasAnyProfileProvider).value ?? false;
     }
     if (isMobileBreakpoint == null) return loadingConfig;
+
+    void confirmImport(String url) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (ref.mounted) {
+          ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(url: url, triggeredByDeepLink: true);
+        }
+      });
+    }
+
     return RoutingConfig(
       redirect: (context, state) {
         // fix path-parameters for deep link
@@ -95,15 +104,12 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
 
         if (!ref.read(Preferences.introCompleted)) {
           // Intro is not completed
-          return url != null ? '/intro?url=$url' : '/intro';
+          return url == null ? '/intro' : Uri(path: '/intro', queryParameters: {'url': url}).toString();
         } else if (state.matchedLocation == '/intro') {
           // Intro is completed
           // Current page in '/intro'
           if (url != null && Uri.parse(url).host == 'import') {
-            WidgetsBinding.instance.addPostFrameCallback(
-              (_) =>
-                  ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(url: url, triggeredByDeepLink: true),
-            );
+            confirmImport(url);
           }
           return '/home';
         } else if (url != null && isHomeWidgetLink(Uri.parse(url))) {
@@ -111,9 +117,7 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
           return homeWidgetLinkLocation(ref, Uri.parse(url));
         } else if (url != null && Uri.parse(url).host == 'import') {
           // Auto import profile from url
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(url: url, triggeredByDeepLink: true),
-          );
+          confirmImport(url);
           return '/home';
         } else if (url != null) {
           final uri = Uri.parse(url);

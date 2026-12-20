@@ -37,37 +37,59 @@ class SettingGenericList<T extends Object> extends ConsumerWidget {
     final canExpand = expandable && values.isNotEmpty;
     void showAll() => showBlizzardDialog<void>(
       context: context,
-      builder: (context) => BlizzardAlertDialog(
-        title: Text(title),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.separated(
-            shrinkWrap: true,
-            itemCount: values.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, index) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: isPackageName
-                  ? AndroidAppInfo(packageName: '${values[index]}')
-                  : SelectableText(
-                      '${values[index]}',
-                      textDirection: TextDirection.ltr,
-                      style: theme.textTheme.bodyMedium,
+      builder: (context) => BlizzardDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: SizedBox(
+          width: 420,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 20, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(header: true, child: Text(title, style: theme.textTheme.headlineSmall)),
+                const Gap(8),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: values.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: isPackageName
+                          ? AndroidAppInfo(packageName: '${values[index]}')
+                          : SelectableText(
+                              '${values[index]}',
+                              textDirection: TextDirection.ltr,
+                              style: theme.textTheme.bodyMedium,
+                            ),
                     ),
+                  ),
+                ),
+                const Gap(8),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 48)),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: values.join('\n')));
+                        if (context.mounted) {
+                          ref
+                              .read(inAppNotificationControllerProvider)
+                              .showSuccessToast(t.common.msg.export.clipboard.success);
+                        }
+                      },
+                      child: Text(t.pages.settings.routing.routeRule.copyAll, textAlign: TextAlign.start),
+                    ),
+                    TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t.common.close)),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
-        actions: [
-          TextButton.icon(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: values.join('\n')));
-              ref.read(inAppNotificationControllerProvider).showSuccessToast(t.common.msg.export.clipboard.success);
-            },
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            label: Text(t.pages.settings.routing.routeRule.copyAll),
-          ),
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t.common.close)),
-        ],
       ),
     );
     final trailing = canExpand
@@ -102,11 +124,11 @@ class SettingGenericList<T extends Object> extends ConsumerWidget {
                           children: [
                             const Icon(size: 16, Icons.warning_rounded, color: Colors.amber),
                             const Gap(2),
-                            Text(
-                              t.pages.settings.routing.routeRule.rule.notAvailableInThisPlatform,
-                              style: theme.textTheme.labelSmall!.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
+                            Flexible(
+                              child: Text(
+                                t.pages.settings.routing.routeRule.rule.notAvailableInThisPlatform,
+                                style: theme.textTheme.labelSmall!.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                              ),
                             ),
                           ],
                         ),

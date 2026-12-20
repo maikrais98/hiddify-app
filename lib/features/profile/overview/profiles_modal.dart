@@ -1,7 +1,7 @@
 import 'package:gap/gap.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/failures.dart';
+import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
@@ -20,12 +20,6 @@ class ProfilesModal extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final asyncProfiles = ref.watch(profilesNotifierProvider);
-
-    ref.listen(profilesNotifierProvider, (_, next) {
-      if (next.hasValue && next.value!.isEmpty) {
-        if (context.canPop()) context.pop();
-      }
-    });
 
     final aurora = BlizzardPresentation.isActive(context);
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
@@ -84,6 +78,17 @@ class ProfilesModal extends HookConsumerWidget {
                     separatorBuilder: (context, index) => const Gap(BlizzardSpacing.s12),
                     controller: scrollController,
                     itemBuilder: (context, index) {
+                      if (data.isEmpty) {
+                        return FilledButton.icon(
+                          onPressed: () {
+                            final sheets = ref.read(bottomSheetsNotifierProvider.notifier);
+                            Navigator.of(context).pop();
+                            sheets.showAddProfile();
+                          },
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text(t.pages.profiles.add, textAlign: TextAlign.center),
+                        );
+                      }
                       if (index == data.length) {
                         return FilledButton.tonal(
                           onPressed: () => startProfilesUpdate(ref),
@@ -98,10 +103,10 @@ class ProfilesModal extends HookConsumerWidget {
                       }
                       return ProfileTile(key: ValueKey(data[index].id), profile: data[index]);
                     },
-                    itemCount: data.length + (aurora ? 1 : 0),
+                    itemCount: data.isEmpty ? 1 : data.length + (aurora ? 1 : 0),
                   ),
                 ),
-                if (!aurora)
+                if (!aurora && data.isNotEmpty)
                   Padding(
                     padding: const EdgeInsetsDirectional.fromSTEB(
                       BlizzardSpacing.s16,

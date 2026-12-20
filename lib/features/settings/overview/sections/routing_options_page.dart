@@ -77,7 +77,7 @@ class RoutingOptionsPage extends HookConsumerWidget {
       ),
       // the built-in rules are always there, so the list is never empty
       body: ReorderableListView.builder(
-        padding: const EdgeInsets.only(bottom: 56 + 16 + 16),
+        padding: const EdgeInsets.only(bottom: 16),
         buildDefaultDragHandles: false,
         header: Column(
           mainAxisSize: MainAxisSize.min,
@@ -85,16 +85,17 @@ class RoutingOptionsPage extends HookConsumerWidget {
             // native, so it applies before every rule
             if (PlatformUtils.isAndroid) const _AppBasedRoutingSection(),
             const _PinnedOptions(),
+            ListTile(
+              minTileHeight: 48,
+              leading: const Icon(Icons.add_rounded),
+              title: Text(t.pages.settings.routing.routeRule.add),
+              onTap: () => context.goNamed('rule', pathParameters: {'orderId': 'new'}),
+            ),
           ],
         ),
         onReorderItem: ref.read(rulesNotifierProvider.notifier).reorder,
         itemBuilder: (context, index) => RuleTile(key: Key('$index'), index: index, rule: rules[index]),
         itemCount: rules.length,
-      ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: t.pages.settings.routing.routeRule.add,
-        onPressed: () => context.goNamed('rule', pathParameters: {'orderId': 'new'}),
-        child: const Icon(Icons.add_rounded),
       ),
     );
   }
@@ -649,13 +650,15 @@ class _MenuOption<T> extends HookWidget {
       final hide = Timer(const Duration(seconds: 8), () => picked.value = false);
       return hide.cancel;
     }, [picked.value, selected]);
+    final selectedLabel = present(selected);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 21;
     return ListTile(
       title: help == null
           ? Text(title)
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title),
+                Flexible(child: Text(title)),
                 IconButton(
                   icon: Icon(Icons.info_outline_rounded, size: 18, color: color),
                   visualDensity: VisualDensity.compact,
@@ -678,10 +681,14 @@ class _MenuOption<T> extends HookWidget {
                 ),
               ],
             ),
-      subtitle: describe != null && picked.value
-          ? Text(describe!(selected))
-          : subtitle != null
-          ? Text(subtitle!, style: theme.textTheme.bodySmall?.copyWith(color: color))
+      subtitle: largeText || (describe != null && picked.value) || subtitle != null
+          ? Text(
+              [
+                if (largeText) selectedLabel,
+                if (describe != null && picked.value) describe!(selected) else if (subtitle != null) subtitle!,
+              ].join('\n'),
+              style: theme.textTheme.bodySmall?.copyWith(color: color),
+            )
           : null,
       // the row takes the tap, so all of it ripples
       onTap: () => menu.currentState?.showButtonMenu(),
@@ -711,7 +718,7 @@ class _MenuOption<T> extends HookWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(present(selected), style: theme.textTheme.bodyMedium?.copyWith(color: color)),
+              if (!largeText) Text(selectedLabel, style: theme.textTheme.bodyMedium?.copyWith(color: color)),
               Icon(Icons.arrow_drop_down_rounded, color: color),
             ],
           ),

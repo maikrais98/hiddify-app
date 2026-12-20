@@ -1,16 +1,23 @@
 import 'dart:async';
 
 import 'package:fixnum/fixnum.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/profile/model/profile_entity.dart';
+import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/proxy/data/proxy_data_providers.dart';
 import 'package:hiddify/features/proxy/data/proxy_repository.dart';
 import 'package:hiddify/features/proxy/model/proxy_failure.dart';
 import 'package:hiddify/features/proxy/overview/proxies_overview_notifier.dart';
+import 'package:hiddify/features/proxy/overview/proxies_overview_page.dart';
 import 'package:hiddify/features/proxy/widget/proxy_tile.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/generated/google/protobuf/timestamp.pb.dart';
@@ -90,6 +97,25 @@ class _Notifications extends InAppNotificationController {
   void showErrorToast(String message) => errors.add(message);
 }
 
+class _NoActiveProfile extends ActiveProfile {
+  @override
+  Stream<ProfileEntity?> build() => Stream.value(null);
+}
+
+class _Dialogs extends DialogNotifier {
+  final opened = <String>[];
+
+  @override
+  Future<void> showProxyInfo({required OutboundInfo outboundInfo}) async => opened.add(outboundInfo.tag);
+}
+
+class _ProfilesSheet extends BottomSheetsNotifier {
+  int opened = 0;
+
+  @override
+  Future<void> showProfilesOverview() async => opened++;
+}
+
 /// A proxy as the core reports it; [testedAt] is the second its ping was measured. The core sends
 /// the ping again as sort_delay, which the list sorts by.
 OutboundInfo proxy(String tag, int delay, {int testedAt = 1, bool group = false}) => OutboundInfo(
@@ -104,14 +130,21 @@ void main() {
   late _Repository repository;
   late _Notifications notifications;
   late ProviderContainer container;
+  late _Dialogs dialogs;
+  late _ProfilesSheet profilesSheet;
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {bool running = true}) async {
     SharedPreferences.setMockInitialValues({'haptic_feedback': false});
     repository = _Repository();
     notifications = _Notifications();
+    dialogs = _Dialogs();
+    profilesSheet = _ProfilesSheet();
     container = ProviderContainer(
       overrides: [
-        serviceRunningProvider.overrideWithValue(true),
+        serviceRunningProvider.overrideWithValue(running),
+        activeProfileProvider.overrideWith(_NoActiveProfile.new),
+        dialogNotifierProvider.overrideWith(() => dialogs),
+        bottomSheetsNotifierProvider.overrideWith(() => profilesSheet),
         proxyRepositoryProvider.overrideWithValue(repository),
         inAppNotificationControllerProvider.overrideWithValue(notifications),
         translationsProvider.overrideWith((ref) => AppLocale.en.build()),
@@ -271,6 +304,103 @@ void main() {
       expect(tooltip.message, contains('2:05'));
     });
   });
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets('server actions and a full ping fit at ${width.toInt()} and 200%', (tester) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await open(tester);
+      final server = proxy('Singapore', 10456)..tagDisplay = 'Singapore';
+      await stream(tester, [server]);
+      var selected = 0;
+      final t = container.read(translationsProvider).requireValue;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: ProxyTile(server, selected: true, onTap: () => selected++, showDetailsButton: true, quiet: true),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final name = find.text('Singapore');
+      final details = find.widgetWithIcon(IconButton, Icons.info_outline_rounded);
+      final ping = find.widgetWithText(Tooltip, t.pages.proxies.delay.value(delay: 10456));
+      final value = find.text(t.pages.proxies.delay.value(delay: 10456));
+      expect(value, findsOneWidget);
+      expect(tester.renderObject<RenderParagraph>(value).didExceedMaxLines, isFalse);
+      expect(tester.getRect(ping).overlaps(tester.getRect(details)), isFalse);
+      expect(tester.getRect(ping).contains(tester.getCenter(value)), isTrue);
+      expect(tester.getSize(details).shortestSide, greaterThanOrEqualTo(44));
+      expect(find.bySemanticsLabel(t.pages.proxies.serverDetails), findsOneWidget);
+
+      await tester.tap(name);
+      await tester.longPress(name);
+      await tester.tap(ping);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(selected, 1);
+      expect(dialogs.opened, ['Singapore', 'Singapore']);
+      expect(repository.tested, ['Singapore']);
+
+      // The row, meter and details are separate keyboard focus stops.
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(dialogs.opened, ['Singapore', 'Singapore', 'Singapore']);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const ProxiesOverviewPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final groupTest = find.widgetWithIcon(IconButton, Icons.bolt_rounded);
+      expect(tester.getRect(groupTest).bottom, lessThan(tester.getRect(ping).top));
+      expect(tester.renderObject<RenderParagraph>(value).didExceedMaxLines, isFalse);
+      await tester.tap(groupTest);
+      await tester.pump();
+      expect(repository.tested, ['Singapore', 'select']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final running in [true, false]) {
+    testWidgets('an empty proxy list opens the profiles sheet (running: $running)', (tester) async {
+      await open(tester, running: running);
+      if (running) await stream(tester, [], selected: '');
+      final t = container.read(translationsProvider).requireValue;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: ProxiesOverviewPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(running ? t.pages.proxies.empty : t.pages.proxies.connectToSeeProxies), findsOneWidget);
+      await tester.tap(find.text(t.pages.profiles.openProfiles));
+      expect(profilesSheet.opened, 1);
+    });
+  }
 
   testWidgets('clearing the used marks asks the core', (tester) async {
     await open(tester);

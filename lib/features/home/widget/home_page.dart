@@ -12,6 +12,7 @@ import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
+import 'package:hiddify/features/connection/data/connection_data_providers.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/widget/connection_button.dart';
 import 'package:hiddify/features/home/widget/local_proxy_hint.dart';
@@ -303,6 +304,7 @@ class _AuroraShortcuts extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
+    final mode = ref.watch(appliedServiceModeProvider) ?? ref.watch(ConfigOptions.serviceMode);
     final style = FilledButton.styleFrom(
       shape: const StadiumBorder(),
       minimumSize: const Size(0, BlizzardMetrics.minimumTarget),
@@ -316,7 +318,7 @@ class _AuroraShortcuts extends ConsumerWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        if (ref.watch(ConfigOptions.serviceMode) == ServiceMode.proxy)
+        if (mode == ServiceMode.proxy)
           FilledButton.tonal(
             style: style,
             onPressed: () => ref.read(dialogNotifierProvider.notifier).showLocalProxy(),

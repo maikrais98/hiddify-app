@@ -331,29 +331,30 @@ class KeepTopNotifier extends _$KeepTopNotifier with AppLogger {
 
   /// Asks how many of [profile]'s [count] proxies run, the fastest, or which ones, and applies the
   /// answer; one already running stays chosen. Nothing changes when the dialog is dismissed.
-  Future<void> choose(ProfileEntity profile, int count) async {
+  Future<void> choose(ProfileEntity profile, int count, {KeepTopStep initialStep = KeepTopStep.overview}) async {
     final current = profile.keepTop;
+    final initialCount = count > 0 ? min(keepTopDefault, count) : keepTopDefault;
+    final available = await countries(profile);
     final choice = await ref
         .read(dialogNotifierProvider.notifier)
-        .showKeepTop(
-          count: count,
-          keep: current == keepTopAnswering || (current > 0 && current < count) ? current : keepTopDefault,
-          quick: profile.userOverride?.keepTopQuick ?? true,
-          firstFound: profile.userOverride?.keepTopFirstFound ?? false,
-          countries: profile.userOverride?.keepTopCountries ?? const [],
-          available: await countries(profile),
+        .show<KeepTopChoice>(
+          KeepTopDialog(
+            count: count,
+            keep: current == keepTopAnswering || current == -1 || (current > 0 && current <= count)
+                ? current
+                : initialCount,
+            quick: profile.userOverride?.keepTopQuick ?? true,
+            firstFound: profile.userOverride?.keepTopFirstFound ?? false,
+            countries: profile.userOverride?.keepTopCountries ?? const [],
+            available: available,
+            initialStep: initialStep,
+          ),
         );
     if (choice == null) return;
     if (choice.keep == KeepTopDialog.pickByHand) {
       await pick(profile);
     } else {
-      await set(
-        profile,
-        choice.keep,
-        quick: choice.quick,
-        firstFound: choice.firstFound,
-        countries: choice.countries,
-      );
+      await set(profile, choice.keep, quick: choice.quick, firstFound: choice.firstFound, countries: choice.countries);
     }
   }
 

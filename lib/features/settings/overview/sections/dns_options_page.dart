@@ -22,6 +22,8 @@ class DnsOptionsPage extends HookConsumerWidget {
             icon: Icons.vpn_lock_rounded,
             preferences: ref.watch(ConfigOptions.remoteDnsAddress.notifier),
             title: t.pages.settings.dns.remoteDns,
+            presentValue: _serverLabel,
+            validateInput: _hasAddress,
           ),
           ChoicePreferenceWidget(
             selected: ref.watch(ConfigOptions.remoteDnsDomainStrategy),
@@ -42,6 +44,8 @@ class DnsOptionsPage extends HookConsumerWidget {
             icon: Icons.public_rounded,
             value: ref.watch(ConfigOptions.directDnsAddress),
             preferences: ref.watch(ConfigOptions.directDnsAddress.notifier),
+            presentValue: _serverLabel,
+            validateInput: _hasAddress,
           ),
           ChoicePreferenceWidget(
             selected: ref.watch(ConfigOptions.directDnsDomainStrategy),
@@ -60,5 +64,12 @@ class DnsOptionsPage extends HookConsumerWidget {
         ],
       ),
     );
+  }
+
+  static bool _hasAddress(String value) => value.trim().isNotEmpty;
+
+  static String _serverLabel(String address) {
+    final uri = Uri.tryParse(address);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? uri.host : address;
   }
 }

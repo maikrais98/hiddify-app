@@ -172,11 +172,17 @@ deletion dialog labels its confirmation button Delete.
 - The schema and its migrations: [lib/core/db/README.md](../lib/core/db/README.md).
 
 On iOS, Luma registers both the luma:// and hiddify:// profile links. Both use the same import confirmation and source handling.
+The first-run redirect in `RoutingConfigNotifier` carries the complete import link through
+Intro as one encoded parameter and passes it to the same confirmation after onboarding.
 
 The compact Aurora profile sheet places sorting beside the title and subscription refresh below
 the list. Add Profile presents Clipboard, File, QR and Manual before Free and Help. The Manual
 row describes both subscription links and proxy setup. `AddProfileManual` keeps the submit
-button outside the scrolling fields. After validation it scrolls to the first invalid field
-once the error text has been laid out, including when the keyboard is open.
+button outside the scrolling fields, shows a scroll indicator with large text, and explains
+how to correct an incomplete subscription link. After validation it scrolls to the first
+invalid field once the error text has been laid out, including when the keyboard is open.
+
+`ProfilesModal` keeps its list open under the mobile profile editor and delete confirmation.
+If the last profile is deleted, it offers Add profile in the empty list.
 
 The profile editor keeps the protocol search in view and shows protocols in a wrapping list at larger text sizes. Update progress and the duplicate, invalid and remove-inactive confirmations use the Aurora modal surface when available.

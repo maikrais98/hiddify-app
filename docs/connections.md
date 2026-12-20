@@ -52,6 +52,7 @@ The page's search box also names the site to test: the route button in the box, 
 it holds. A search that matches no connection offers the test ("No connection to X right now").
 The result is a card above the list (`RouteTestCard`), with a close button; its app field tests the
 same site again as that program's connection.
+In Proxy mode the card explains that the prediction covers requests apps send to the proxy.
 
 `RouteTestNotifier.test(target, process:)` → `TestRoute`. The target is a domain, an IP address, host:port or
 a link; the port is 443 unless the target names one (80 for `http://`). The optional app field

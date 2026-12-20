@@ -35,6 +35,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
     this.showPing = true,
     this.testing = false,
     this.quiet = false,
+    this.showDetailsButton = false,
   });
 
   final OutboundInfo proxy;
@@ -56,6 +57,9 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
   /// asked for a frame at each refresh of the screen, and with a row or two changing every
   /// second the page drew frames without a pause for as long as the pick ran.
   final bool quiet;
+
+  /// The server list exposes details as a separate focusable action.
+  final bool showDetailsButton;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -112,7 +116,52 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
           : _ping(context, state, style, colors, t, arrived: arrived, still: still),
     );
 
-    final tile = ListTile(
+    void showDetails() => ref.read(dialogNotifierProvider.notifier).showProxyInfo(outboundInfo: proxy);
+    final delayControl = showPing
+        ? Semantics(
+            container: testable,
+            button: testable,
+            label: testable ? t.pages.proxies.testDelay : null,
+            value: switch ((testing, state)) {
+              (true, _) || (_, ProxyRowState.untested) => t.pages.proxies.delay.testing,
+              (_, ProxyRowState.ready) => t.pages.proxies.delay.result(delay: proxy.urlTestDelay),
+              (_, ProxyRowState.pingFailed) => t.pages.proxies.delay.timeout,
+              (_, ProxyRowState.resting) when ConnectionConst.isValidDelay(_lastDelay) =>
+                '${t.pages.proxies.status.resting}, ${t.pages.proxies.delay.result(delay: _lastDelay)}',
+              (_, ProxyRowState.resting) => t.pages.proxies.status.resting,
+              _ => null,
+            },
+            child: Tooltip(
+              message: testable ? t.pages.proxies.testDelay : '',
+              excludeFromSemantics: true,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(BlizzardRadii.control),
+                onTap: testable ? () => ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxy.tag) : null,
+                onLongPress: testable && !proxy.uploadTesting && !proxy.uploadQueued
+                    ? () => ref.read(proxiesOverviewNotifierProvider.notifier).uploadTest(proxy.tag)
+                    : null,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: showDetailsButton ? _pingColumnMinimum : BlizzardMetrics.minimumTarget,
+                    minHeight: BlizzardMetrics.minimumTarget,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Align(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: ExcludeSemantics(
+                        child: still ? ping : _switching(ping, const Duration(milliseconds: 250)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
+    Widget tile(Widget? trailing) => ListTile(
+      contentPadding: showDetailsButton ? const EdgeInsetsDirectional.only(start: 8) : null,
       title: Text(
         proxy.displayName(t),
         overflow: TextOverflow.ellipsis,
@@ -207,53 +256,73 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
             ),
         ],
       ),
-      trailing: showPing
-          ? Semantics(
-              button: testable,
-              label: t.pages.proxies.testDelay,
-              value: switch ((testing, state)) {
-                (true, _) || (_, ProxyRowState.untested) => t.pages.proxies.delay.testing,
-                (_, ProxyRowState.ready) => t.pages.proxies.delay.result(delay: proxy.urlTestDelay),
-                (_, ProxyRowState.pingFailed) => t.pages.proxies.delay.timeout,
-                (_, ProxyRowState.resting) when ConnectionConst.isValidDelay(_lastDelay) =>
-                  '${t.pages.proxies.status.resting}, ${t.pages.proxies.delay.result(delay: _lastDelay)}',
-                (_, ProxyRowState.resting) => t.pages.proxies.status.resting,
-                _ => null,
-              },
-              child: BlizzardTooltip(
-                message: t.pages.proxies.testDelay,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(BlizzardRadii.control),
-                  onTap: testable ? () => ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxy.tag) : null,
-                  onLongPress: testable && !proxy.uploadTesting && !proxy.uploadQueued
-                      ? () => ref.read(proxiesOverviewNotifierProvider.notifier).uploadTest(proxy.tag)
-                      : null,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: BlizzardMetrics.minimumTarget,
-                      minHeight: BlizzardMetrics.minimumTarget,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Align(
-                        widthFactor: 1,
-                        heightFactor: 1,
-                        child: still ? ping : _switching(ping, const Duration(milliseconds: 250)),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : null,
+      trailing: trailing,
       selected: selected,
-      selectedTileColor: theme.colorScheme.primaryContainer,
+      selectedTileColor: showDetailsButton ? Colors.transparent : theme.colorScheme.primaryContainer,
       onTap: onTap,
-      onLongPress: () async => await ref.read(dialogNotifierProvider.notifier).showProxyInfo(outboundInfo: proxy),
+      onLongPress: showDetails,
       horizontalTitleGap: 4,
     );
-    return _Quiet(quiet: still, child: tile);
+    if (!showDetailsButton) return _Quiet(quiet: still, child: tile(delayControl));
+
+    final details = Semantics(
+      label: t.pages.proxies.serverDetails,
+      child: TooltipTheme(
+        data: const TooltipThemeData(excludeFromSemantics: true),
+        child: IconButton(
+          tooltip: t.pages.proxies.serverDetails,
+          icon: const Icon(Icons.info_outline_rounded, size: 20),
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(BlizzardMetrics.minimumTarget),
+            minimumSize: const Size.square(BlizzardMetrics.minimumTarget),
+            visualDensity: VisualDensity.standard,
+          ),
+          onPressed: showDetails,
+        ),
+      ),
+    );
+    return _Quiet(
+      quiet: still,
+      child: Material(
+        color: selected ? theme.colorScheme.primaryContainer : Colors.transparent,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (stackActions(MediaQuery.textScalerOf(context), constraints.maxWidth)) {
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(child: tile(null)),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [if (delayControl != null) delayControl, const Gap(8), details],
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: tile(delayControl)),
+                const Gap(8),
+                details,
+                const Gap(12),
+              ],
+            );
+          },
+        ),
+      ),
+    );
   }
+
+  /// Keep the full-width name area when large text makes the meter and details wider.
+  static bool stackActions(TextScaler scaler, double width) => width < 400 && scaler.scale(13) > 20;
+
+  static const _pingColumnMinimum = 74.0;
+
+  String _delayText(Translations t, int delay) =>
+      showDetailsButton ? t.pages.proxies.delay.value(delay: delay) : delay.toString();
 
   Widget _ping(
     BuildContext context,
@@ -277,7 +346,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
     return switch (state) {
       ProxyRowState.ready => pop(
         number
-            ? _PingNumber(delay, color: delayColor(context, delay))
+            ? _PingNumber(_delayText(t, delay), color: delayColor(context, delay))
             : _Signal(_SignalBars.lit(delayColor(context, delay), bars: delay < 300 ? 3 : (delay < 800 ? 2 : 1))),
         450.ms,
       ),
@@ -296,7 +365,10 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (ConnectionConst.isValidDelay(_lastDelay))
-              Opacity(opacity: .55, child: _PingNumber(_lastDelay, color: delayColor(context, _lastDelay)))
+              Opacity(
+                opacity: .55,
+                child: _PingNumber(_delayText(t, _lastDelay), color: delayColor(context, _lastDelay)),
+              )
             else if (delay >= ConnectionConst.maxDelay)
               Opacity(opacity: .55, child: Icon(Icons.close_rounded, size: 16, color: colors.red)),
             const Gap(6),
@@ -309,7 +381,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
       // number style: the last ping stays, faded, while the flag wears the badge
       ProxyRowState.reconnecting when number =>
         delay > 0 && delay < 65535
-            ? Opacity(opacity: .4, child: _PingNumber(delay, color: delayColor(context, delay)))
+            ? Opacity(opacity: .4, child: _PingNumber(_delayText(t, delay), color: delayColor(context, delay)))
             : const SizedBox.shrink(),
       ProxyRowState.reconnecting => _Signal(_SignalBars.loading(colors.amber), badge: _Badge(colors.amber, null)),
       ProxyRowState.failed => pop(
@@ -408,15 +480,15 @@ Widget _spinning(Widget child) => _Looping(
   builder: (t) => Transform.rotate(angle: -t * 2 * pi, child: child),
 );
 
-/// The ping as a number, without "ms".
+/// The ping and its unit share one line.
 class _PingNumber extends StatelessWidget {
   const _PingNumber(this.delay, {required this.color});
-  final int delay;
+  final String delay;
   final Color color;
 
   @override
   Widget build(BuildContext context) => Text(
-    '$delay',
+    delay,
     textDirection: TextDirection.ltr,
     maxLines: 1,
     overflow: TextOverflow.ellipsis,

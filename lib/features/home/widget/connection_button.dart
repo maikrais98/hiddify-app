@@ -26,6 +26,7 @@ import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
 import 'package:hiddify/core/widget/unique_keys_layout.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/overview/chain_mode_icon.dart';
+import 'package:hiddify/features/connection/data/connection_data_providers.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
@@ -38,6 +39,7 @@ import 'package:hiddify/features/proxy/model/proxy_entity.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
 import 'package:hiddify/gen/assets.gen.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -136,23 +138,28 @@ class ConnectionButton extends HookConsumerWidget {
     });
 
     if (BlizzardPresentation.isActive(context)) {
-      final statusLabel = look == _Look.disconnected ? t.dialogs.keepTags.offlineTitle : label;
+      final ServiceMode mode = ref.watch(appliedServiceModeProvider) ?? ref.watch(ConfigOptions.serviceMode);
+      final proxyRunning = mode == ServiceMode.proxy && look == _Look.connected && !degraded && !hopPending;
+      final statusLabel = switch (look) {
+        _Look.disconnected => t.dialogs.keepTags.offlineTitle,
+        _ when proxyRunning => t.connection.proxyRunning,
+        _ => label,
+      };
       final action = switch (status) {
-        AsyncData(value: Disconnected(connectionFailure: _?)) || AsyncError() => t.errors.tryAgain,
+        AsyncData(value: Disconnected(connectionFailure: _?)) || AsyncError() => t.connection.retryConnection,
         AsyncData(value: Disconnected()) => t.connection.connect,
         AsyncData(value: Connecting() || Waiting()) => t.common.cancel,
         AsyncData(value: Connected() || NoAvailableProxies() || HotReloading()) => t.connection.disconnect,
         _ => label,
       };
       final state = switch (look) {
-        _Look.failed => 'error',
+        _Look.failed || _Look.noProxies => 'error',
         _Look.disconnected => 'disconnected',
         _Look.connecting || _Look.waiting => 'connecting',
-        _Look.connected || _Look.noProxies || _Look.hotReloading => 'connected',
+        _Look.connected || _Look.hotReloading => 'connected',
         _Look.disconnecting => 'disconnecting',
         _Look.loading => 'pending',
       };
-      final mode = ref.watch(ConfigOptions.serviceMode);
       final modeLabel = t.pages.settings.inbound.serviceMode;
       final theme = Theme.of(context);
       final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
@@ -183,15 +190,17 @@ class ConnectionButton extends HookConsumerWidget {
                     Text(
                       statusLabel,
                       textAlign: TextAlign.center,
-                      style: statusStyle?.copyWith(color: failure == null ? null : BlizzardPalette.error),
+                      style: statusStyle?.copyWith(color: state == 'error' ? BlizzardPalette.error : null),
                     ),
+                    if (proxyRunning)
+                      Text(t.connection.proxyModeHint, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
                     if (reason != null && reason != statusLabel)
                       Text(reason, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
                     if (onErrorDetails != null)
                       TextButton(onPressed: onErrorDetails, child: Text(t.connection.errorDetails))
                     else if (health != null)
                       TextButton(onPressed: showHealth, child: Text(h.title)),
-                    const ActiveProxyDelayIndicator(),
+                    if (look != _Look.noProxies) const ActiveProxyDelayIndicator(),
                     Wrap(
                       alignment: WrapAlignment.center,
                       children: [
@@ -203,7 +212,7 @@ class ConnectionButton extends HookConsumerWidget {
                           ),
                         if (health?.hopState == HealthState.ok && health?.chain == ChainType.extraSecurity)
                           TextButton(onPressed: showHealth, child: Text(chainName)),
-                        if (ref.watch(hasAnyProfileProvider).value == true)
+                        if (look != _Look.noProxies && ref.watch(hasAnyProfileProvider).value == true)
                           TextButton.icon(
                             onPressed: () => context.goNamed('autoSelect'),
                             icon: const BlizzardSystemSymbol(icon: Icons.auto_awesome_rounded, size: 16),
@@ -235,6 +244,11 @@ class ConnectionButton extends HookConsumerWidget {
           const Gap(BlizzardMetrics.connectionLabelGap),
           if (holdToStop)
             Text(t.pages.killSwitch.holdRoundButton, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium)
+          else if (look == _Look.noProxies)
+            TextButton(
+              onPressed: onTap,
+              child: Text(t.connection.disconnect, textAlign: TextAlign.center),
+            )
           else if (action.isNotEmpty)
             SizedBox(
               width: largeText ? double.infinity : 196,
@@ -249,6 +263,13 @@ class ConnectionButton extends HookConsumerWidget {
                 child: Text(action, textAlign: TextAlign.center),
               ),
             ),
+          if (look == _Look.noProxies) ...[
+            const Gap(BlizzardMetrics.connectionLabelGap),
+            FilledButton.tonal(
+              onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showProfilesOverview(),
+              child: Text(t.pages.profiles.openProfiles, textAlign: TextAlign.center),
+            ),
+          ],
         ],
       );
     }

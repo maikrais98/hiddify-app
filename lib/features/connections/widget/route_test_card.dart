@@ -3,8 +3,11 @@ import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
+import 'package:hiddify/features/connection/data/connection_data_providers.dart';
 import 'package:hiddify/features/connections/notifier/connections_notifier.dart';
+import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +27,8 @@ class RouteTestCard extends HookConsumerWidget {
     final c = t.pages.connections;
     final r = c.routeTest;
     final theme = Theme.of(context);
+    final ServiceMode mode = ref.watch(appliedServiceModeProvider) ?? ref.watch(ConfigOptions.serviceMode);
+    final proxyMode = mode == ServiceMode.proxy;
     // the program the connection comes from, for the rules by app; none when empty
     final app = useTextEditingController();
     final result = ref.watch(routeTestNotifierProvider);
@@ -51,6 +56,7 @@ class RouteTestCard extends HookConsumerWidget {
               ),
             ],
           ),
+          if (proxyMode) ...[Text(r.proxyModeNote, style: theme.textTheme.bodyMedium), const Gap(8)],
           TextField(
             controller: app,
             autocorrect: false,

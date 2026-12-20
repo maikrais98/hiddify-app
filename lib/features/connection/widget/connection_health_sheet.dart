@@ -87,7 +87,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
       _ when health.pick == HealthState.pending => (HealthState.pending, h.testing),
       _ when hopState == HealthState.failed => (HealthState.failed, h.hopFailed(chain: chainName)),
       _ when hopState == HealthState.pending => (HealthState.pending, h.hopPending(chain: chainName)),
-      _ => (HealthState.ok, h.allGood),
+      _ => (HealthState.ok, t.pages.proxies.delay.result(delay: health.server!.urlTestDelay)),
     };
 
     // The chain row stays while the chain is off, greyed, so its switch can turn it back on; with the

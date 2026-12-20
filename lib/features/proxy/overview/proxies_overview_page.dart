@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
+import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/adaptive_icon.dart';
@@ -39,7 +40,7 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
     // );
 
     final aurora = BlizzardPresentation.isActive(context);
-    final rowHeight = 80 + (MediaQuery.textScalerOf(context).scale(17) - 17).clamp(0.0, double.infinity) * 3;
+    final scaler = MediaQuery.textScalerOf(context);
     void testDelay() => ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxies.value?.tag ?? 'select');
     void showFilters() => showBlizzardDialog<void>(
       context: context,
@@ -54,102 +55,72 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
       }
     }
 
+    Widget emptyState({required bool running}) => Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(running ? t.pages.proxies.empty : t.pages.proxies.connectToSeeProxies, textAlign: TextAlign.center),
+            const Gap(12),
+            TextButton(
+              onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showProfilesOverview(),
+              child: Text(t.pages.profiles.openProfiles),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final actions = [
+      IconButton(
+        tooltip: t.pages.proxies.testDelay,
+        icon: const Icon(Icons.bolt_rounded),
+        onPressed: proxies.value?.items.isNotEmpty == true ? testDelay : null,
+      ),
+      _ProxiesMenu(
+        extra: [
+          MenuItemButton(
+            leadingIcon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
+            onPressed: showFilters,
+            child: Text(t.pages.proxies.filter.title),
+          ),
+          SubmenuButton(
+            leadingIcon: const Icon(Icons.import_export_rounded),
+            menuChildren: [
+              BlizzardPopupMenuSurface(
+                children: [
+                  for (final order in ProxiesSort.values)
+                    MenuItemButton(
+                      trailingIcon: order == sortBy ? const Icon(Icons.check_rounded) : null,
+                      onPressed: () => ref.read(proxiesSortNotifierProvider.notifier).update(order),
+                      child: Semantics(selected: order == sortBy, child: Text(order.present(t))),
+                    ),
+                ],
+              ),
+            ],
+            child: Text(t.pages.proxies.sort),
+          ),
+          const KeepTopAction(inMenu: true),
+          if (proxies.value?.items.isNotEmpty == true)
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.speed_rounded),
+              onPressed: speedTest,
+              child: Text(t.pages.proxies.speedTest.title),
+            ),
+        ],
+      ),
+    ];
+
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
         title: Text(t.pages.proxies.title),
         actions: [
-          if (aurora)
-            ...blizzardToolbarCircles([
-              IconButton(
-                tooltip: t.pages.proxies.testDelay,
-                icon: const Icon(Icons.bolt_rounded),
-                onPressed: testDelay,
-              ),
-              _ProxiesMenu(
-                extra: [
-                  MenuItemButton(
-                    leadingIcon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
-                    onPressed: showFilters,
-                    child: Text(t.pages.proxies.filter.title),
-                  ),
-                  SubmenuButton(
-                    leadingIcon: const Icon(Icons.import_export_rounded),
-                    menuChildren: [
-                      BlizzardPopupMenuSurface(
-                        children: [
-                          for (final order in ProxiesSort.values)
-                            MenuItemButton(
-                              trailingIcon: order == sortBy ? const Icon(Icons.check_rounded) : null,
-                              onPressed: () => ref.read(proxiesSortNotifierProvider.notifier).update(order),
-                              child: Semantics(selected: order == sortBy, child: Text(order.present(t))),
-                            ),
-                        ],
-                      ),
-                    ],
-                    child: Text(t.pages.proxies.sort),
-                  ),
-                  const KeepTopAction(inMenu: true),
-                  if (proxies.value != null)
-                    MenuItemButton(
-                      leadingIcon: const Icon(Icons.speed_rounded),
-                      onPressed: speedTest,
-                      child: Text(t.pages.proxies.speedTest.title),
-                    ),
-                ],
-              ),
-            ])
-          else
-            ...blizzardToolbarActions(context, [
-              const KeepTopAction(),
-              IconButton(
-                icon: Icon(filter.active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined),
-                tooltip: t.pages.proxies.filter.title,
-                onPressed: () => showBlizzardDialog<void>(
-                  context: context,
-                  builder: (_) => _FilterDialog(protocols: proxyProtocols(proxies.value?.items ?? const [])),
-                ),
-              ),
-              PopupMenuButton<ProxiesSort>(
-                initialValue: sortBy,
-                onSelected: ref.read(proxiesSortNotifierProvider.notifier).update,
-                icon: const Icon(Icons.import_export_rounded),
-                tooltip: t.pages.proxies.sort,
-                itemBuilder: (context) {
-                  return [...ProxiesSort.values.map((e) => PopupMenuItem(value: e, child: Text(e.present(t))))];
-                },
-              ),
-              // "Signal style" (off by default) shows pings as the signal instead of numbers; "Flag
-              // shows" opens its own short menu: the server's and the exit's country (the default), or one
-              const _ProxiesMenu(),
-            ]),
+          if (aurora) ...blizzardToolbarCircles(actions) else ...blizzardToolbarActions(context, actions),
           SizedBox(width: aurora ? BlizzardMetrics.screenMargin : BlizzardSpacing.s8),
         ],
       ),
-      floatingActionButton: aurora
-          ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                // the speed of the proxies listed: what it tests and the data it takes show first, and
-                // it starts from there
-                if (proxies.value != null)
-                  FloatingActionButton.small(
-                    heroTag: 'upload-test',
-                    onPressed: speedTest,
-                    tooltip: t.pages.proxies.speedTest.title,
-                    child: const Icon(Icons.speed_rounded),
-                  ),
-                const Gap(12),
-                FloatingActionButton(
-                  // the group shown: the main one, or a routing rule's
-                  onPressed: testDelay,
-                  tooltip: t.pages.proxies.testDelay,
-                  child: const Icon(Icons.bolt_rounded),
-                ),
-              ],
-            ),
       body: proxies.when(
         data: (group) => group != null
             ? LayoutBuilder(
@@ -157,6 +128,12 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                   final width = constraints.maxWidth;
                   // columns wide enough for a proxy's name: two on a usual window, more only when wider
                   final crossAxisCount = PlatformUtils.isMobile && width < 600 ? 1 : max(1, (width / 420).floor());
+                  final horizontalPadding = aurora ? BlizzardMetrics.screenMargin * 2 : 0.0;
+                  final tileWidth = (width - horizontalPadding) / crossAxisCount;
+                  final rowHeight =
+                      80 +
+                      (scaler.scale(17) - 17).clamp(0.0, double.infinity) * 3 +
+                      (ProxyTile.stackActions(scaler, tileWidth) ? BlizzardMetrics.minimumTarget : 0);
                   // the proxies in use, then, folded, the ones keep top left at rest
                   final inUse = filter.apply(
                     group.items.where((e) => !e.resting).toList(),
@@ -192,6 +169,7 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                           // a pick goes through hundreds of proxies, a row or two change every second:
                           // their values change in place, nothing pops or loops
                           quiet: group.keepTopPicking,
+                          showDetailsButton: true,
                           // selecting one at rest loads it and tests it
                           onTap: () async {
                             await ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(group.tag, proxy.tag);
@@ -215,7 +193,9 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                             onShow: ref.read(proxiesOverviewNotifierProvider.notifier).showGroup,
                           ),
                         ),
-                      if (filter.active && inUse.isEmpty && resting.isEmpty)
+                      if (group.items.isEmpty)
+                        SliverFillRemaining(hasScrollBody: false, child: emptyState(running: true))
+                      else if (filter.active && inUse.isEmpty && resting.isEmpty)
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: const EdgeInsets.all(24),
@@ -224,11 +204,11 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                         ),
                       // under the proxies that run; over the ones still being tested, none of which
                       // is kept yet
-                      if (group.keepTopPicking) ...[
+                      if (group.items.isNotEmpty && group.keepTopPicking) ...[
                         keepTop,
                         const SliverPadding(padding: EdgeInsets.only(top: 12)),
                         grid(inUse),
-                      ] else ...[
+                      ] else if (group.items.isNotEmpty) ...[
                         grid(inUse),
                         keepTop,
                       ],
@@ -242,21 +222,13 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                         ),
                         if (showResting) grid(resting),
                       ],
-                      // room for the buttons over the list's end
-                      const SliverPadding(padding: EdgeInsets.only(bottom: 140)),
+                      if (group.items.isNotEmpty)
+                        const SliverPadding(padding: EdgeInsets.only(bottom: BlizzardSpacing.s8)),
                     ],
                   );
                 },
               )
-            : Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    ref.watch(serviceRunningProvider) ? t.pages.proxies.empty : t.pages.proxies.connectToSeeProxies,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
+            : emptyState(running: ref.watch(serviceRunningProvider)),
         error: (error, stackTrace) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

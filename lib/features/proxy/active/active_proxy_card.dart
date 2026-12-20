@@ -55,8 +55,11 @@ class ActiveProxyFooter extends HookConsumerWidget with InfraLogger {
     // a held card with an empty IP shows "Unknown IP" under Connecting… (#2395).
     // Only hold across a Connected→Disconnected blip (e.g. resume).
     final clearCard =
-        connectionState is Disconnecting || connectionState is Disconnected || connectionState is Connecting;
-    final live = connectionState.isRunning && activeCard != null;
+        connectionState is Disconnecting ||
+        connectionState is Disconnected ||
+        connectionState is Connecting ||
+        connectionState is NoAvailableProxies;
+    final live = !clearCard && connectionState.isRunning && activeCard != null;
     ActiveProxyCardData? card;
     if (live) {
       heldCard.value = activeCard;

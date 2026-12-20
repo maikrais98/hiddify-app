@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/utils/proxy_secret.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/core/widget/shimmer_skeleton.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
@@ -1088,27 +1090,41 @@ class LanSharingQrDialog extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final theme = Theme.of(context);
-    // One lookup per opening. The time limit keeps a core that never answers from leaving the
-    // dialog loading forever.
+    final attempt = useState(0);
     final lookup = useFuture(
-      useMemoized(() => _findLanIp(ref).timeout(const Duration(seconds: 10), onTimeout: () => null)),
+      useMemoized(() => _findLanIp(ref).timeout(const Duration(seconds: 10), onTimeout: () => null), [attempt.value]),
+      preserveState: false,
     );
-    // Null while the lookup runs. A lookup that ends without an address gets 127.0.0.1, the same
-    // answer the core gives when this device has no local network.
-    final ip = lookup.connectionState == ConnectionState.done ? (lookup.data ?? InternetAddress.loopbackIPv4) : null;
+    final loading = lookup.connectionState != ConnectionState.done;
+    final ip = lookup.data;
     // the network has a port of its own, apart from this device's
     final port = ref.watch(ConfigOptions.lanSharingPort);
     final secret = ref.watch(ConfigOptions.lanSharingPassword);
     final shared = ref.watch(ConfigOptions.allowConnectionFromLan);
     Future<void> turnOn() => ref.read(ConfigOptions.allowConnectionFromLan.notifier).update(true);
     // The device that scans would reach itself at 127.0.0.1, so that gets no code and no link.
-    final host = ip == null || ip.isLoopback ? null : ip.address;
+    final host = loading || ip == null || ip.isLoopback ? null : ip.address;
     const name = QrCodeDialogConst.lanProfileName;
     final link = host == null ? null : 'socks://${_userInfo(secret)}$host:$port#$name';
+    final qrText = t.dialogs.qrCode;
+    final lookupStatus = loading
+        ? t.pages.proxies.checkingIp
+        : host == null
+        ? qrText.noLocalNetwork
+        : '${qrText.ip}: $host';
 
     final content = Column(
       children: [
-        if (link != null) _QrCode('#profile-title: $name\n$link') else _QrPlaceholder(loading: ip == null),
+        Semantics(
+          key: const ValueKey('lan_lookup_status'),
+          container: true,
+          explicitChildNodes: true,
+          liveRegion: shared,
+          label: shared ? lookupStatus : null,
+          child: link != null
+              ? _QrCode('#profile-title: $name\n$link', key: const ValueKey('lan_sharing_qr'))
+              : _QrPlaceholder(loading: loading, onRetry: shared ? () => attempt.value++ : null),
+        ),
         const Gap(10),
         Text(
           t.dialogs.qrCode.lanLine,
@@ -1118,7 +1134,8 @@ class LanSharingQrDialog extends HookConsumerWidget {
         const Gap(14),
         _ProxyFields(
           hostLabel: t.dialogs.qrCode.ip,
-          host: ip?.address,
+          host: host,
+          hostLoading: loading,
           port: port,
           onPortSaved: ref.read(ConfigOptions.lanSharingPort.notifier).update,
           // one the user removed in the settings leaves the port open to the whole network
@@ -1268,12 +1285,18 @@ class _CopyLinkButton extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final text = ref.watch(translationsProvider).requireValue.dialogs.localProxy;
+    final t = ref.watch(translationsProvider).requireValue;
+    final text = t.dialogs.localProxy;
     final copied = _useCopiedFlag();
     final links = this.links;
-    void copy(String value) {
-      Clipboard.setData(ClipboardData(text: value));
-      copied.show();
+    final notifications = ref.read(inAppNotificationControllerProvider);
+    Future<void> copy(String value) async {
+      try {
+        await Clipboard.setData(ClipboardData(text: value));
+        if (context.mounted) copied.show();
+      } on PlatformException {
+        notifications.showErrorToast(t.common.msg.export.clipboard.failure);
+      }
     }
 
     return BlizzardMenuAnchor(
@@ -1299,7 +1322,7 @@ class _CopyLinkButton extends HookConsumerWidget {
   }
 }
 
-/// The copyable values of a proxy: [host] (null while it is looked up) and [port], then the user
+/// The copyable values of a proxy: [host] (null until a usable address arrives) and [port], then the user
 /// and [password], or, while no password is asked ([password] null), a warning with [onSetPassword].
 /// The port and the password are edited in place; the password is seen only while edited. While it
 /// is edited, [onRemovePassword], when given, stops asking for it.
@@ -1311,11 +1334,13 @@ class _ProxyFields extends HookConsumerWidget {
     required this.onPortSaved,
     required this.password,
     required this.onSetPassword,
+    this.hostLoading = false,
     this.onRemovePassword,
   });
 
   final String hostLabel;
   final String? host;
+  final bool hostLoading;
   final int port;
   final Future<void> Function(int) onPortSaved;
   final String? password;
@@ -1381,55 +1406,56 @@ class _ProxyFields extends HookConsumerWidget {
       );
     }
 
+    final field = editing.value;
+    final fields = field != null
+        ? editor(field)
+        : Column(
+            children: [
+              pair(
+                _CopyTile(
+                  label: hostLabel,
+                  value: host != null
+                      ? _Value(host)
+                      : hostLoading
+                      ? const SizedBox(
+                          height: 24,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ShimmerSkeleton(width: 96, height: 16),
+                          ),
+                        )
+                      : const _Value('—'),
+                  copyText: host,
+                ),
+                _CopyTile(
+                  label: t.dialogs.qrCode.port,
+                  value: _Value('$port'),
+                  copyText: '$port',
+                  action: edit(_Field.port),
+                ),
+                expandFirst: true,
+              ),
+              const Gap(8),
+              if (password == null)
+                _NoPasswordBar(text.noPassword, action: text.setPassword, onAction: onSetPassword)
+              else
+                pair(
+                  _CopyTile(label: t.dialogs.qrCode.username, value: const _Value(username), copyText: username),
+                  _CopyTile(
+                    label: t.dialogs.qrCode.password,
+                    value: const _Value('••••••••'),
+                    copyText: password,
+                    action: edit(_Field.password),
+                  ),
+                ),
+            ],
+          );
+    if (BlizzardEnvironment.reduceMotionOf(context)) return fields;
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
-      child: Column(
-        children: [
-          if (editing.value == _Field.port)
-            editor(_Field.port)
-          else
-            pair(
-              _CopyTile(
-                label: hostLabel,
-                value: host != null
-                    ? _Value(host)
-                    // Held at the text's line height so the tile keeps its height once the IP lands.
-                    : const SizedBox(
-                        height: 24,
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: ShimmerSkeleton(width: 96, height: 16),
-                        ),
-                      ),
-                copyText: host,
-              ),
-              _CopyTile(
-                label: t.dialogs.qrCode.port,
-                value: _Value('$port'),
-                copyText: '$port',
-                action: edit(_Field.port),
-              ),
-              expandFirst: true,
-            ),
-          const Gap(8),
-          if (password == null)
-            _NoPasswordBar(text.noPassword, action: text.setPassword, onAction: onSetPassword)
-          else if (editing.value == _Field.password)
-            editor(_Field.password)
-          else
-            pair(
-              _CopyTile(label: t.dialogs.qrCode.username, value: const _Value(username), copyText: username),
-              _CopyTile(
-                label: t.dialogs.qrCode.password,
-                value: const _Value('••••••••'),
-                copyText: password,
-                action: edit(_Field.password),
-              ),
-            ),
-        ],
-      ),
+      child: fields,
     );
   }
 }
@@ -1482,7 +1508,8 @@ class _FieldEditor extends HookWidget {
     final value = controller.text.trim();
     final error = validate(value);
     void save() {
-      if (error == null) onSave(value);
+      final current = controller.text.trim();
+      if (validate(current) == null) onSave(current);
     }
 
     final border = OutlineInputBorder(
@@ -1661,7 +1688,7 @@ Future<InternetAddress?> _findLanIp(WidgetRef ref) async {
 }
 
 class _QrCode extends HookConsumerWidget {
-  const _QrCode(this.data, {this.size = QrCodeDialogConst.qrBoxSize, this.maxSize});
+  const _QrCode(this.data, {super.key, this.size = QrCodeDialogConst.qrBoxSize, this.maxSize});
 
   final String data;
   final double size;
@@ -1680,9 +1707,9 @@ class _QrCode extends HookConsumerWidget {
   /// The widest a dense code grows.
   static const _maxBox = 344.0;
 
-  /// The white margin a scanner needs around the code is four modules, kept between these.
+  /// The white margin is at least four modules, with extra space on a dense code.
   static const _minQuiet = 12.0;
-  static const _maxQuiet = 16.0;
+  static const _quietModules = 4;
 
   /// Up to this version a code without a logo keeps the medium error correction; a denser one has
   /// the lowest, which makes it a smaller code with larger modules. On a screen little is lost.
@@ -1740,13 +1767,17 @@ class _QrCode extends HookConsumerWidget {
     // device pixels, and the box is the modules and the quiet zone around them, nothing more.
     final n = image.moduleCount;
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    double moduleIn(double width) => ((width - 2 * _minQuiet) / n * pixelRatio).floorToDouble() / pixelRatio;
+    double moduleIn(double width) {
+      final module = math.min((width - 2 * _minQuiet) / n, width / (n + 2 * _quietModules));
+      return (module * pixelRatio).floorToDouble() / pixelRatio;
+    }
+
     final room = (maxSize == null || maxSize! < size ? size : maxSize!).clamp(size, _maxBox < size ? size : _maxBox);
     var module = moduleIn(size);
     // a dense code takes the room there is, up to modules a camera reads with ease
     if (module < _module) module = moduleIn(room).clamp(module, _module);
     if (module <= 0) module = (size - 2 * _minQuiet) / n; // more modules than pixels: as it comes
-    final quiet = (4 * module).clamp(_minQuiet, _maxQuiet);
+    final quiet = math.max(_quietModules * module, _minQuiet);
     final box = n * module + 2 * quiet;
     final logoSize = (box * 0.21).clamp(36.0, 44.0);
 
@@ -1834,9 +1865,10 @@ class _QrPainter extends CustomPainter {
 
 /// Holds the QR code's place, at its size: loading, or saying there's no local network to share on.
 class _QrPlaceholder extends ConsumerWidget {
-  const _QrPlaceholder({required this.loading});
+  const _QrPlaceholder({required this.loading, this.onRetry});
 
   final bool loading;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1845,7 +1877,7 @@ class _QrPlaceholder extends ConsumerWidget {
 
     return Container(
       width: QrCodeDialogConst.qrBoxSize,
-      height: QrCodeDialogConst.qrBoxSize,
+      constraints: const BoxConstraints(minHeight: QrCodeDialogConst.qrBoxSize),
       alignment: Alignment.center,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1860,6 +1892,20 @@ class _QrPlaceholder extends ConsumerWidget {
                 Icon(Icons.wifi_off_rounded, size: 44, color: theme.colorScheme.onSurfaceVariant),
                 const Gap(10),
                 Text(t.dialogs.qrCode.noLocalNetwork, style: theme.textTheme.titleSmall, textAlign: TextAlign.center),
+                const Gap(8),
+                Text(
+                  t.dialogs.qrCode.noLocalNetworkHint,
+                  style: theme.textTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+                if (onRetry != null) ...[
+                  const Gap(8),
+                  TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                    onPressed: onRetry,
+                    child: Text(t.connection.health.retry, textAlign: TextAlign.center),
+                  ),
+                ],
               ],
             ),
     );
@@ -2016,7 +2062,8 @@ class _CopiedSwap extends ConsumerWidget {
     final theme = Theme.of(context);
     // M3 has no success color role; these greens stay readable on light and dark surfaces.
     final green = theme.brightness == Brightness.dark ? Colors.green.shade300 : Colors.green.shade800;
-    const duration = Duration(milliseconds: 200);
+    final reduceMotion = BlizzardEnvironment.reduceMotionOf(context);
+    final duration = reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
 
     // The hidden text is still laid out to hold the size, so keep it out of hit tests and semantics.
     Widget slot(Widget child, {required bool visible, required Offset hiddenOffset}) => IgnorePointer(

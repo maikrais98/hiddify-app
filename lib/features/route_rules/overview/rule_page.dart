@@ -52,6 +52,17 @@ class RulePage extends HookConsumerWidget {
       final hide = Timer(const Duration(milliseconds: 2500), () => locked.value = false);
       return hide.cancel;
     }, [locked.value, shakes.value]);
+    Future<void> duplicate() async {
+      final order = await ref
+          .read(rulesNotifierProvider.notifier)
+          .duplicateRule(ruleListOrder!, builtinName: builtin!.present(t, region));
+      if (!context.mounted) return;
+      ref.read(inAppNotificationControllerProvider).showSuccessToast(t.pages.settings.routing.routeRule.duplicated);
+      context.pushReplacementNamed('rule', pathParameters: {'orderId': order.toString()});
+    }
+
+    final duplicateLabel = t.pages.settings.routing.routeRule.duplicate;
+    final compactActions = MediaQuery.textScalerOf(context).scale(14) >= 21;
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
@@ -59,21 +70,10 @@ class RulePage extends HookConsumerWidget {
           readOnly ? t.pages.settings.routing.builtinRules.tag : t.pages.settings.routing.routeRule.rule.title,
         ),
         actions: [
-          if (readOnly)
-            TextButton.icon(
-              onPressed: () async {
-                final order = await ref
-                    .read(rulesNotifierProvider.notifier)
-                    .duplicateRule(ruleListOrder!, builtinName: builtin.present(t, region));
-                if (!context.mounted) return;
-                ref
-                    .read(inAppNotificationControllerProvider)
-                    .showSuccessToast(t.pages.settings.routing.routeRule.duplicated);
-                context.pushReplacementNamed('rule', pathParameters: {'orderId': order.toString()});
-              },
-              icon: const Icon(Icons.copy_rounded),
-              label: Text(t.pages.settings.routing.routeRule.duplicate),
-            ),
+          if (readOnly && compactActions)
+            IconButton(tooltip: duplicateLabel, onPressed: duplicate, icon: const Icon(Icons.copy_rounded))
+          else if (readOnly)
+            TextButton.icon(onPressed: duplicate, icon: const Icon(Icons.copy_rounded), label: Text(duplicateLabel)),
           if (!readOnly)
             IconButton(
               onPressed: isRuleEdited
