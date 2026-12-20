@@ -1,0 +1,20 @@
+{
+  "schema": "blizzard-release-reference-approval/v1",
+  "decision": "publish-testflight",
+  "approval_label": "explicit OWNER APPROVAL",
+  "source_sha": "f5811554aeb4df75db451451d84fa47591c189bc",
+  "marketing_version": "0.1.0",
+  "minimum_build_number": 53,
+  "approver": {
+    "identity": "maikrais98",
+    "role": "owner",
+    "approval": "explicit",
+    "created_at": "2026-12-20T19:06:36Z"
+  },
+  "visual_acceptance": {
+    "status": "waived-by-owner",
+    "design_parity_claimed": false,
+    "reason": "Owner decision in BB thread thr_iayvg7rdkg, message 19446: «Да, выпустить f581155 после проверок». The internal TestFlight release is conditional on the release checks. Visual acceptance and VPN verification on physical iPhone are deferred until installation. evidence-sha256=cbf574a13795813810b7c7a3db5d980171c6379854703e2fc4bc0a65cb121a71."
+  },
+  "reference_scope": "Internal TestFlight delivery of Luma 0.1.0 build 53 only, source f5811554aeb4df75db451451d84fa47591c189bc, tree 52cd0d0ef765a03284d3a26cf0d964406945dc5a, reviewed branch fix/luma-53-ios-final, existing app and tester group. Requires a live App Store Connect build-number collision check, release checks, and the protected signing and upload environments. App Store submission is excluded."
+}
