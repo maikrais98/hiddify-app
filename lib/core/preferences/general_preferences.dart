@@ -155,6 +155,15 @@ abstract class Preferences {
   /// build joins it once and the user can still leave it.
   static final betaUpdatesJoinedBy = PreferencesNotifier.create<String, String>("beta_updates_joined_by", "");
 
+  static final orbitOrigin = PreferencesNotifier.create<String, String>('orbit_origin', 'RU/Moscow/37.613577');
+
+  static final design = PreferencesNotifier.create<LumaDesign, String>(
+    'luma_design',
+    LumaDesign.aurora,
+    mapFrom: LumaDesign.parse,
+    mapTo: (design) => design.name,
+  );
+
   /// Keeps the connect button still and stops the decorative loops, as the system's own reduce
   /// motion setting does: less CPU, and so battery, on a laptop or an old phone.
   static final menuStyle = PreferencesNotifier.create<BlizzardMenuStyle, String>(

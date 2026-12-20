@@ -27,11 +27,11 @@ import 'package:hiddify/features/route_rules/overview/generic_list_page.dart';
 import 'package:hiddify/features/route_rules/overview/package_names_page.dart';
 import 'package:hiddify/features/route_rules/overview/rule_page.dart';
 import 'package:hiddify/features/settings/overview/sections/advanced_page.dart';
+import 'package:hiddify/features/settings/overview/sections/auto_select_page.dart';
 import 'package:hiddify/features/settings/overview/sections/chain_options_page.dart';
 import 'package:hiddify/features/settings/overview/sections/dns_options_page.dart';
 import 'package:hiddify/features/settings/overview/sections/general_page.dart';
 import 'package:hiddify/features/settings/overview/sections/inbound_options_page.dart';
-import 'package:hiddify/features/settings/overview/sections/auto_select_page.dart';
 import 'package:hiddify/features/settings/overview/sections/routing_options_page.dart';
 import 'package:hiddify/features/settings/overview/sections/subscription_page.dart';
 import 'package:hiddify/features/settings/overview/sections/tls_tricks_page.dart';
@@ -151,6 +151,13 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                       pageBuilder: (_, state) =>
                           customTransition(TransitionType.fade, state.pageKey, const ProxiesOverviewPage()),
                     ),
+                    if (isMobileBreakpoint)
+                      GoRoute(
+                        name: 'mobileProfiles',
+                        path: 'profiles',
+                        pageBuilder: (_, state) =>
+                            customTransition(TransitionType.fade, state.pageKey, const ProfilesPage()),
+                      ),
                     GoRoute(
                       name: 'leakTest',
                       path: 'leak-test',

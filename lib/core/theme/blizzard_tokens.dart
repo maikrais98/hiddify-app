@@ -170,6 +170,34 @@ abstract final class BlizzardGlassMetrics {
   static const innerEdgeWidth = 0.6;
 }
 
+/// Art and semantic colors of the three compact iOS designs.
+enum LumaDesign {
+  aurora(
+    'assets/images/luma_aurora_reference.png',
+    BlizzardPalette.background,
+    BlizzardPalette.accent,
+    BlizzardPalette.surface,
+    BlizzardPalette.elevated,
+  ),
+  spectrum(
+    'assets/images/luma_spectrum.png',
+    Color(0xFF101010),
+    Color(0xFFFF74B8),
+    Color(0xFF1C1B1D),
+    Color(0xFF29282B),
+  ),
+  orbit('assets/images/luma_orbit.png', Color(0xFF03070A), Color(0xFF63F5AE), Color(0xFF0D191F), Color(0xFF17272E));
+
+  const LumaDesign(this.art, this.background, this.accent, this.panel, this.control);
+  final String art;
+  final Color background;
+  final Color accent;
+  final Color panel;
+  final Color control;
+
+  static LumaDesign parse(String raw) => values.firstWhere((v) => v.name == raw, orElse: () => aurora);
+}
+
 /// Saved appearance of Aurora menus, sheets and dialogs.
 enum BlizzardMenuStyle { glass, solid }
 

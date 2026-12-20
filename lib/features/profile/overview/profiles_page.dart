@@ -5,8 +5,12 @@ import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
+import 'package:hiddify/core/widget/blizzard/design_banner.dart';
+import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
@@ -36,10 +40,11 @@ class ProfilesPage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
+    final alternate = BlizzardEligibility.designOf(context) != LumaDesign.aurora;
     final asyncProfiles = ref.watch(profilesNotifierProvider);
 
     ref.listen(hasAnyProfileProvider, (_, next) {
-      if (next.value == false) {
+      if (!alternate && next.value == false) {
         context.goNamed('home');
       }
     });
@@ -73,20 +78,48 @@ class ProfilesPage extends HookConsumerWidget {
         icon: const Icon(Icons.add_rounded),
       ),
       body: asyncProfiles.when(
-        data: (data) => ReorderableListView.builder(
-          padding: const EdgeInsets.all(12).copyWith(bottom: 84),
-          buildDefaultDragHandles: false,
-          // onReorderItem reports newIndex already adjusted for the dragged item's removal
-          onReorderItem: (oldIndex, newIndex) =>
-              ref.read(profilesNotifierProvider.notifier).reorder(oldIndex, newIndex),
-          itemBuilder: (context, index) => Padding(
-            // the gap a separated list would put between items, kept on the item itself
-            key: ValueKey(data[index].id),
-            padding: EdgeInsets.only(bottom: index < data.length - 1 ? 12 : 0),
-            child: ProfileTile(profile: data[index], dragIndex: index),
-          ),
-          itemCount: data.length,
-        ),
+        data: (data) {
+          final current = data.where((profile) => profile.active).firstOrNull;
+          final info = current is RemoteProfileEntity ? current.subInfo : null;
+          final labels = t.pages.settings.general.design;
+          if (alternate && data.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: DesignBanner(
+                  caption: t.pages.profiles.title,
+                  title: labels.emptyProfiles,
+                  onTap: () => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(),
+                ),
+              ),
+            );
+          }
+          return ReorderableListView.builder(
+            header: alternate && current != null
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: DesignBanner(
+                      caption: info == null
+                          ? labels.activeProfile
+                          : ProfileSubscriptionInfo(info).remainingText(t, Theme.of(context)).$1,
+                      title: current.name,
+                    ),
+                  )
+                : null,
+            padding: const EdgeInsets.all(12).copyWith(bottom: 84),
+            buildDefaultDragHandles: false,
+            // onReorderItem reports newIndex already adjusted for the dragged item's removal
+            onReorderItem: (oldIndex, newIndex) =>
+                ref.read(profilesNotifierProvider.notifier).reorder(oldIndex, newIndex),
+            itemBuilder: (context, index) => Padding(
+              // the gap a separated list would put between items, kept on the item itself
+              key: ValueKey(data[index].id),
+              padding: EdgeInsets.only(bottom: index < data.length - 1 ? 12 : 0),
+              child: ProfileTile(profile: data[index], dragIndex: index),
+            ),
+            itemCount: data.length,
+          );
+        },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => Text(t.presentShortError(error)),
       ),

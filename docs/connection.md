@@ -88,10 +88,13 @@ offers **Check again**, which reads the system state without starting or stoppin
 `HiddifyCoreService.start` requires a confirmed VPN status before a start can proceed.
 
 On compact iOS with Aurora, Home puts the connection status and active profile around the glass
-connection control. `HomePage` keeps Add in the toolbar. With profiles, Leak Test sits beside Add
-and Quick Settings appears above the dock. Large text swaps these two actions so the settings
-stay in reach. Without profiles the toolbar shows Quick Settings and Add, and Home also offers
-Add Subscription. Proxy mode offers Manual instructions in `_AuroraShortcuts`.
+connection control. All three compact iOS designs keep Quick Settings and Add together in the
+`HomePage` toolbar. Without profiles Home also offers Add Subscription. With profiles,
+`_AuroraShortcuts` offers Leak Test and, in proxy mode, Manual instructions.
+`DesignConnection` uses the same connection actions, hold-to-stop protection and errors in
+Spectrum and Orbit. The shader in `assets/orbit/scene.frag` animates the wave or projects a
+spherical map. Reduce Motion, low power and the local motion setting pause animation.
+The map is an illustration of the endpoints, not evidence that a site is reachable.
 When the proxy is on, `ConnectionButton` identifies that mode and points users who want to
 connect Safari and other apps to VPN in Quick Settings.
 `appliedServiceModeProvider` reads the running session's configuration for Home and Route Test.

@@ -146,12 +146,15 @@ head start (hiddify-sing-box `server_affinity_grace_period`), unless the subscri
 The exit IP then stays while that server answers; when it does not, a reconnect is up to 10 s slower.
 Changing the Psiphon region drops the remembered server (the tunnel core's rule).
 
-## Aurora presentation on iOS
+## Compact iOS designs
 
 The default theme mode is Dark. Existing choices still support Light, System and Black.
-`BlizzardPresentation` applies Aurora to the compact iOS dark theme. The settings screen,
-navigation dock and shared sheets, menus and dialogs use Aurora materials. Setting subpages
-share the same dimmed backdrop. `QuickSettingsModal` keeps Customize available even when
+`BlizzardPresentation` applies the saved design to the compact iOS dark theme.
+`DesignPicker` in Settings and General stores `Preferences.design` locally. Aurora is the
+default. Spectrum and Orbit have their own accents, cards, Home scenes and four destinations.
+Selecting a design from light or black appearance enables dark mode. System retains automatic
+switching when already dark. Orbit adds a local route origin search in General. Changing the
+origin or design sends no configuration changes to the core. `QuickSettingsModal` keeps Customize available even when
 all optional rows are hidden. The service mode selector sits above the other controls and
 stacks its options at large text sizes. With Kill Switch enabled the VPN mode stays locked.
 Increase Contrast or Reduce Transparency selects opaque surfaces automatically. Low Power Mode pauses decorative

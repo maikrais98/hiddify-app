@@ -13,6 +13,7 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
@@ -30,6 +31,7 @@ import 'package:hiddify/features/connection/data/connection_data_providers.dart'
 import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/home/widget/design_connection.dart';
 import 'package:hiddify/features/home/widget/eclipse_button_painter.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
@@ -184,6 +186,89 @@ class ConnectionButton extends HookConsumerWidget {
       final reason = failure?.present(t).type;
       final showKillSwitch = ref.watch(ConfigOptions.killSwitch);
       final goal = ref.watch(ConfigOptions.defaultProxy);
+      final design = BlizzardEligibility.designOf(context);
+      final lens = _AuroraConnectionLens(
+        action: action,
+        state: state,
+        holdStatusChanges: holdStatusChanges,
+        stopLabel: t.connection.disconnect,
+        onTap: onTap,
+        onHold: onHold == null
+            ? null
+            : () {
+                if (ref.read(connectionNotifierProvider) == status && ref.read(ConfigOptions.killSwitchHoldToStop)) {
+                  onHold();
+                }
+              },
+      );
+      final details = <Widget>[
+        if (proxyRunning)
+          Text(t.connection.proxyModeHint, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+        if (reason != null && reason != statusLabel)
+          Text(reason, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+        if (onErrorDetails != null)
+          TextButton(onPressed: onErrorDetails, child: Text(t.connection.errorDetails))
+        else if (health != null)
+          TextButton(onPressed: showHealth, child: Text(h.title)),
+        if (design == LumaDesign.aurora && look != _Look.noProxies) const ActiveProxyDelayIndicator(),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            if (showKillSwitch)
+              TextButton.icon(
+                onPressed: () => context.goNamed('killSwitchOptions'),
+                icon: const BlizzardSystemSymbol(icon: Icons.shield_outlined, size: 16),
+                label: Text(t.pages.killSwitch.title, textAlign: TextAlign.center),
+              ),
+            if (health?.hopState == HealthState.ok && health?.chain == ChainType.extraSecurity)
+              TextButton(onPressed: showHealth, child: Text(chainName)),
+            if (look != _Look.noProxies && ref.watch(hasAnyProfileProvider).value == true)
+              TextButton.icon(
+                onPressed: () => context.goNamed('autoSelect'),
+                icon: const BlizzardSystemSymbol(icon: Icons.auto_awesome_rounded, size: 16),
+                label: Text(goal.present(t), textAlign: TextAlign.center),
+              ),
+          ],
+        ),
+      ];
+      if (design != LumaDesign.aurora) {
+        final orbit = design == LumaDesign.orbit;
+        return DesignConnection(
+          design: design,
+          status: '${mode.present(t)} · $statusLabel',
+          connected: look == _Look.connected && !degraded && !hopPending,
+          action: holdToStop
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    lens,
+                    Text(t.pages.killSwitch.holdRoundButton, textAlign: TextAlign.center),
+                  ],
+                )
+              : FilledButton.icon(
+                  key: const ValueKey('home_connection_button'),
+                  onPressed: onTap,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: orbit ? design.accent : const Color(0xFFFFF8EE),
+                    foregroundColor: design.background,
+                    shape: const StadiumBorder(),
+                    minimumSize: Size(orbit ? double.infinity : 210, 56),
+                  ),
+                  icon: const Icon(Icons.power_settings_new_rounded),
+                  label: Text(action, textAlign: TextAlign.center),
+                ),
+          details: Column(
+            children: [
+              ...details,
+              if (look == _Look.noProxies)
+                TextButton(
+                  onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showProfilesOverview(),
+                  child: Text(t.pages.profiles.openProfiles),
+                ),
+            ],
+          ),
+        );
+      }
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -209,55 +294,14 @@ class ConnectionButton extends HookConsumerWidget {
                       textAlign: TextAlign.center,
                       style: statusStyle?.copyWith(color: state == 'error' ? BlizzardPalette.error : null),
                     ),
-                    if (proxyRunning)
-                      Text(t.connection.proxyModeHint, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-                    if (reason != null && reason != statusLabel)
-                      Text(reason, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-                    if (onErrorDetails != null)
-                      TextButton(onPressed: onErrorDetails, child: Text(t.connection.errorDetails))
-                    else if (health != null)
-                      TextButton(onPressed: showHealth, child: Text(h.title)),
-                    if (look != _Look.noProxies) const ActiveProxyDelayIndicator(),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      children: [
-                        if (showKillSwitch)
-                          TextButton.icon(
-                            onPressed: () => context.goNamed('killSwitchOptions'),
-                            icon: const BlizzardSystemSymbol(icon: Icons.shield_outlined, size: 16),
-                            label: Text(t.pages.killSwitch.title, textAlign: TextAlign.center),
-                          ),
-                        if (health?.hopState == HealthState.ok && health?.chain == ChainType.extraSecurity)
-                          TextButton(onPressed: showHealth, child: Text(chainName)),
-                        if (look != _Look.noProxies && ref.watch(hasAnyProfileProvider).value == true)
-                          TextButton.icon(
-                            onPressed: () => context.goNamed('autoSelect'),
-                            icon: const BlizzardSystemSymbol(icon: Icons.auto_awesome_rounded, size: 16),
-                            label: Text(goal.present(t), textAlign: TextAlign.center),
-                          ),
-                      ],
-                    ),
+                    ...details,
                   ],
                 ),
               ),
             ),
           ),
           const Gap(BlizzardMetrics.connectionControlInset),
-          _AuroraConnectionLens(
-            action: action,
-            state: state,
-            holdStatusChanges: holdStatusChanges,
-            stopLabel: t.connection.disconnect,
-            onTap: onTap,
-            onHold: onHold == null
-                ? null
-                : () {
-                    if (ref.read(connectionNotifierProvider) == status &&
-                        ref.read(ConfigOptions.killSwitchHoldToStop)) {
-                      onHold();
-                    }
-                  },
-          ),
+          lens,
           const Gap(BlizzardMetrics.connectionLabelGap),
           if (holdToStop)
             Text(t.pages.killSwitch.holdRoundButton, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium)
@@ -274,7 +318,7 @@ class ConnectionButton extends HookConsumerWidget {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, BlizzardMetrics.minimumTarget),
                   shape: const StadiumBorder(),
-                  backgroundColor: BlizzardPalette.selected,
+                  backgroundColor: theme.colorScheme.surfaceContainer,
                   foregroundColor: BlizzardPalette.accent,
                 ),
                 child: Text(action, textAlign: TextAlign.center),

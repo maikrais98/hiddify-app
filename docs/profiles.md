@@ -188,3 +188,9 @@ invalid field once the error text has been laid out, including when the keyboard
 If the last profile is deleted, it offers Add profile in the empty list.
 
 The profile editor keeps the protocol search in view and shows protocols in a wrapping list at larger text sizes. Update progress and the duplicate, invalid and remove-inactive confirmations use the Aurora modal surface when available.
+
+## Spectrum and Orbit on iOS
+
+`ProfilesPage` on the mobile `mobileProfiles` route keeps an empty list accessible for adding a
+profile in Spectrum and Orbit. The header uses the active profile and existing subscription
+summary. Reordering still uses the original profile indices.

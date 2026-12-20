@@ -179,6 +179,12 @@ class VPNManager: ObservableObject {
         }
     }
 
+    @MainActor var connectedSinceMilliseconds: Int64? {
+        guard let manager, owns(manager), manager.connection.status == .connected,
+              let start = manager.connection.connectedDate else { return nil }
+        return Int64(start.timeIntervalSince1970 * 1000)
+    }
+
     @MainActor func setup(readID: String? = nil) async throws -> [String: String] {
         try await serialize { [self] in
             _ = try await loadSelectedManager(readID: readID)

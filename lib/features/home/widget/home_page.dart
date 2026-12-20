@@ -37,7 +37,8 @@ class HomePage extends HookConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final aurora = BlizzardPresentation.isActive(context);
     final hasProfiles = ref.watch(hasAnyProfileProvider).value;
-    final quickInToolbar = hasProfiles != true || MediaQuery.textScalerOf(context).scale(16) > 20;
+    final design = BlizzardEligibility.designOf(context);
+    final alternate = aurora && design != LumaDesign.aurora;
     final activeProfile = ref.watch(activeProfileProvider);
     final sheets = ref.watch(bottomSheetsNotifierProvider.notifier);
     Widget addSubscriptionButton() => FilledButton.icon(
@@ -59,23 +60,36 @@ class HomePage extends HookConsumerWidget {
     return Scaffold(
       backgroundColor: aurora ? Colors.transparent : null,
       appBar: AppBar(
-        title: aurora ? Text(Constants.appName, style: BlizzardTheme.brandStyle(theme)) : const HomeTitle(),
+        title: alternate
+            ? Row(
+                children: [
+                  Icon(
+                    design == LumaDesign.orbit ? Icons.public_rounded : Icons.auto_awesome_rounded,
+                    color: design.accent,
+                  ),
+                  const Gap(6),
+                  Flexible(
+                    child: Text(
+                      Constants.appName.toLowerCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              )
+            : aurora
+            ? Text(Constants.appName, style: BlizzardTheme.brandStyle(theme))
+            : const HomeTitle(),
         actions: [
           if (aurora)
             ...blizzardToolbarCircles([
-              if (!quickInToolbar)
-                IconButton(
-                  tooltip: t.pages.leakTest.title,
-                  icon: const Icon(Icons.water_drop_outlined),
-                  onPressed: () => context.goNamed('leakTest'),
-                ).withBlizzardTooltip()
-              else
-                IconButton(
-                  key: const ValueKey('home_quick_settings'),
-                  tooltip: t.pages.home.quickSettings,
-                  icon: const Icon(Icons.tune_rounded),
-                  onPressed: () => sheets.showQuickSettings(),
-                ).withBlizzardTooltip(),
+              IconButton(
+                key: const ValueKey('home_quick_settings'),
+                tooltip: t.pages.home.quickSettings,
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () => sheets.showQuickSettings(),
+              ).withBlizzardTooltip(),
               addAction,
             ])
           else
@@ -169,12 +183,7 @@ class HomePage extends HookConsumerWidget {
                         slivers: [
                           if (aurora) ...[
                             SliverPadding(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                BlizzardMetrics.screenMargin,
-                                32,
-                                BlizzardMetrics.screenMargin,
-                                BlizzardSpacing.s16,
-                              ),
+                              padding: const EdgeInsetsDirectional.fromSTEB(0, 12, 0, BlizzardSpacing.s16),
                               sliver: SliverToBoxAdapter(
                                 child: Column(
                                   children: [
@@ -182,25 +191,37 @@ class HomePage extends HookConsumerWidget {
                                       addSubscriptionButton(),
                                       const Gap(BlizzardSpacing.s16),
                                     ],
-                                    const ConnectionButton(),
-                                    const Gap(BlizzardSpacing.s16),
-                                    if (activeProfile case AsyncData(value: final profile?))
-                                      ProfileTile(profile: profile, isMain: true),
-                                    const SwitchProfileHint(),
-                                    const Gap(BlizzardSpacing.s16),
-                                    const ActiveProxyFooter(),
+                                    Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: alternate ? 0 : BlizzardMetrics.screenMargin,
+                                      ),
+                                      child: const ConnectionButton(),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: BlizzardMetrics.screenMargin),
+                                      child: Column(
+                                        children: [
+                                          const Gap(BlizzardSpacing.s16),
+                                          if (activeProfile case AsyncData(value: final profile?))
+                                            ProfileTile(profile: profile, isMain: true),
+                                          const SwitchProfileHint(),
+                                          const Gap(BlizzardSpacing.s16),
+                                          const ActiveProxyFooter(),
+                                        ],
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
                             ),
                             if (hasProfiles == true)
-                              SliverFillRemaining(
+                              const SliverFillRemaining(
                                 hasScrollBody: false,
                                 child: Align(
                                   alignment: Alignment.bottomCenter,
                                   child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                                    child: _AuroraShortcuts(quickInToolbar: quickInToolbar),
+                                    padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
+                                    child: _AuroraShortcuts(),
                                   ),
                                 ),
                               ),
@@ -297,9 +318,7 @@ class HomePage extends HookConsumerWidget {
 
 /// Keep the proxy instructions within reach without covering a tall profile or server card.
 class _AuroraShortcuts extends ConsumerWidget {
-  const _AuroraShortcuts({required this.quickInToolbar});
-
-  final bool quickInToolbar;
+  const _AuroraShortcuts();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -309,7 +328,7 @@ class _AuroraShortcuts extends ConsumerWidget {
       shape: const StadiumBorder(),
       minimumSize: const Size(0, BlizzardMetrics.minimumTarget),
       foregroundColor: BlizzardPalette.primary,
-      backgroundColor: BlizzardPalette.elevated,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       textStyle: Theme.of(context).textTheme.bodySmall,
       side: const BorderSide(color: BlizzardPalette.separator),
     );
@@ -324,19 +343,11 @@ class _AuroraShortcuts extends ConsumerWidget {
             onPressed: () => ref.read(dialogNotifierProvider.notifier).showLocalProxy(),
             child: Text(t.dialogs.localProxy.manual, textAlign: TextAlign.center),
           ),
-        if (quickInToolbar)
-          FilledButton.tonal(
-            style: style,
-            onPressed: () => context.goNamed('leakTest'),
-            child: Text(t.pages.leakTest.title, textAlign: TextAlign.center),
-          )
-        else
-          FilledButton.tonal(
-            key: const ValueKey('home_quick_settings'),
-            style: style,
-            onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showQuickSettings(),
-            child: Text(t.pages.home.quickSettings, textAlign: TextAlign.center),
-          ),
+        FilledButton.tonal(
+          style: style,
+          onPressed: () => context.goNamed('leakTest'),
+          child: Text(t.pages.leakTest.title, textAlign: TextAlign.center),
+        ),
       ],
     );
   }

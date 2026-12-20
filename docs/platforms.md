@@ -204,3 +204,10 @@ The iOS Runner product is Luma.app. `LaunchScreen.storyboard` uses the 72-point 
 in `LaunchImage.imageset` on a dark background. The app icon is a separate asset.
 New VPN configurations take their display name from the app display name. The existing
 bundle and tunnel identifiers still identify the same app and extension.
+
+## Spectrum and Orbit on iOS
+
+On compact iOS, Spectrum and Orbit use `DesignDock` to navigate between Home, Servers,
+Profiles and Settings through the existing shell. The read-only `vpn_connected_since`
+channel method supplies the owned connected NetworkExtension session start in milliseconds.
+When iOS has no date the session clock shows a dash.

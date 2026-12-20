@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,6 +46,13 @@ class BlizzardGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final opaque = BlizzardEnvironment.opaqueOf(context);
+    final design = BlizzardEligibility.designOf(context);
+    if (active && design != LumaDesign.aurora) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: ColoredBox(color: opaque ? design.control : design.panel, child: child),
+      );
+    }
     if (active && contentSurface) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(radius),

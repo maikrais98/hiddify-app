@@ -1,3 +1,4 @@
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
@@ -16,9 +17,13 @@ class BlizzardBackdrop extends StatelessWidget {
     fit: StackFit.expand,
     children: [
       Positioned.fill(
-        child: BlizzardPresentation.isActive(context) ? BlizzardScene(preset: preset) : const SizedBox.shrink(),
+        child: !BlizzardPresentation.isActive(context)
+            ? const SizedBox.shrink()
+            : BlizzardEligibility.designOf(context) == LumaDesign.aurora
+            ? BlizzardScene(preset: preset)
+            : ColoredBox(color: BlizzardEligibility.designOf(context).background),
       ),
-      if (BlizzardPresentation.isActive(context))
+      if (BlizzardPresentation.isActive(context) && BlizzardEligibility.designOf(context) == LumaDesign.aurora)
         Positioned.fill(
           child: IgnorePointer(
             child: BlizzardEnvironment.opaqueOf(context)

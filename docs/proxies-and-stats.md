@@ -111,3 +111,16 @@ details dialog scrolls above the fixed action area.
 preserves the draft, and `KeepTopNotifier.choose` saves it only on confirmation. The region
 picker and `KeepTagsDialog` show Russian country names in the Russian locale. Searches can
 also use the English name or the ISO country code.
+
+## Spectrum and Orbit on iOS
+
+The server list in Spectrum and Orbit highlights the selected item of the displayed group.
+Home uses the final outbound from `ActiveProxyCardData` for exit metadata. Orbit draws a
+schematic arc from a manually chosen city (Moscow by default) to a fresh reported exit
+city. Missing, stale or ambiguous city data without usable coordinates leaves the destination
+unmarked. No GPS, external geocoder or new requests are used. The offline land mask and
+1,248 city entries in `assets/orbit/` derive from Natural Earth 1:50m public domain
+[land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_land.geojson)
+and [populated places](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_populated_places.geojson).
+The PNG red channel encodes land on an equirectangular grid. The JSON rows store English
+and Russian names, ISO country code, longitude and latitude in degrees.

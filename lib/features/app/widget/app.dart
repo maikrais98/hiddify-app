@@ -76,7 +76,7 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
     final locale = ref.watch(localePreferencesProvider);
     final themeMode = ref.watch(themePreferencesProvider);
     final menuStyle = ref.watch(Preferences.menuStyle);
-    final theme = AppTheme(themeMode, locale.preferredFontFamily);
+    final theme = AppTheme(themeMode, locale.preferredFontFamily, design: ref.watch(Preferences.design));
     // read by bootstrap before the first frame, so the app does not start in the default blue (#2862)
     final systemColors = ref.watch(systemColorSchemesProvider).value;
     final upgrader = ref.watch(upgraderProvider);

@@ -20,6 +20,7 @@ import 'package:hiddify/features/settings/notifier/config_option/config_option_n
 import 'package:hiddify/features/settings/notifier/reset_tunnel/reset_tunnel_notifier.dart';
 import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/features/settings/widget/blizzard_settings_leading.dart';
+import 'package:hiddify/features/settings/widget/design_picker.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -74,6 +75,7 @@ class SettingsPage extends HookConsumerWidget {
     final aurora = BlizzardPresentation.isActive(context);
     final compact = Breakpoint(context).isMobile();
     final appRows = <Widget>[
+      if (!aurora && DesignPicker.supported(context)) const DesignPicker(),
       SettingsSection(
         title: t.pages.settings.general.title,
         icon: Icons.layers_rounded,
@@ -273,6 +275,8 @@ class SettingsPage extends HookConsumerWidget {
           : ListView(
               padding: const EdgeInsets.all(BlizzardMetrics.screenMargin),
               children: [
+                const DesignPicker(featured: true),
+                const Gap(16),
                 BlizzardSettingsGroup(
                   groupKey: const ValueKey('settings_app'),
                   title: t.pages.settings.groups.app,

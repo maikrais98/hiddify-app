@@ -894,6 +894,22 @@
         "title": "General",
         "locale": "Language",
         "themeMode": "Theme mode",
+        "design": {
+          "emptyProfiles": "No profiles yet",
+          "activeProfile": "Active profile",
+          "title": "Design",
+          "origin": "Route origin",
+          "searchCity": "Search by city",
+          "routeHint": "Illustrative route. Origin is set manually. Exit location is approximate.",
+          "unknownExit": "Exit city unknown",
+          "aurora": "Aurora",
+          "spectrum": "Spectrum",
+          "orbit": "Orbit",
+          "darkNote": "Selecting a design turns on dark mode.",
+          "session": "Session",
+          "latency": "Latency",
+          "servers": "Servers"
+        },
         "themeModes": {
           "system": "System default",
           "dark": "Dark mode",

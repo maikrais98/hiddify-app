@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/adaptive_layout/blizzard_dock.dart';
+import 'package:hiddify/core/router/adaptive_layout/design_dock.dart';
 import 'package:hiddify/core/router/adaptive_layout/shell_route_action.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
 import 'package:hiddify/core/router/go_router/routing_config_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_native_connection_control.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
@@ -59,10 +61,12 @@ class MyAdaptiveLayout extends HookConsumerWidget {
       };
     }, [isMobileBreakpoint, showProfilesAction, navigationShell.currentIndex]);
     final blizzard = BlizzardPresentation.isActive(context) && isMobileBreakpoint;
+    final design = BlizzardEligibility.designOf(context);
     final rootRoute = ModalRoute.of(context);
     final rootRouteVisible = rootRoute?.isCurrent ?? true;
     final snowVisible =
         blizzard &&
+        design == LumaDesign.aurora &&
         isMobileBreakpoint &&
         navigationShell.currentIndex == 0 &&
         GoRouterState.of(context).uri.path == '/home';
@@ -97,7 +101,7 @@ class MyAdaptiveLayout extends HookConsumerWidget {
           homeVisible: navigationShell.currentIndex == 0,
           route: rootRoute,
           child: Material(
-            color: blizzard ? BlizzardPalette.background : null,
+            color: blizzard ? design.background : null,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -148,7 +152,14 @@ class MyAdaptiveLayout extends HookConsumerWidget {
                       ? Builder(
                           builder: (dockContext) => FocusScope(
                             node: navScopeNode,
-                            child: blizzard
+                            child: blizzard && design != LumaDesign.aurora
+                                ? DesignDock(
+                                    design: design,
+                                    labels: t,
+                                    path: GoRouterState.of(context).uri.path,
+                                    switchBranch: (i) => _onTap(context, i),
+                                  )
+                                : blizzard
                                 ? BlizzardDock(
                                     actions: _actions(t, showProfilesAction, isMobileBreakpoint),
                                     selectedIndex: navigationShell.currentIndex <= 1 ? navigationShell.currentIndex : 0,

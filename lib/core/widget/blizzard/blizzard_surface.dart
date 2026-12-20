@@ -12,7 +12,7 @@ enum BlizzardSurfaceKind {
   /// Modal sheets: neutral and opaque, they float over any screen.
   sheet,
 
-  /// Cards over the undimmed scene (Home): denser than list plates.
+  /// Home cards share one stable background with the connection status.
   onScene,
 
   /// The Home connection status over the undimmed Aurora.
@@ -36,6 +36,7 @@ class BlizzardSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false;
+    final design = BlizzardEligibility.designOf(context);
     final content = Padding(padding: padding, child: child);
     final highContrast = BlizzardEnvironment.highContrastOf(context);
     final reducedTransparency = BlizzardEnvironment.reduceTransparencyOf(context);
@@ -51,12 +52,13 @@ class BlizzardSurface extends StatelessWidget {
           decoration: BoxDecoration(
             color: switch (kind) {
               BlizzardSurfaceKind.sheet => materials.sheet,
-              BlizzardSurfaceKind.status =>
-                highContrast || reducedTransparency ? materials.content : const Color(0xCC10232F),
-              BlizzardSurfaceKind.onScene => reducedTransparency ? materials.content : materials.plateOnScene,
+              BlizzardSurfaceKind.status ||
+              BlizzardSurfaceKind.onScene => highContrast ? design.background : design.panel,
               BlizzardSurfaceKind.plate =>
-                reducedTransparency
-                    ? materials.content
+                design != LumaDesign.aurora || reducedTransparency
+                    ? highContrast
+                          ? design.background
+                          : design.panel
                     : onGlass && !highContrast
                     ? BlizzardPopupGlass.plateTint
                     : materials.plate,

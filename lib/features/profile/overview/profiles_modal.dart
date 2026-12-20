@@ -93,7 +93,7 @@ class ProfilesModal extends HookConsumerWidget {
                         return FilledButton.tonal(
                           onPressed: () => startProfilesUpdate(ref),
                           style: FilledButton.styleFrom(
-                            backgroundColor: BlizzardPalette.elevated,
+                            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
                             foregroundColor: BlizzardPalette.primary,
                             minimumSize: const Size(0, BlizzardMetrics.minimumTarget),
                             shape: const StadiumBorder(),

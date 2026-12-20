@@ -83,6 +83,10 @@ public class MethodHandler: NSObject, FlutterPlugin {
                     }
                     await mainResult(readVpnStatus(readID: args["vpnStatusReadID"] as? String))
                 }
+        case "vpn_connected_since":
+            Task { @MainActor in
+                result(VPNManager.shared.connectedSinceMilliseconds)
+            }
         case "setup_vpn":
             // Reload NE preferences and publish the live tunnel status (app relaunch / resume).
             let args = call.arguments as? [String: Any]

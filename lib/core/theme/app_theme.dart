@@ -1,12 +1,14 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/gen/fonts.gen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AppTheme {
-  AppTheme(this.mode, this.fontFamily);
+  AppTheme(this.mode, this.fontFamily, {this.design = LumaDesign.aurora});
+  final LumaDesign design;
   final AppThemeMode mode;
   final String? fontFamily;
 
@@ -38,7 +40,7 @@ class AppTheme {
       fontFamilyFallback: fontFamilyFallback,
       extensions: <ThemeExtension<dynamic>>{
         ConnectionButtonTheme.light,
-        BlizzardEligibility(mode: mode),
+        BlizzardEligibility(mode: mode, design: design),
       },
     );
   }

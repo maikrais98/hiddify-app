@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_scene.dart';
@@ -49,6 +50,7 @@ class BlizzardSceneGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = BlizzardEligibility.designOf(context);
     final appearance = BlizzardEnvironment.popupAppearanceOf(context);
     final glass = appearance == BlizzardPopupAppearance.glass;
     final viewport = glass ? context.dependOnInheritedWidgetOfExactType<_SceneViewport>() : null;
@@ -58,7 +60,7 @@ class BlizzardSceneGlass extends StatelessWidget {
       borderRadius: radius,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: appearance.background,
+          color: design == LumaDesign.aurora ? appearance.background : design.background,
           borderRadius: radius,
           border: glass ? null : Border.all(color: appearance.border),
         ),
@@ -82,9 +84,11 @@ class BlizzardSceneGlass extends StatelessWidget {
                               maxWidth: viewport.size.width,
                               minHeight: viewport.size.height,
                               maxHeight: viewport.size.height,
-                              child: const RepaintBoundary(
+                              child: RepaintBoundary(
                                 child: Image(
-                                  image: AssetImage('assets/images/luma_aurora_popup.png'),
+                                  image: AssetImage(
+                                    design == LumaDesign.aurora ? 'assets/images/luma_aurora_popup.png' : design.art,
+                                  ),
                                   fit: blizzardAuroraFit,
                                   alignment: blizzardAuroraAlignment,
                                   excludeFromSemantics: true,
@@ -92,7 +96,9 @@ class BlizzardSceneGlass extends StatelessWidget {
                               ),
                             ),
                           ),
-                        ColoredBox(color: tint),
+                        ColoredBox(
+                          color: design == LumaDesign.aurora ? tint : design.background.withValues(alpha: .88),
+                        ),
                         const Positioned(
                           top: 0,
                           left: 0,

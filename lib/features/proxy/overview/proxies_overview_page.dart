@@ -5,6 +5,7 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/adaptive_icon.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
@@ -12,6 +13,7 @@ import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
+import 'package:hiddify/core/widget/blizzard/design_banner.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top_widgets.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
@@ -41,6 +43,7 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
 
     final aurora = BlizzardPresentation.isActive(context);
     final scaler = MediaQuery.textScalerOf(context);
+    final alternate = BlizzardEligibility.designOf(context) != LumaDesign.aurora;
     void testDelay() => ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(proxies.value?.tag ?? 'select');
     void showFilters() => showBlizzardDialog<void>(
       context: context,
@@ -115,7 +118,7 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
-        title: Text(t.pages.proxies.title),
+        title: Text(alternate ? t.pages.settings.general.design.servers : t.pages.proxies.title),
         actions: [
           if (aurora) ...blizzardToolbarCircles(actions) else ...blizzardToolbarActions(context, actions),
           SizedBox(width: aurora ? BlizzardMetrics.screenMargin : BlizzardSpacing.s8),
@@ -148,6 +151,9 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                       .where((e) => !(e.isGroup && (e.tagDisplay == lowestGroupTag || e.tagDisplay == balanceGroupTag)))
                       .length;
                   final groups = ref.read(proxiesOverviewNotifierProvider.notifier).groups;
+                  final selection = alternate && !filter.active
+                      ? group.items.where((item) => item.tag == group.selected).firstOrNull
+                      : null;
                   Widget grid(List<OutboundInfo> items) => SliverPadding(
                     padding: aurora
                         ? const EdgeInsets.symmetric(horizontal: BlizzardMetrics.screenMargin)
@@ -191,6 +197,13 @@ class ProxiesOverviewPage extends HookConsumerWidget with PresLogger {
                             groups: groups,
                             shown: group.tag,
                             onShow: ref.read(proxiesOverviewNotifierProvider.notifier).showGroup,
+                          ),
+                        ),
+                      if (selection != null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                            child: DesignBanner(caption: t.pages.proxies.activeProxy, title: selection.name),
                           ),
                         ),
                       if (group.items.isEmpty)

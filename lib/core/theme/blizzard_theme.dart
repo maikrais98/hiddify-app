@@ -8,14 +8,21 @@ const blizzardVisuals = bool.fromEnvironment('BLIZZARD_VISUALS', defaultValue: t
 
 @immutable
 class BlizzardEligibility extends ThemeExtension<BlizzardEligibility> {
-  const BlizzardEligibility({required this.mode, this.applied = false});
+  const BlizzardEligibility({required this.mode, this.applied = false, this.design = LumaDesign.aurora});
   final AppThemeMode mode;
   final bool applied;
+  final LumaDesign design;
+
+  static LumaDesign designOf(BuildContext context) {
+    final active = Theme.of(context).extension<BlizzardEligibility>();
+    return active?.applied == true ? active!.design : LumaDesign.aurora;
+  }
+
   bool get permitsDark => mode == AppThemeMode.dark || mode == AppThemeMode.system;
 
   @override
   BlizzardEligibility copyWith({AppThemeMode? mode, bool? applied}) =>
-      BlizzardEligibility(mode: mode ?? this.mode, applied: applied ?? this.applied);
+      BlizzardEligibility(design: design, mode: mode ?? this.mode, applied: applied ?? this.applied);
 
   @override
   BlizzardEligibility lerp(covariant BlizzardEligibility? other, double t) => other == null || t < 0.5 ? this : other;
@@ -30,6 +37,12 @@ abstract final class BlizzardTheme {
     bool highContrast = false,
     BlizzardPopupAppearance popup = BlizzardPopupAppearance.glass,
   }) {
+    final design = base.extension<BlizzardEligibility>()?.design ?? LumaDesign.aurora;
+    final panel = highContrast ? design.background : design.panel;
+    final control = highContrast ? design.panel : design.control;
+    final selected = design == LumaDesign.aurora
+        ? BlizzardPalette.selected
+        : Color.alphaBlend(design.accent.withValues(alpha: .14), panel);
     final material = BlizzardMaterials(highContrast: highContrast);
     const textFont = '.SF Pro Text';
     const displayFont = '.SF Pro Display';
@@ -81,34 +94,34 @@ abstract final class BlizzardTheme {
         );
     final scheme = base.colorScheme.copyWith(
       brightness: Brightness.dark,
-      primary: BlizzardPalette.accent,
-      onPrimary: BlizzardPalette.background,
-      primaryContainer: BlizzardPalette.selected,
+      primary: design.accent,
+      onPrimary: design.background,
+      primaryContainer: selected,
       onPrimaryContainer: BlizzardPalette.primary,
-      secondary: BlizzardPalette.accent,
-      onSecondary: BlizzardPalette.background,
-      secondaryContainer: BlizzardPalette.selected,
+      secondary: design.accent,
+      onSecondary: design.background,
+      secondaryContainer: selected,
       onSecondaryContainer: BlizzardPalette.primary,
       tertiary: BlizzardPalette.secondary,
-      onTertiary: BlizzardPalette.background,
-      surface: material.content,
+      onTertiary: design.background,
+      surface: panel,
       onSurface: BlizzardPalette.primary,
       onSurfaceVariant: BlizzardPalette.secondary,
-      surfaceContainerLowest: BlizzardPalette.background,
-      surfaceContainerLow: material.content,
-      surfaceContainer: material.content,
-      surfaceContainerHigh: material.control,
-      surfaceContainerHighest: material.control,
+      surfaceContainerLowest: design.background,
+      surfaceContainerLow: panel,
+      surfaceContainer: panel,
+      surfaceContainerHigh: control,
+      surfaceContainerHighest: control,
       surfaceTint: Colors.transparent,
       error: BlizzardPalette.error,
-      onError: BlizzardPalette.background,
-      errorContainer: material.control,
+      onError: design.background,
+      errorContainer: control,
       onErrorContainer: BlizzardPalette.error,
       outline: material.edge,
       outlineVariant: BlizzardPalette.separator,
       inverseSurface: BlizzardPalette.primary,
-      onInverseSurface: BlizzardPalette.background,
-      inversePrimary: BlizzardPalette.selected,
+      onInverseSurface: design.background,
+      inversePrimary: selected,
       shadow: BlizzardPalette.shadow,
       scrim: BlizzardPalette.scrim,
     );
@@ -126,27 +139,27 @@ abstract final class BlizzardTheme {
     final primaryButton = button.copyWith(
       backgroundColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.disabled)
-            ? material.control
+            ? control
             : states.contains(WidgetState.pressed)
-            ? BlizzardPalette.accentPressed
-            : BlizzardPalette.accent,
+            ? Color.lerp(design.accent, Colors.black, .14)!
+            : design.accent,
       ),
       foregroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled) ? BlizzardPalette.disabled : BlizzardPalette.background,
+        (states) => states.contains(WidgetState.disabled) ? BlizzardPalette.disabled : design.background,
       ),
     );
     final theme = base.copyWith(
       brightness: Brightness.dark,
-      cupertinoOverrideTheme: const CupertinoThemeData(
+      cupertinoOverrideTheme: CupertinoThemeData(
         brightness: Brightness.dark,
-        primaryColor: BlizzardPalette.accent,
-        primaryContrastingColor: BlizzardPalette.background,
+        primaryColor: design.accent,
+        primaryContrastingColor: design.background,
       ),
       colorScheme: scheme,
-      canvasColor: material.content,
-      cardColor: material.content,
-      primaryColor: BlizzardPalette.accent,
-      scaffoldBackgroundColor: BlizzardPalette.background,
+      canvasColor: panel,
+      cardColor: panel,
+      primaryColor: design.accent,
+      scaffoldBackgroundColor: design.background,
       textTheme: text,
       primaryTextTheme: text,
       iconTheme: base.iconTheme.copyWith(color: BlizzardPalette.primary),
@@ -154,23 +167,28 @@ abstract final class BlizzardTheme {
       disabledColor: BlizzardPalette.disabled,
       dividerColor: BlizzardPalette.separator,
       dividerTheme: const DividerThemeData(color: BlizzardPalette.separator, thickness: BlizzardMetrics.hairline),
-      textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: BlizzardPalette.accent,
-        selectionColor: BlizzardPalette.selection,
-        selectionHandleColor: BlizzardPalette.accent,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: design.accent,
+        selectionColor: design.accent.withValues(alpha: .24),
+        selectionHandleColor: design.accent,
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? design.accent : BlizzardPalette.muted,
+        ),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(BlizzardPalette.thumb),
         trackColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? BlizzardPalette.accent : BlizzardPalette.trackOff,
+          (states) => states.contains(WidgetState.selected) ? design.accent : BlizzardPalette.trackOff,
         ),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       sliderTheme: base.sliderTheme.copyWith(
-        activeTrackColor: BlizzardPalette.accent,
+        activeTrackColor: design.accent,
         inactiveTrackColor: BlizzardPalette.trackOff,
-        thumbColor: BlizzardPalette.accent,
-        overlayColor: BlizzardPalette.pressOverlay,
+        thumbColor: design.accent,
+        overlayColor: design.accent.withValues(alpha: .08),
       ),
       materialTapTargetSize: MaterialTapTargetSize.padded,
       extensions: [
@@ -185,15 +203,15 @@ abstract final class BlizzardTheme {
         titleTextStyle: text.titleLarge,
       ),
       cardTheme: base.cardTheme.copyWith(
-        color: material.content,
+        color: panel,
         surfaceTintColor: Colors.transparent,
         shape: shape(BlizzardRadii.card),
       ),
       listTileTheme: base.listTileTheme.copyWith(
         textColor: BlizzardPalette.primary,
         iconColor: BlizzardPalette.secondary,
-        tileColor: material.content,
-        selectedTileColor: BlizzardPalette.selected,
+        tileColor: panel,
+        selectedTileColor: selected,
         selectedColor: BlizzardPalette.primary,
         minVerticalPadding: BlizzardSpacing.s8,
         minTileHeight: BlizzardMetrics.rowMinHeight,
@@ -216,20 +234,20 @@ abstract final class BlizzardTheme {
         style: button.copyWith(
           minimumSize: const WidgetStatePropertyAll(Size(BlizzardMetrics.minimumTarget, BlizzardMetrics.minimumTarget)),
           foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled) ? BlizzardPalette.disabled : BlizzardPalette.accent,
+            (states) => states.contains(WidgetState.disabled) ? BlizzardPalette.disabled : design.accent,
           ),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: button.copyWith(padding: const WidgetStatePropertyAll(EdgeInsets.zero)),
       ),
-      searchBarTheme: base.searchBarTheme.copyWith(backgroundColor: WidgetStatePropertyAll(material.control)),
+      searchBarTheme: base.searchBarTheme.copyWith(backgroundColor: WidgetStatePropertyAll(control)),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         errorMaxLines: 5,
         filled: true,
-        fillColor: material.content,
+        fillColor: panel,
         labelStyle: text.labelLarge?.copyWith(color: BlizzardPalette.secondary),
-        floatingLabelStyle: text.labelLarge?.copyWith(color: BlizzardPalette.accent),
+        floatingLabelStyle: text.labelLarge?.copyWith(color: design.accent),
         errorStyle: text.bodySmall?.copyWith(color: BlizzardPalette.error),
         hintStyle: text.bodyMedium?.copyWith(color: BlizzardPalette.muted),
         contentPadding: const EdgeInsets.symmetric(horizontal: BlizzardSpacing.s16, vertical: BlizzardSpacing.s12),
@@ -244,7 +262,7 @@ abstract final class BlizzardTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BlizzardRadii.field),
-          borderSide: const BorderSide(color: BlizzardPalette.accent, width: 2),
+          borderSide: BorderSide(color: design.accent, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BlizzardRadii.field),
@@ -256,15 +274,15 @@ abstract final class BlizzardTheme {
         ),
       ),
       dialogTheme: base.dialogTheme.copyWith(
-        backgroundColor: material.content,
+        backgroundColor: panel,
         surfaceTintColor: Colors.transparent,
         shape: shape(BlizzardRadii.dialog),
         titleTextStyle: text.titleLarge,
         contentTextStyle: text.bodyLarge,
       ),
       bottomSheetTheme: base.bottomSheetTheme.copyWith(
-        backgroundColor: material.content,
-        modalBackgroundColor: material.content,
+        backgroundColor: panel,
+        modalBackgroundColor: panel,
         surfaceTintColor: Colors.transparent,
         shape: shape(BlizzardRadii.sheet),
       ),
@@ -272,7 +290,7 @@ abstract final class BlizzardTheme {
         height: BlizzardMetrics.dockHeight,
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: BlizzardPalette.selected,
+        indicatorColor: selected,
         labelTextStyle: WidgetStatePropertyAll(text.labelSmall),
       ),
     );
@@ -281,7 +299,10 @@ abstract final class BlizzardTheme {
 
   static ThemeData withPopupStyle(ThemeData base, {required BlizzardPopupAppearance popup}) {
     final highContrast = popup == BlizzardPopupAppearance.highContrast;
-    final popupColor = popup == BlizzardPopupAppearance.glass ? BlizzardPopupGlass.denseTint : popup.background;
+    final design = base.extension<BlizzardEligibility>()?.design ?? LumaDesign.aurora;
+    final popupColor = highContrast || design == LumaDesign.aurora
+        ? (popup == BlizzardPopupAppearance.glass ? BlizzardPopupGlass.denseTint : popup.background)
+        : design.panel;
     RoundedRectangleBorder shape(double radius) => RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
       side: BorderSide(color: popup.border),
@@ -323,7 +344,7 @@ abstract final class BlizzardTheme {
   static SnackBarThemeData snackBarStyle(ThemeData base, {required bool highContrast}) => base.snackBarTheme.copyWith(
     behavior: SnackBarBehavior.floating,
     backgroundColor: highContrast ? BlizzardPalette.background : BlizzardPopupGlass.denseTint,
-    actionTextColor: BlizzardPalette.accent,
+    actionTextColor: base.colorScheme.primary,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(BlizzardRadii.menu),
       side: BorderSide(color: highContrast ? BlizzardPalette.secondary : BlizzardPalette.separator),

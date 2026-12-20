@@ -1,6 +1,7 @@
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/theme/theme_extensions.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
@@ -15,7 +16,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
-  const ActiveProxyDelayIndicator({super.key});
+  const ActiveProxyDelayIndicator({super.key, this.inline = false});
+  final bool inline;
 
   /// Matches the padded delay row so a stream rebind on resume cannot collapse
   /// this slot and recenter the connect button.
@@ -51,7 +53,8 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
     final card = ref.watch(activeProxyCardProvider);
     final green = theme.extension<ConnectionButtonTheme>()!.connectedColor!;
     final error = theme.colorScheme.error;
-    final bold = theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
+    final bold = (inline ? theme.textTheme.headlineMedium?.copyWith(fontSize: 26) : theme.textTheme.titleSmall)
+        ?.copyWith(fontWeight: FontWeight.w600);
     // The selected proxy can be dead while the hop shows no delay yet, so the card says so too.
     final dead = (delay > 0 && !isValid) || card?.serverStatus == StepStatus.failed;
     final offer = card?.offerLowest ?? false;
@@ -90,8 +93,7 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
         key: ValueKey(delay),
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.wifi_rounded, size: 20),
-          const Gap(6),
+          if (!inline) ...[const Icon(Icons.wifi_rounded, size: 20), const Gap(6)],
           if (isValid)
             Text.rich(
               semanticsLabel: t.pages.proxies.delay.result(delay: delay),
@@ -120,6 +122,8 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
             ? green.withValues(alpha: .16)
             : dead
             ? error.withValues(alpha: .14)
+            : theme.extension<BlizzardEligibility>()?.applied == true
+            ? Colors.transparent
             : theme.colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(18),
       ),
@@ -144,7 +148,7 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
           child: AnimatedPadding(
             duration: const Duration(milliseconds: 350),
             curve: Curves.easeOut,
-            padding: EdgeInsetsDirectional.fromSTEB(offer ? 4 : 14, 8, 14, 8),
+            padding: inline ? EdgeInsets.zero : EdgeInsetsDirectional.fromSTEB(offer ? 4 : 14, 8, 14, 8),
             child: AnimatedSize(
               duration: const Duration(milliseconds: 350),
               curve: Curves.easeOut,
@@ -164,6 +168,7 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
     );
 
     return Center(
+      widthFactor: inline ? 1 : null,
       child: BlizzardTooltip(
         message: offer ? t.connection.health.useFastest : t.pages.proxies.testDelay,
         child: pingPill,
