@@ -17,6 +17,7 @@ class ValuePreferenceWidget<T> extends HookConsumerWidget {
     required this.preferences,
     this.enabled = true,
     required this.title,
+    this.dialogTitle,
     this.presentValue,
     this.formatInputValue,
     this.validateInput,
@@ -30,6 +31,7 @@ class ValuePreferenceWidget<T> extends HookConsumerWidget {
   final PreferencesNotifier<T, dynamic> preferences;
   final bool enabled;
   final String title;
+  final Widget? dialogTitle;
   final String Function(T value)? presentValue;
   final String Function(T value)? formatInputValue;
   final bool Function(String value)? validateInput;
@@ -59,6 +61,7 @@ class ValuePreferenceWidget<T> extends HookConsumerWidget {
               .read(dialogNotifierProvider.notifier)
               .showSettingInput(
                 title: title,
+                titleContent: dialogTitle,
                 initialValue: value,
                 validator: validateInput,
                 valueFormatter: formatInputValue,

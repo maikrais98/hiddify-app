@@ -33,6 +33,41 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   late Translations t;
   setUpAll(() async => t = await AppLocale.ru.build());
+  for (final width in [320.0, 390.0, 402.0]) {
+    testWidgets('large DNS title keeps words whole and actions above the keyboard at $width pt', (tester) async {
+      await _open(tester, size: Size(width, 874), page: const DnsOptionsPage(), scale: 3.2);
+      final title = t.pages.settings.dns.remoteDns;
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 370);
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(SettingInputDialog<String>);
+      final word = find.descendant(of: dialog, matching: find.text('Удалённый'));
+      expect(word, findsOneWidget);
+      expect(tester.widget<Text>(word).softWrap, isFalse);
+      final fittedWord = find.ancestor(of: word, matching: find.byType(FittedBox));
+      expect(fittedWord, findsOneWidget);
+      final viewport = find.descendant(of: dialog, matching: find.byType(SingleChildScrollView));
+      expect(tester.getRect(viewport).contains(tester.getRect(fittedWord).center), isTrue);
+      final titleSemantics = find.descendant(
+        of: dialog,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.label == title && widget.excludeSemantics,
+        ),
+      );
+      expect(titleSemantics, findsOneWidget);
+      for (final action in [t.common.cancel, t.common.save]) {
+        final button = find.widgetWithText(TextButton, action).hitTestable();
+        expect(button, findsOneWidget);
+        expect(tester.getBottomLeft(button).dy, lessThanOrEqualTo(504));
+      }
+      await tester.tap(find.widgetWithText(TextButton, t.common.cancel));
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final size in const [Size(320, 568), Size(390, 844)]) {
     testWidgets('DNS can filter, choose, save, reopen and reset at ${size.width} / 200%', (tester) async {
       final container = await _open(tester, size: size, page: const DnsOptionsPage());
@@ -271,7 +306,12 @@ void main() {
   });
 }
 
-Future<ProviderContainer> _open(WidgetTester tester, {required Size size, required Widget page}) async {
+Future<ProviderContainer> _open(
+  WidgetTester tester, {
+  required Size size,
+  required Widget page,
+  double scale = 2,
+}) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   tester.view.physicalSize = size;
@@ -320,7 +360,7 @@ Future<ProviderContainer> _open(WidgetTester tester, {required Size size, requir
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
             context,
-          ).copyWith(highContrast: true, disableAnimations: true, textScaler: const TextScaler.linear(2)),
+          ).copyWith(highContrast: true, disableAnimations: true, textScaler: TextScaler.linear(scale)),
           child: BlizzardPresentation(child: child!),
         ),
       ),

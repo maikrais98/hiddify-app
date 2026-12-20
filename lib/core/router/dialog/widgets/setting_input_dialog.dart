@@ -11,6 +11,7 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
   const SettingInputDialog({
     super.key,
     required this.title,
+    this.titleContent,
     required this.initialValue,
     this.mapTo,
     this.validator,
@@ -23,6 +24,7 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
   });
 
   final String title;
+  final Widget? titleContent;
   final T initialValue;
   final T? Function(String value)? mapTo;
   final bool Function(String value)? validator;
@@ -95,7 +97,7 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
     ];
 
     return BlizzardAlertDialog(
-      title: Text(title),
+      title: titleContent ?? Text(title),
       icon: icon != null ? Icon(icon) : null,
       // Suggestions are part of the scrollable form. The action bar stays above the keyboard.
       scrollable: true,

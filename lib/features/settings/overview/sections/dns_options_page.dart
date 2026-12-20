@@ -22,6 +22,7 @@ class DnsOptionsPage extends HookConsumerWidget {
             icon: Icons.vpn_lock_rounded,
             preferences: ref.watch(ConfigOptions.remoteDnsAddress.notifier),
             title: t.pages.settings.dns.remoteDns,
+            dialogTitle: _DnsDialogTitle(t.pages.settings.dns.remoteDns),
             presentValue: _serverLabel,
             validateInput: _hasAddress,
           ),
@@ -41,6 +42,7 @@ class DnsOptionsPage extends HookConsumerWidget {
           ),
           ValuePreferenceWidget(
             title: t.pages.settings.dns.directDns,
+            dialogTitle: _DnsDialogTitle(t.pages.settings.dns.directDns),
             icon: Icons.public_rounded,
             value: ref.watch(ConfigOptions.directDnsAddress),
             preferences: ref.watch(ConfigOptions.directDnsAddress.notifier),
@@ -71,5 +73,30 @@ class DnsOptionsPage extends HookConsumerWidget {
   static String _serverLabel(String address) {
     final uri = Uri.tryParse(address);
     return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? uri.host : address;
+  }
+}
+
+/// Keeps each word readable when the accessibility font would split it across lines.
+class _DnsDialogTitle extends StatelessWidget {
+  const _DnsDialogTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final fontSize = DefaultTextStyle.of(context).style.fontSize ?? 24;
+    final space = MediaQuery.textScalerOf(context).scale(fontSize) / 4;
+    return Semantics(
+      label: title,
+      excludeSemantics: true,
+      child: Wrap(
+        spacing: space,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final word in title.split(RegExp(r'\s+')))
+            FittedBox(fit: BoxFit.scaleDown, child: Text(word, maxLines: 1, softWrap: false)),
+        ],
+      ),
+    );
   }
 }

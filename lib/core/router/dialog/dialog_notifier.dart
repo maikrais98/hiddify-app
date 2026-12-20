@@ -318,6 +318,7 @@ class DialogNotifier extends _$DialogNotifier {
 
   Future<T?> showSettingInput<T>({
     required String title,
+    Widget? titleContent,
     required T initialValue,
     T? Function(String value)? mapTo,
     bool Function(String value)? validator,
@@ -331,6 +332,7 @@ class DialogNotifier extends _$DialogNotifier {
     return await _show<T?>(
       SettingInputDialog(
         title: title,
+        titleContent: titleContent,
         initialValue: initialValue,
         mapTo: mapTo,
         validator: validator,
