@@ -156,9 +156,20 @@ class SettingsPage extends HookConsumerWidget {
         (PlatformUtils.isIOS || PlatformUtils.isMacOS) && ref.watch(hiddifyCoreServiceProvider).core.hasVpnProfile
         ? ListTile(
             title: Text(t.pages.settings.resetTunnel),
-            leading: const Icon(Icons.autorenew_rounded),
+            textColor: Theme.of(context).colorScheme.error,
+            iconColor: Theme.of(context).colorScheme.error,
+            leading: const Icon(Icons.delete_outline_rounded),
             onTap: () async {
-              await ref.read(resetTunnelNotifierProvider.notifier).run();
+              final confirmed = await ref
+                  .read(dialogNotifierProvider.notifier)
+                  .showConfirmation(
+                    title: t.pages.settings.resetTunnel,
+                    message: t.pages.settings.resetTunnelWarning,
+                    positiveBtnTxt: t.common.reset,
+                    destructive: true,
+                    icon: Icons.warning_amber_rounded,
+                  );
+              if (confirmed && context.mounted) await ref.read(resetTunnelNotifierProvider.notifier).run();
             },
           )
         : null;

@@ -20,6 +20,15 @@ final _lens = find.byKey(const ValueKey('home_connection_button'));
 const _hold = Duration(milliseconds: 1500);
 
 void main() {
+  testWidgets('a protected connection explains which control to hold without a second stop button', (tester) async {
+    final connection = await _pumpLens(tester);
+    connection.report(const Connected());
+    await tester.pump();
+    expect(find.text(AppLocale.en.buildSync().pages.killSwitch.holdRoundButton), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Disconnect'), findsNothing);
+    expect(connection.stops, 0);
+  });
+
   testWidgets('leaving the lens cancels the hold even if the pointer returns', (tester) async {
     final connection = await _pumpLens(tester);
     final center = tester.getCenter(_lens);

@@ -1050,13 +1050,21 @@ class ProxyDialog extends HookConsumerWidget {
     final header = Consumer(
       builder: (context, ref, _) {
         final t = ref.watch(translationsProvider).requireValue;
+        final vertical = MediaQuery.textScalerOf(context).scale(16) > 20;
         return SizedBox(
           width: double.infinity,
           child: SegmentedButton<bool>(
+            direction: vertical ? Axis.vertical : Axis.horizontal,
+            style: vertical
+                ? SegmentedButton.styleFrom(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  )
+                : null,
             showSelectedIcon: false,
             segments: [
-              ButtonSegment(value: false, label: Text(t.dialogs.localProxy.thisDevice)),
-              ButtonSegment(value: true, label: Text(t.dialogs.localProxy.otherDevices)),
+              ButtonSegment(value: false, label: Text(t.dialogs.localProxy.thisDevice, textAlign: TextAlign.center)),
+              ButtonSegment(value: true, label: Text(t.dialogs.localProxy.otherDevices, textAlign: TextAlign.center)),
             ],
             selected: {other.value},
             onSelectionChanged: (value) => other.value = value.first,
@@ -1218,10 +1226,13 @@ class _ProxyDialogFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlizzardDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: SizedBox(
         width: 360,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+          padding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.sizeOf(context).width < 360 ? 12 : 24,
+          ).copyWith(top: 24, bottom: 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1229,10 +1240,11 @@ class _ProxyDialogFrame extends StatelessWidget {
               ...children,
               if (footer case final footer?) ...[const Gap(8), footer],
               const Gap(12),
-              Row(
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.end,
                 children: [
                   if (copyLink) _CopyLinkButton(links),
-                  const Spacer(),
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(MaterialLocalizations.of(context).closeButtonLabel),
@@ -1352,6 +1364,23 @@ class _ProxyFields extends HookConsumerWidget {
     );
     Widget edit(_Field field) => _TileIcon(text.edit, Icons.edit_outlined, () => editing.value = field);
 
+    Widget pair(Widget first, Widget second, {bool expandFirst = false}) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(16) > 20) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, const Gap(8), second]);
+          }
+          return Row(
+            children: [
+              if (expandFirst) Expanded(child: first) else IntrinsicWidth(child: first),
+              const Gap(8),
+              if (expandFirst) IntrinsicWidth(child: second) else Expanded(child: second),
+            ],
+          );
+        },
+      );
+    }
+
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
@@ -1361,34 +1390,28 @@ class _ProxyFields extends HookConsumerWidget {
           if (editing.value == _Field.port)
             editor(_Field.port)
           else
-            Row(
-              children: [
-                Expanded(
-                  child: _CopyTile(
-                    label: hostLabel,
-                    value: host != null
-                        ? _Value(host)
-                        // Held at the text's line height so the tile keeps its height once the IP lands.
-                        : const SizedBox(
-                            height: 24,
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: ShimmerSkeleton(width: 96, height: 16),
-                            ),
-                          ),
-                    copyText: host,
-                  ),
-                ),
-                const Gap(8),
-                IntrinsicWidth(
-                  child: _CopyTile(
-                    label: t.dialogs.qrCode.port,
-                    value: _Value('$port'),
-                    copyText: '$port',
-                    action: edit(_Field.port),
-                  ),
-                ),
-              ],
+            pair(
+              _CopyTile(
+                label: hostLabel,
+                value: host != null
+                    ? _Value(host)
+                    // Held at the text's line height so the tile keeps its height once the IP lands.
+                    : const SizedBox(
+                        height: 24,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ShimmerSkeleton(width: 96, height: 16),
+                        ),
+                      ),
+                copyText: host,
+              ),
+              _CopyTile(
+                label: t.dialogs.qrCode.port,
+                value: _Value('$port'),
+                copyText: '$port',
+                action: edit(_Field.port),
+              ),
+              expandFirst: true,
             ),
           const Gap(8),
           if (password == null)
@@ -1396,21 +1419,14 @@ class _ProxyFields extends HookConsumerWidget {
           else if (editing.value == _Field.password)
             editor(_Field.password)
           else
-            Row(
-              children: [
-                IntrinsicWidth(
-                  child: _CopyTile(label: t.dialogs.qrCode.username, value: const _Value(username), copyText: username),
-                ),
-                const Gap(8),
-                Expanded(
-                  child: _CopyTile(
-                    label: t.dialogs.qrCode.password,
-                    value: const _Value('••••••••'),
-                    copyText: password,
-                    action: edit(_Field.password),
-                  ),
-                ),
-              ],
+            pair(
+              _CopyTile(label: t.dialogs.qrCode.username, value: const _Value(username), copyText: username),
+              _CopyTile(
+                label: t.dialogs.qrCode.password,
+                value: const _Value('••••••••'),
+                copyText: password,
+                action: edit(_Field.password),
+              ),
             ),
         ],
       ),
@@ -1542,18 +1558,13 @@ class _NoPasswordBar extends StatelessWidget {
     final theme = Theme.of(context);
     final error = theme.colorScheme.error;
     return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(14, 2, 4, 2),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 2),
       decoration: BoxDecoration(color: error.withValues(alpha: .14), borderRadius: BorderRadius.circular(12)),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(text, style: theme.textTheme.bodyMedium?.copyWith(color: error)),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-            onPressed: onAction,
-            child: Text(action),
-          ),
+          Text(text, style: theme.textTheme.bodyMedium?.copyWith(color: error)),
+          TextButton(onPressed: onAction, child: Text(action)),
         ],
       ),
     );
@@ -1581,9 +1592,11 @@ class _DontShowAgain extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Checkbox(value: hide, onChanged: (_) => toggle(), visualDensity: VisualDensity.compact),
-              Text(
-                t.dialogs.localProxy.dontShowAgain,
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              Flexible(
+                child: Text(
+                  t.dialogs.localProxy.dontShowAgain,
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
               ),
             ],
           ),
@@ -1603,6 +1616,7 @@ class _Steps extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final diameter = MediaQuery.textScalerOf(context).scale(18).clamp(22.0, double.infinity);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1613,8 +1627,8 @@ class _Steps extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 22,
-                  height: 22,
+                  width: diameter,
+                  height: diameter,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: colors.primary.withValues(alpha: .14), shape: BoxShape.circle),
                   child: Text(
@@ -2021,7 +2035,7 @@ class _CopiedSwap extends ConsumerWidget {
       alignment: alignment,
       children: [
         slot(
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          Text(label, style: style),
           visible: !copied,
           hiddenOffset: const Offset(0, -0.4),
         ),
@@ -2030,7 +2044,6 @@ class _CopiedSwap extends ConsumerWidget {
             liveRegion: true,
             child: Text(
               t.dialogs.qrCode.copied,
-              maxLines: 1,
               style: (style ?? DefaultTextStyle.of(context).style).copyWith(color: green),
             ),
           ),

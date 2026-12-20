@@ -6,23 +6,58 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ConfirmationDialog extends HookConsumerWidget {
-  const ConfirmationDialog({super.key, required this.title, required this.message, this.icon, this.positiveBtnTxt});
+  const ConfirmationDialog({
+    super.key,
+    required this.title,
+    required this.message,
+    this.icon,
+    this.positiveBtnTxt,
+    this.destructive = false,
+  });
   final String title;
   final String message;
   final IconData? icon;
   final String? positiveBtnTxt;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
+    final warningColor = destructive ? Theme.of(context).colorScheme.error : null;
+    final actions = [
+      TextButton(onPressed: () => context.pop(false), child: Text(t.common.cancel)),
+      TextButton(
+        style: destructive ? TextButton.styleFrom(foregroundColor: warningColor) : null,
+        onPressed: () => context.pop(true),
+        child: Text(positiveBtnTxt ?? t.common.ok),
+      ),
+    ];
     return BlizzardAlertDialog(
-      icon: icon != null ? Icon(icon) : null,
+      scrollable: true,
+      insetPadding: MediaQuery.textScalerOf(context).scale(16) > 20 ? const EdgeInsets.all(16) : null,
+      icon: icon != null ? Icon(icon, color: warningColor) : null,
       title: Text(title),
-      content: ConstrainedBox(constraints: AlertDialogConst.boxConstraints, child: Text(message)),
-      actions: [
-        TextButton(onPressed: () => context.pop(false), child: Text(t.common.cancel)),
-        TextButton(onPressed: () => context.pop(true), child: Text(positiveBtnTxt ?? t.common.ok)),
-      ],
+      // Keep destructive actions after the whole warning, even when it needs to scroll.
+      content: ConstrainedBox(
+        constraints: AlertDialogConst.boxConstraints,
+        child: destructive
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(message),
+                  const SizedBox(height: 16),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: 8,
+                    children: actions,
+                  ),
+                ],
+              )
+            : Text(message),
+      ),
+      actions: destructive ? null : actions,
     );
   }
 }

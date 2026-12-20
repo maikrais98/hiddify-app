@@ -1067,22 +1067,29 @@ class _PillRow extends StatelessWidget {
       return (width + _Pill.chrome).ceil();
     }
 
-    return Row(
-      children: [
-        for (final (i, pill) in pills.indexed) ...[
-          if (i > 0) const Gap(6),
-          Expanded(
-            flex: need(pill.label),
-            child: _Pill(
-              icon: pill.icon,
-              label: pill.label,
-              selected: pill.selected,
-              autofocus: pill.autofocus,
-              onTap: pill.onTap,
-            ),
-          ),
-        ],
-      ],
+    final widths = pills.map((pill) => need(pill.label)).toList();
+    Widget button(int i) => _Pill(
+      icon: pills[i].icon,
+      label: pills[i].label,
+      selected: pills[i].selected,
+      autofocus: pills[i].autofocus,
+      onTap: pills[i].onTap,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final total = widths.fold<int>(0, (a, b) => a + b) + 6 * (pills.length - 1);
+        if (total > constraints.maxWidth) {
+          return Wrap(spacing: 6, runSpacing: 6, children: [for (var i = 0; i < pills.length; i++) button(i)]);
+        }
+        return Row(
+          children: [
+            for (var i = 0; i < pills.length; i++) ...[
+              if (i > 0) const Gap(6),
+              Expanded(flex: widths[i], child: button(i)),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -1164,11 +1171,11 @@ class _Pill extends StatelessWidget {
                     color: selected ? s.primary : s.onSurfaceVariant,
                   ),
                   const Gap(5),
-                  // a name is never cut: one too wide for its pill is drawn smaller
                   Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(label, maxLines: 1, softWrap: false, style: labelStyle(theme, selected: selected)),
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: labelStyle(theme, selected: selected),
                     ),
                   ),
                 ],

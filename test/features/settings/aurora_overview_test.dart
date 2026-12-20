@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -6,16 +8,23 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/app_info_entity.dart';
 import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/router/bottom_sheets/widgets/quick_settings_modal.dart';
+import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/about/widget/about_page.dart';
 import 'package:hiddify/features/about/widget/build_versions.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/log/overview/logs_page.dart';
 import 'package:hiddify/features/profile/add/add_profile_modal.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
+import 'package:hiddify/features/settings/notifier/reset_tunnel/reset_tunnel_notifier.dart';
 import 'package:hiddify/features/settings/overview/settings_page.dart';
+import 'package:hiddify/hiddifycore/core_interface/core_interface.dart';
+import 'package:hiddify/hiddifycore/hiddify_core_service.dart';
+import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +33,50 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
+
+  testWidgets('Aurora can restore rows after hiding every Quick Settings item', (tester) async {
+    SharedPreferences.setMockInitialValues({'quick_settings_items': ''});
+    final t = AppLocale.en.buildSync();
+    await _show(tester, const Scaffold(body: QuickSettingsModal()));
+    expect(find.text(t.pages.settings.inbound.shortServiceModes.tun), findsNothing);
+    await tester.tap(find.text(t.pages.home.quickSettingsCustomize));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.pages.settings.inbound.serviceMode));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.pages.home.quickSettingsEditDone));
+    await tester.pumpAndSettle();
+    expect(find.text(t.pages.settings.inbound.shortServiceModes.tun), findsOneWidget);
+    expect(find.text(t.pages.home.quickSettingsCustomize), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a VPN profile reset must be confirmed and Cancel does nothing', (tester) async {
+    final reset = _Reset();
+    final t = AppLocale.en.buildSync();
+    await _show(tester, SettingsPage(), reset: reset);
+    final tile = find.widgetWithText(ListTile, t.pages.settings.resetTunnel);
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    final warning = find.text(t.pages.settings.resetTunnelWarning);
+    final confirm = find.widgetWithText(TextButton, t.common.reset);
+    expect(warning, findsOneWidget);
+    expect(tester.getTopLeft(confirm).dy, greaterThan(tester.getBottomLeft(warning).dy));
+    expect(reset.calls, 0);
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pumpAndSettle();
+    expect(reset.calls, 0);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(reset.calls, 1);
+  }, skip: !Platform.isMacOS && !Platform.isIOS);
 
   testWidgets('Add Profile shows four import rows and two separate actions, then validates manual input', (
     tester,
@@ -53,12 +106,43 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Name is required'), findsOneWidget);
     expect(find.text('Invalid URL'), findsOneWidget);
+    await tester.enterText(inputs.first, 'Example');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Name is required'), findsNothing);
+    final error = find.text('Invalid URL');
+    expect(error.hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(error).dy, lessThanOrEqualTo(tester.getTopLeft(button).dy));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('log search keeps Clear Filters reachable above the keyboard at 200%', (tester) async {
+    final t = AppLocale.en.buildSync();
+    await _show(tester, const LogsPage(), size: const Size(320, 568), scale: 2);
+    final search = find.byType(TextField).first;
+    await tester.enterText(search, 'no-matching-log-entry');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    final clear = find.widgetWithText(TextButton, t.common.reset);
+    expect(tester.takeException(), isNull);
+    expect(clear.hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(clear).dy, lessThanOrEqualTo(568 - 300));
+    await tester.tap(clear);
+    await tester.pump();
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    expect(tester.testTextInput.isVisible, isFalse);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('the About source links share a panel', (tester) async {
     await _show(tester, const AboutPage());
     expect(find.text('Luma'), findsOneWidget);
+    expect(find.textContaining('(1)'), findsOneWidget);
     expect(find.textContaining('6.1.0'), findsOneWidget);
     expect(find.text('Luma source code'), findsOneWidget);
     expect(find.text('Hiddify upstream source code'), findsOneWidget);
@@ -102,16 +186,26 @@ class _AddProfileBody extends ConsumerWidget {
   };
 }
 
-Future<void> _show(WidgetTester tester, Widget page) async {
+Future<void> _show(
+  WidgetTester tester,
+  Widget page, {
+  _Reset? reset,
+  Size size = const Size(390, 844),
+  double scale = 1,
+}) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
       translationsProvider.overrideWith((ref) => AppLocale.en.buildSync()),
       appInfoProvider.overrideWith(_AppInfo.new),
+      if (reset != null) ...[
+        resetTunnelNotifierProvider.overrideWith(() => reset),
+        hiddifyCoreServiceProvider.overrideWithValue(_Service()),
+      ],
       coreVersionProvider.overrideWith((ref) => null),
       hasAnyProfileProvider.overrideWith((ref) => Stream.value(false)),
       serviceRunningProvider.overrideWith((ref) => false),
@@ -121,6 +215,7 @@ Future<void> _show(WidgetTester tester, Widget page) async {
   await container.read(sharedPreferencesProvider.future);
   await container.read(appInfoProvider.future);
   final router = GoRouter(
+    navigatorKey: rootNavKey,
     routes: [
       GoRoute(
         path: '/',
@@ -158,7 +253,7 @@ Future<void> _show(WidgetTester tester, Widget page) async {
         routerConfig: router,
         theme: ThemeData.dark().copyWith(extensions: const [BlizzardEligibility(mode: AppThemeMode.dark)]),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(highContrast: true),
+          data: MediaQuery.of(context).copyWith(highContrast: true, textScaler: TextScaler.linear(scale)),
           child: BlizzardPresentation(child: child!),
         ),
       ),
@@ -181,4 +276,26 @@ class _AppInfo extends AppInfo {
       environment: Environment.dev,
     ),
   );
+}
+
+class _Reset extends ResetTunnelNotifier {
+  int calls = 0;
+  @override
+  Future<void> run() async {
+    calls++;
+  }
+}
+
+class _Service extends Fake implements HiddifyCoreService {
+  @override
+  CoreInterface get core => _Core();
+}
+
+class _Core extends Fake implements CoreInterface {
+  @override
+  bool get hasVpnProfile => true;
+  @override
+  bool get killSwitchBySystem => true;
+  @override
+  bool get hasKillSwitchFirewall => false;
 }

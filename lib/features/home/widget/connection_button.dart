@@ -155,6 +155,8 @@ class ConnectionButton extends HookConsumerWidget {
       final mode = ref.watch(ConfigOptions.serviceMode);
       final modeLabel = t.pages.settings.inbound.serviceMode;
       final theme = Theme.of(context);
+      final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
+      final statusStyle = largeText ? theme.textTheme.titleMedium : theme.textTheme.headlineMedium;
       final reason = failure?.present(t).type;
       final showKillSwitch = ref.watch(ConfigOptions.killSwitch);
       final goal = ref.watch(ConfigOptions.defaultProxy);
@@ -181,9 +183,7 @@ class ConnectionButton extends HookConsumerWidget {
                     Text(
                       statusLabel,
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        color: failure == null ? null : BlizzardPalette.error,
-                      ),
+                      style: statusStyle?.copyWith(color: failure == null ? null : BlizzardPalette.error),
                     ),
                     if (reason != null && reason != statusLabel)
                       Text(reason, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
@@ -233,21 +233,22 @@ class ConnectionButton extends HookConsumerWidget {
                   },
           ),
           const Gap(BlizzardMetrics.connectionLabelGap),
-          if (action.isNotEmpty)
+          if (holdToStop)
+            Text(t.pages.killSwitch.holdRoundButton, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium)
+          else if (action.isNotEmpty)
             SizedBox(
-              width: 196,
+              width: largeText ? double.infinity : 196,
               child: FilledButton.tonal(
                 onPressed: onTap,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, BlizzardMetrics.minimumTarget),
                   shape: const StadiumBorder(),
                   backgroundColor: BlizzardPalette.selected,
-                  foregroundColor: BlizzardPalette.primary,
+                  foregroundColor: BlizzardPalette.accent,
                 ),
                 child: Text(action, textAlign: TextAlign.center),
               ),
             ),
-          if (hint != null) Text(hint, textAlign: TextAlign.center),
         ],
       );
     }

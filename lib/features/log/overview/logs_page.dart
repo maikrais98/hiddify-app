@@ -126,14 +126,26 @@ class _LogsPageState extends ConsumerState<LogsPage> with PresLogger {
         ),
       ),
     );
-    final logs = _LogList(logs: state.logs, controller: _scroll);
+    final logs = _LogList(
+      logs: state.logs,
+      controller: _scroll,
+      clearFilters:
+          state.text.isEmpty && state.category == null && (logRing.length == 0 || state.minLevel == uiLevels.first)
+          ? null
+          : () {
+              FocusScope.of(context).unfocus();
+              _search.clear();
+              notifier.filterText(null);
+              notifier.filterCategory(null);
+              notifier.filterLevel(uiLevels.first);
+            },
+    );
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
         title: Text(t.pages.logs.title),
         actions: [
-          const _BufferChip(),
-          const SizedBox(width: 4),
+          if (!aurora) ...[const _BufferChip(), const SizedBox(width: 4)],
           IconButton(
             onPressed: state.paused ? notifier.resume : notifier.pause,
             icon: Icon(state.paused ? Icons.play_arrow_rounded : Icons.pause_rounded),
@@ -166,12 +178,18 @@ class _LogsPageState extends ConsumerState<LogsPage> with PresLogger {
               child: BlizzardSurface(
                 child: Material(
                   type: MaterialType.transparency,
-                  child: Column(
-                    children: [
-                      filters,
-                      const Divider(height: 1),
-                      Expanded(child: logs),
-                    ],
+                  child: LayoutBuilder(
+                    // The scaffold has already subtracted the keyboard and app bar.
+                    builder: (context, space) => Column(
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: space.maxHeight * .45),
+                          child: SingleChildScrollView(child: filters),
+                        ),
+                        const Divider(height: 1),
+                        Expanded(child: logs),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -242,14 +260,13 @@ class _BufferChip extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
         decoration: _chipShape(theme),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Wrap(
+          spacing: 5,
           children: [
             Text(
               t.pages.logs.buffer,
               style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
-            const SizedBox(width: 5),
             Text('$size', style: theme.textTheme.labelSmall),
           ],
         ),
@@ -360,6 +377,10 @@ class LogFilterBar extends ConsumerWidget {
                   runSpacing: 6,
                   children: [
                     if (action case final action?) ...[action, const SizedBox(width: 6)],
+                    if (showCoreLevel && BlizzardPresentation.isActive(context)) ...[
+                      const _BufferChip(),
+                      const SizedBox(width: 6),
+                    ],
                     ...chips,
                   ],
                 ),
@@ -439,9 +460,22 @@ class _DropdownChip<T> extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-            const SizedBox(width: 5),
-            Text(current == null ? allLabel ?? '' : nameOf(current), style: theme.textTheme.labelSmall),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '$label ',
+                      style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    TextSpan(
+                      text: current == null ? allLabel ?? '' : nameOf(current),
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
             Icon(Icons.arrow_drop_down_rounded, size: 18, color: theme.colorScheme.onSurfaceVariant),
           ],
         ),
@@ -453,7 +487,9 @@ class _DropdownChip<T> extends StatelessWidget {
 /// Oldest at the top, newest at the bottom, like a terminal. Only the visible
 /// rows are built, so the list can hold thousands without paying for them.
 class _LogList extends ConsumerWidget {
-  const _LogList({required this.logs, required this.controller});
+  const _LogList({required this.logs, required this.controller, required this.clearFilters});
+
+  final VoidCallback? clearFilters;
 
   final List<LogRecord> logs;
   final ScrollController controller;
@@ -462,7 +498,60 @@ class _LogList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (logs.isEmpty) {
       final t = ref.watch(translationsProvider).requireValue;
-      return Center(child: Text(t.common.empty, style: Theme.of(context).textTheme.bodySmall));
+      if (clearFilters != null) {
+        return LayoutBuilder(
+          builder: (context, space) {
+            final compact = space.maxHeight < MediaQuery.textScalerOf(context).scale(100);
+            final reset = TextButton(
+              onPressed: clearFilters,
+              child: Text(
+                compact ? t.common.reset : t.pages.logs.clearFilters,
+                semanticsLabel: t.pages.logs.clearFilters,
+                textAlign: TextAlign.center,
+              ),
+            );
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: compact
+                    ? Semantics(label: t.pages.logs.noMatches, child: reset)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            t.pages.logs.noMatches,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          reset,
+                        ],
+                      ),
+              ),
+            );
+          },
+        );
+      }
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(t.pages.logs.noEntries, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  t.pages.logs.emptyHint,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     return ListView.separated(

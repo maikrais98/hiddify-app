@@ -287,29 +287,28 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
     final traceUntil = ref.watch(traceSessionProvider);
     final still = BlizzardEnvironment.reduceDecorationOf(context);
     return BlizzardAlertDialog(
+      scrollable: true,
       icon: Icon(widget.icon),
       title: Text(widget.title),
       // one width for both pages and every destination: sized by its content, the dialog grew
       // with the file name and jumped between pages. A narrow screen still narrows it.
       content: SizedBox(
         width: _dialogWidth,
-        child: SingleChildScrollView(
-          child: AnimatedSize(
+        child: AnimatedSize(
+          duration: still ? Duration.zero : _motion,
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
             duration: still ? Duration.zero : _motion,
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: still ? Duration.zero : _motion,
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              layoutBuilder: _topStack,
-              transitionBuilder: still ? (child, _) => child : _fadeSlide,
-              child: _offer
-                  ? KeyedSubtree(key: const ValueKey('trace'), child: _tracePage(t, traceUntil))
-                  : _sending
-                  ? KeyedSubtree(key: const ValueKey('send'), child: _sendPage(t))
-                  : KeyedSubtree(key: const ValueKey('write'), child: _writePage(t, traceUntil)),
-            ),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: _topStack,
+            transitionBuilder: still ? (child, _) => child : _fadeSlide,
+            child: _offer
+                ? KeyedSubtree(key: const ValueKey('trace'), child: _tracePage(t, traceUntil))
+                : _sending
+                ? KeyedSubtree(key: const ValueKey('send'), child: _sendPage(t))
+                : KeyedSubtree(key: const ValueKey('write'), child: _writePage(t, traceUntil)),
           ),
         ),
       ),

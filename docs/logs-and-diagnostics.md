@@ -63,8 +63,15 @@ A trace session sets the level to trace for 10 minutes. The core is also given `
   `Platform.operatingSystemVersion` directly: Windows 11 still calls itself "Windows 10" there, and
   only its build (22000 and up) tells.
 
-Compact Aurora groups diagnostics on Settings and shows log filters above the list, inside the same panel.
+Compact Aurora groups diagnostics on Settings and shows log filters above the list, inside
+the same panel. `_LogList` distinguishes an empty log from a search or filter with no matches.
+Clear Filters resets the search text, category and display level without clearing the log
+or changing the core's logging level. The filters take at most 45% of the space left by the
+keyboard and app bar. When space is tight, the empty results view prioritizes Clear Filters
+and exposes the no-match message to screen readers.
 
-Crash and problem reports use the selected Aurora dialog material. Their existing channels still identify the recipient, including Hiddify, and the flow keeps local saving separate from sending.
+Crash and problem reports use the selected Aurora dialog material. The crash title and
+message scroll together at large text sizes. The existing channels identify the recipient,
+including Hiddify, and the flow keeps local saving separate from sending.
 
 Diagnostics opened from compact Settings stays inside the Settings branch, so Back returns to the diagnostics group. Existing Home routes still serve links and the Home branch.

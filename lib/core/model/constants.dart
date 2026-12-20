@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 abstract class Constants {
   static const appName = "Luma";
+  static const lumaRepo = "https://github.com/maikrais98/hiddify-app";
   static const githubUrl = "https://github.com/hiddify/hiddify-next";
   static const licenseUrl = "https://github.com/hiddify/hiddify-app/blob/main/LICENSE.md";
   static const githubReleasesApiUrl = "https://api.github.com/repos/hiddify/hiddify-app/releases";

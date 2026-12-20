@@ -138,7 +138,7 @@ class _BlizzardAlertLayout extends AlertDialog {
       child: BlizzardSceneGlass(
         radius: BlizzardRadii.dialog,
         tint: BlizzardPopupGlass.dialogTint,
-        child: material.child!,
+        child: Material(type: MaterialType.transparency, child: material.child),
       ),
     );
   }

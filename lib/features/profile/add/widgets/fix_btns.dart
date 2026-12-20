@@ -80,7 +80,7 @@ class FixBtns extends ConsumerWidget {
         key: const ValueKey('add_from_clipboard_button'),
         height: height,
         asRow: asRows,
-        title: t.common.clipboard,
+        title: asRows ? t.pages.profiles.addFrom.clipboard : t.common.clipboard,
         icon: Icons.content_paste,
         tooltip: isDesktop ? t.pages.profiles.addFrom.clipboardTip(shortcut: pasteShortcut) : null,
         onTap: () => addFromClipboard(ref),
@@ -90,8 +90,8 @@ class FixBtns extends ConsumerWidget {
         key: const ValueKey('add_from_file_button'),
         height: height,
         asRow: asRows,
-        title: t.common.file,
-        icon: Icons.insert_drive_file,
+        title: asRows ? t.pages.profiles.addFrom.file : t.common.file,
+        icon: asRows ? Icons.insert_drive_file_outlined : Icons.insert_drive_file,
         tooltip: isDesktop ? t.pages.profiles.addFrom.fileTip : null,
         onTap: () async {
           final picked = await pickProfileFiles();
@@ -121,7 +121,11 @@ class FixBtns extends ConsumerWidget {
           height: height,
           asRow: asRows,
           // a desktop has no camera: it reads a code on its screen
-          title: isDesktop ? t.pages.profiles.qrImage.button : t.common.qrCode,
+          title: isDesktop
+              ? t.pages.profiles.qrImage.button
+              : asRows
+              ? t.pages.profiles.addFrom.scan
+              : t.common.qrCode,
           icon: Icons.qr_code_scanner,
           tooltip: isDesktop ? t.pages.profiles.addFrom.screenTip : null,
           onTap: () async {
@@ -160,7 +164,8 @@ class FixBtns extends ConsumerWidget {
         height: height,
         asRow: asRows,
         title: t.common.manually,
-        icon: Icons.add,
+        subtitle: asRows ? t.pages.profiles.addFrom.manualHint : null,
+        icon: asRows ? Icons.tune_rounded : Icons.add,
         onTap: () {
           ref.read(addProfilePageNotifierProvider.notifier).goManual();
         },

@@ -132,9 +132,10 @@ Changing the Psiphon region drops the remembered server (the tunnel core's rule)
 The default theme mode is Dark. Existing choices still support Light, System and Black.
 `BlizzardPresentation` applies Aurora to the compact iOS dark theme. The settings screen,
 navigation dock and shared sheets, menus and dialogs use Aurora materials. Setting subpages
-share the same dimmed backdrop, and Quick Settings groups the controls shown in the sheet.
-Increase Contrast or
-Reduce Transparency selects opaque surfaces automatically. Low Power Mode pauses decorative
+share the same dimmed backdrop. `QuickSettingsModal` keeps Customize available even when
+all optional rows are hidden. The service mode selector sits above the other controls and
+stacks its options at large text sizes. With Kill Switch enabled the VPN mode stays locked.
+Increase Contrast or Reduce Transparency selects opaque surfaces automatically. Low Power Mode pauses decorative
 drift on secondary screens. The preferences and their effects on the core use the same path
 described above.
 
@@ -142,4 +143,10 @@ described above.
 
 General stores the menu appearance (Glass or Solid), with Glass as the default. Increase Contrast takes priority, followed by Reduce Transparency, followed by the stored choice. System settings do not rewrite the choice. This local preference affects the presentation of menus, sheets and dialogs in compact Aurora.
 
-The compact Settings page groups rows under App, Connection and Diagnostics. When a VPN profile exists, the reset action appears after the groups.
+The compact Settings page groups rows under App, Connection and Diagnostics. `GeneralPage` groups
+appearance, privacy and connection preferences. About shows the Luma version and build number
+separately from the Hiddify core version, with source links for both projects.
+
+On iOS and macOS, `SettingsPage` offers Reset VPN profile when the system has one.
+Only confirming the warning calls `ResetTunnelNotifier.run`. Cancel and dismissal keep the profile.
+The manual proxy dialog stacks its device selector and action buttons when space is limited.

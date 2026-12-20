@@ -11,6 +11,7 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_panel.dart';
@@ -135,21 +136,18 @@ class AddProfileOptions extends HookConsumerWidget {
               Row(
                 children: [
                   Expanded(child: Text(t.pages.profiles.add, style: Theme.of(context).textTheme.titleLarge)),
-                  SizedBox.square(
-                    dimension: BlizzardMetrics.toolbarButton,
-                    child: CloseButton(onPressed: () => Navigator.of(context).pop()),
-                  ),
+                  const BlizzardSheetCloseButton(),
                 ],
               ),
-              const Gap(8),
+              const Gap(20),
               const FixBtns(height: BlizzardMetrics.rowMinHeight, asRows: true),
-              const Gap(16),
+              const Gap(32),
               BlizzardSettingsPanel(
                 children: [
                   ListTile(
                     key: const ValueKey('free'),
                     leading: const Icon(Icons.public_rounded),
-                    title: Text(t.common.free),
+                    title: Text(t.pages.profiles.addFrom.freeProfiles),
                     trailing: Icon(freeSwitch ? Icons.expand_less_rounded : Icons.expand_more_rounded),
                     onTap: toggleFree,
                   ),
@@ -402,27 +400,33 @@ class AddProfileManual extends HookConsumerWidget {
           ),
 
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
                 Expanded(
                   child: FilledButton(
                     child: Text(t.common.add),
                     onPressed: () async {
-                      if (formKey.currentState!.validate()) {
-                        final i = updateInterval.value.toInt();
-                        final interval = i > 0 ? i : null;
-                        await ref
-                            .read(addProfileNotifierProvider.notifier)
-                            .addManual(
-                              url: urlTextController.text.trim(),
-                              userOverride: UserOverride(
-                                name: nameTextController.text.trim(),
-                                isAutoUpdateDisable: isAutoUpdateDisable.value,
-                                updateInterval: interval,
-                              ),
-                            );
+                      final errors = formKey.currentState!.validateGranularly();
+                      if (errors.isNotEmpty) {
+                        final field = errors.first;
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (field.mounted) Scrollable.ensureVisible(field.context, alignment: 0.5);
+                        });
+                        return;
                       }
+                      final i = updateInterval.value.toInt();
+                      final interval = i > 0 ? i : null;
+                      await ref
+                          .read(addProfileNotifierProvider.notifier)
+                          .addManual(
+                            url: urlTextController.text.trim(),
+                            userOverride: UserOverride(
+                              name: nameTextController.text.trim(),
+                              isAutoUpdateDisable: isAutoUpdateDisable.value,
+                              updateInterval: interval,
+                            ),
+                          );
                     },
                   ),
                 ),

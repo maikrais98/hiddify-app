@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/sliding_text.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
@@ -29,7 +31,11 @@ class ChainQuickToggles extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       if (extraSecurity) const _ChainRow(type: ChainType.extraSecurity),
-      if (extraSecurity && unblocker) const Divider(height: 2, thickness: 2),
+      if (extraSecurity && unblocker)
+        if (BlizzardPresentation.isActive(context))
+          const Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: BlizzardPalette.separator)
+        else
+          const Divider(height: 2, thickness: 2),
       if (unblocker) const _ChainRow(type: ChainType.unblocker),
     ],
   );
@@ -78,17 +84,19 @@ class _ChainRow extends HookConsumerWidget {
     final title = type.isExtraSecurity() ? q.extraSecurity.title : q.unblocker.title;
     final subtitle = type.isExtraSecurity() ? q.extraSecurity.subtitle : q.unblocker.subtitle;
 
+    final aurora = BlizzardPresentation.isActive(context);
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
     // the hints turn slowly, only while on; a new mode starts them over
     final tips = _tips(t, type, mode);
     final tip = useState(0);
     useEffect(() {
       tip.value = 0;
-      if (!on) return null;
+      if (!on || still) return null;
       final timer = Timer.periodic(const Duration(seconds: 5), (_) {
         if (appSeen.value) tip.value = (tip.value + 1) % tips.length;
       });
       return timer.cancel;
-    }, [on, mode]);
+    }, [on, mode, still]);
 
     // turning it on asks for the terms of its mode's provider first
     Future<void> setOn(bool value) async {
@@ -100,67 +108,71 @@ class _ChainRow extends HookConsumerWidget {
     }
 
     final muted = scheme.onSurfaceVariant;
-    return ListTile(
-      tileColor: BlizzardPresentation.isActive(context) ? Colors.transparent : null,
-      // green shield for extra security, orange key for the unblocker; grey and still while off
-      // drawn at 22, shown a little larger so it reads at a glance
-      leading: Transform.scale(
-        scale: 1.15,
-        child: ChainTypeIcon(type: type, mode: mode, animate: on),
-      ),
-      title: Text(title),
-      subtitle: SlidingText(
-        on ? tips[tip.value % tips.length] : subtitle,
-        style: theme.textTheme.bodySmall?.copyWith(color: on ? scheme.primary : muted),
-      ),
-      onTap: () => setOn(!on),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ChainModeMenu(
-            (context, toggleVisibility, _) => TextButton(
-              onPressed: toggleVisibility,
-              style: TextButton.styleFrom(
-                foregroundColor: on ? scheme.onSurface : muted,
-                padding: const EdgeInsetsDirectional.only(start: 10, end: 4),
-                minimumSize: const Size(0, 36),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSwitcher(
-                    duration: _duration,
-                    switchInCurve: _curve,
-                    switchOutCurve: _curve,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(animation), child: child),
-                    ),
-                    child: on
-                        ? Row(
-                            key: ValueKey(mode),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ChainModeIcon(mode: mode),
-                              const Gap(6),
-                              Text(mode.present(t), style: theme.textTheme.labelLarge),
-                            ],
-                          )
-                        : Text(
-                            q.off,
-                            key: const ValueKey('off'),
-                            style: theme.textTheme.labelLarge?.copyWith(color: muted),
-                          ),
-                  ),
-                  const Icon(Icons.arrow_drop_down_rounded, size: 20),
-                ],
+    final method = ChainModeMenu(
+      (context, toggleVisibility, _) => TextButton(
+        onPressed: toggleVisibility,
+        style: TextButton.styleFrom(
+          foregroundColor: on ? scheme.onSurface : muted,
+          padding: const EdgeInsetsDirectional.only(start: 10, end: 4),
+          minimumSize: const Size(44, 44),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: AnimatedSwitcher(
+                duration: still ? Duration.zero : _duration,
+                switchInCurve: _curve,
+                switchOutCurve: _curve,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(animation), child: child),
+                ),
+                child: on
+                    ? Row(
+                        key: ValueKey(mode),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ChainModeIcon(mode: mode),
+                          const Gap(6),
+                          Flexible(child: Text(mode.present(t), style: theme.textTheme.labelLarge)),
+                        ],
+                      )
+                    : Text(
+                        q.off,
+                        key: const ValueKey('off'),
+                        style: theme.textTheme.labelLarge?.copyWith(color: muted),
+                      ),
               ),
             ),
-            type: type,
-            showConfiguration: true,
-          ),
-        ],
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+          ],
+        ),
       ),
+      type: type,
+      showConfiguration: true,
+    );
+    final description = on ? tips[tip.value % tips.length] : subtitle;
+    final style = theme.textTheme.bodySmall?.copyWith(color: on ? scheme.primary : muted);
+    final stacked =
+        aurora && (MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(16) > 20);
+    return ListTile(
+      tileColor: aurora ? Colors.transparent : null,
+      leading: ChainTypeIcon(type: type, mode: mode, animate: on && !still),
+      title: Text(title),
+      subtitle: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(description, style: style),
+                method,
+              ],
+            )
+          : aurora || still
+          ? Text(description, style: style)
+          : SlidingText(description, style: style),
+      onTap: () => setOn(!on),
+      trailing: stacked ? null : method,
     );
   }
 }

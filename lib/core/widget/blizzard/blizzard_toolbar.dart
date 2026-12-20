@@ -51,3 +51,15 @@ List<Widget> blizzardToolbarCircles(List<Widget> actions) => [
     ),
   ],
 ];
+
+/// Shared target for dismissing compact Aurora sheets.
+class BlizzardSheetCloseButton extends StatelessWidget {
+  const BlizzardSheetCloseButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => const BlizzardGlass(
+    active: true,
+    radius: BlizzardRadii.sheet,
+    child: SizedBox.square(dimension: BlizzardMetrics.toolbarButton, child: CloseButton()),
+  );
+}

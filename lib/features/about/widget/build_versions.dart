@@ -1,4 +1,5 @@
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/model/environment.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
@@ -43,11 +44,19 @@ class BuildVersions extends ConsumerWidget {
     );
   }
 
-  static const _appRepo = "https://github.com/hiddify/hiddify-app/tree/";
+  static const _appRepo = "${Constants.lumaRepo}/tree/";
   static const _coreRepo = "https://github.com/hiddify/hiddify-core/tree/";
 
   /// A commit hash that opens the repository at that commit on GitHub; "unknown" or empty stays plain text.
-  Widget _line(BuildContext context, String label, String? open, String? commit, String repo, TextStyle? style, {String? date}) {
+  Widget _line(
+    BuildContext context,
+    String label,
+    String? open,
+    String? commit,
+    String repo,
+    TextStyle? style, {
+    String? date,
+  }) {
     // "-dirty" marks uncommitted changes in the build tree; the commit itself is the part before it
     final hash = commit?.split("-").first ?? "";
     final linkable = RegExp(r'^[0-9a-f]{7,40}$').hasMatch(hash);

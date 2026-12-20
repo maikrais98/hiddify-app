@@ -83,9 +83,14 @@ server list, the stats and the settings reconnect depend on it.
 - On mobile the VPN outlives the app; on the next launch `setup` reads its status from the platform.
 
 On compact iOS with Aurora, Home puts the connection status and active profile around the glass
-connection control. An empty profile list exposes the add-subscription action. The status opens an
-error or connection check, and the toolbar leads to Leak Test and live Connections. With Kill Switch hold-to-stop enabled,
-the lens requires one continuous 1500 ms press. Leaving the lens, losing the gesture to scrolling,
+connection control. `HomePage` keeps Add in the toolbar. With profiles, Leak Test sits beside Add
+and Quick Settings appears above the dock. Large text swaps these two actions so the settings
+stay in reach. Without profiles the toolbar shows Quick Settings and Add, and Home also offers
+Add Subscription. Proxy mode offers Manual instructions in `_AuroraShortcuts`.
+
+The status card shows the service mode and opens error details or a connection check.
+With Kill Switch hold-to-stop enabled, an instruction replaces the ordinary disconnect button.
+The lens requires one continuous 1500 ms press. Leaving the lens, losing the gesture to scrolling,
 covering the route, backgrounding the app, or changing VPN status cancels the hold. VoiceOver
 offers an explicit Disconnect action in the lens's actions menu.
 
@@ -97,5 +102,3 @@ offers an explicit Disconnect action in the lens's actions menu.
   `android/app/src/main/kotlin/com/hiddify/hiddify/constant/Alert.kt`.
 - Windows TUN errors are recognised by their text in `_startFailure` (`MissingPrivilege`,
   `TunAddressInUse`).
-
-Compact Aurora Home places Quick Settings and Add in the toolbar. The connection status shows the active service mode, details and retry independently. The 1500 ms Kill Switch hold remains on the connection lens.

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/kill_switch/data/kill_switch_firewall.dart';
@@ -32,8 +33,6 @@ class KillSwitchSection extends ConsumerWidget {
       title: Text(k.title),
       subtitle: Text(
         on ? '${k.on} · ${k.tipBlocks}' : k.subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
         style: on ? TextStyle(color: killSwitchColor, fontWeight: theme.textTheme.bodyMedium?.fontWeight) : null,
       ),
       trailing: const Icon(Icons.chevron_right_rounded),
@@ -174,10 +173,49 @@ class _Hero extends ConsumerWidget {
     final k = ref.watch(translationsProvider).requireValue.pages.killSwitch;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
+    final stacked = MediaQuery.textScalerOf(context).scale(16) > 20 || MediaQuery.sizeOf(context).width < 360;
+    final description = AnimatedSwitcher(
+      duration: still ? Duration.zero : const Duration(milliseconds: 300),
+      child: Text(on ? k.heroOn : k.heroOff, key: ValueKey(on), style: theme.textTheme.titleMedium),
+    );
+    final control = InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => setKillSwitch(ref, !on),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 16, stacked ? 8 : 20),
+        child: Row(
+          children: [
+            KillSwitchIcon(on: on, size: stacked ? 24 : 36),
+            const Gap(16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    on ? k.on : k.off,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: on ? killSwitchColor : scheme.onSurfaceVariant,
+                      letterSpacing: stacked ? null : 1.2,
+                    ),
+                  ),
+                  if (!stacked) ...[const Gap(2), description],
+                ],
+              ),
+            ),
+            Switch.adaptive(
+              value: on,
+              activeTrackColor: killSwitchColor,
+              onChanged: (value) => setKillSwitch(ref, value),
+            ),
+          ],
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 380),
+        duration: still ? Duration.zero : const Duration(milliseconds: 380),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
@@ -190,43 +228,15 @@ class _Hero extends ConsumerWidget {
           ),
           border: Border.all(color: on ? killSwitchColor.withValues(alpha: .45) : scheme.outlineVariant),
         ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: () => setKillSwitch(ref, !on),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 16, 20),
-            child: Row(
-              children: [
-                KillSwitchIcon(on: on, size: 36),
-                const Gap(16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        on ? k.on : k.off,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: on ? killSwitchColor : scheme.onSurfaceVariant,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const Gap(2),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 300),
-                        child: Text(on ? k.heroOn : k.heroOff, key: ValueKey(on), style: theme.textTheme.titleMedium),
-                      ),
-                    ],
-                  ),
-                ),
-                Switch.adaptive(
-                  value: on,
-                  activeTrackColor: killSwitchColor,
-                  onChanged: (value) => setKillSwitch(ref, value),
-                ),
-              ],
-            ),
-          ),
-        ),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  control,
+                  Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), child: description),
+                ],
+              )
+            : control,
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:hiddify/core/app_info/app_info_provider.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
@@ -19,7 +20,9 @@ import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_card.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
+import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/gen/assets.gen.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sliver_tools/sliver_tools.dart';
@@ -33,6 +36,7 @@ class HomePage extends HookConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final aurora = BlizzardPresentation.isActive(context);
     final hasProfiles = ref.watch(hasAnyProfileProvider).value;
+    final quickInToolbar = hasProfiles != true || MediaQuery.textScalerOf(context).scale(16) > 20;
     final activeProfile = ref.watch(activeProfileProvider);
     final sheets = ref.watch(bottomSheetsNotifierProvider.notifier);
     Widget addSubscriptionButton() => FilledButton.icon(
@@ -58,12 +62,19 @@ class HomePage extends HookConsumerWidget {
         actions: [
           if (aurora)
             ...blizzardToolbarCircles([
-              IconButton(
-                key: const ValueKey('home_quick_settings'),
-                tooltip: t.pages.home.quickSettings,
-                icon: const Icon(Icons.tune_rounded),
-                onPressed: () => sheets.showQuickSettings(),
-              ).withBlizzardTooltip(),
+              if (!quickInToolbar)
+                IconButton(
+                  tooltip: t.pages.leakTest.title,
+                  icon: const Icon(Icons.water_drop_outlined),
+                  onPressed: () => context.goNamed('leakTest'),
+                ).withBlizzardTooltip()
+              else
+                IconButton(
+                  key: const ValueKey('home_quick_settings'),
+                  tooltip: t.pages.home.quickSettings,
+                  icon: const Icon(Icons.tune_rounded),
+                  onPressed: () => sheets.showQuickSettings(),
+                ).withBlizzardTooltip(),
               addAction,
             ])
           else
@@ -155,13 +166,13 @@ class HomePage extends HookConsumerWidget {
                       child: CustomScrollView(
                         physics: const ClampingScrollPhysics(),
                         slivers: [
-                          if (aurora)
+                          if (aurora) ...[
                             SliverPadding(
                               padding: const EdgeInsetsDirectional.fromSTEB(
                                 BlizzardMetrics.screenMargin,
                                 32,
                                 BlizzardMetrics.screenMargin,
-                                60,
+                                BlizzardSpacing.s16,
                               ),
                               sliver: SliverToBoxAdapter(
                                 child: Column(
@@ -180,8 +191,19 @@ class HomePage extends HookConsumerWidget {
                                   ],
                                 ),
                               ),
-                            )
-                          else
+                            ),
+                            if (hasProfiles == true)
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                                    child: _AuroraShortcuts(quickInToolbar: quickInToolbar),
+                                  ),
+                                ),
+                              ),
+                          ] else
                             MultiSliver(
                               children: [
                                 if (hasProfiles == false)
@@ -268,6 +290,52 @@ class HomePage extends HookConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Keep the proxy instructions within reach without covering a tall profile or server card.
+class _AuroraShortcuts extends ConsumerWidget {
+  const _AuroraShortcuts({required this.quickInToolbar});
+
+  final bool quickInToolbar;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(translationsProvider).requireValue;
+    final style = FilledButton.styleFrom(
+      shape: const StadiumBorder(),
+      minimumSize: const Size(0, BlizzardMetrics.minimumTarget),
+      foregroundColor: BlizzardPalette.primary,
+      backgroundColor: BlizzardPalette.elevated,
+      textStyle: Theme.of(context).textTheme.bodySmall,
+      side: const BorderSide(color: BlizzardPalette.separator),
+    );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (ref.watch(ConfigOptions.serviceMode) == ServiceMode.proxy)
+          FilledButton.tonal(
+            style: style,
+            onPressed: () => ref.read(dialogNotifierProvider.notifier).showLocalProxy(),
+            child: Text(t.dialogs.localProxy.manual, textAlign: TextAlign.center),
+          ),
+        if (quickInToolbar)
+          FilledButton.tonal(
+            style: style,
+            onPressed: () => context.goNamed('leakTest'),
+            child: Text(t.pages.leakTest.title, textAlign: TextAlign.center),
+          )
+        else
+          FilledButton.tonal(
+            key: const ValueKey('home_quick_settings'),
+            style: style,
+            onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showQuickSettings(),
+            child: Text(t.pages.home.quickSettings, textAlign: TextAlign.center),
+          ),
+      ],
     );
   }
 }

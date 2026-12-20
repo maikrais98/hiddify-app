@@ -11,6 +11,7 @@ class FixBtn extends ConsumerWidget {
     required this.icon,
     required this.onTap,
     this.tooltip,
+    this.subtitle,
     this.asRow = false,
   });
 
@@ -22,6 +23,7 @@ class FixBtn extends ConsumerWidget {
 
   /// What the button takes, shown on hover.
   final String? tooltip;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,6 +31,7 @@ class FixBtn extends ConsumerWidget {
       return ListTile(
         leading: Icon(icon),
         title: Text(title),
+        subtitle: subtitle == null ? null : Text(subtitle!),
         trailing: const Icon(Icons.chevron_right_rounded),
         minTileHeight: 52,
         onTap: onTap,

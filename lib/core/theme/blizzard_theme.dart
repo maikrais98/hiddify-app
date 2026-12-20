@@ -225,6 +225,7 @@ abstract final class BlizzardTheme {
       ),
       searchBarTheme: base.searchBarTheme.copyWith(backgroundColor: WidgetStatePropertyAll(material.control)),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        errorMaxLines: 5,
         filled: true,
         fillColor: material.content,
         labelStyle: text.labelLarge?.copyWith(color: BlizzardPalette.secondary),

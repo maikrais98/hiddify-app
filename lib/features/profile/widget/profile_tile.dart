@@ -98,6 +98,7 @@ class ProfileTile extends HookConsumerWidget {
         ((remote.webPageUrl?.isNotEmpty ?? false) || (remote.supportUrl?.isNotEmpty ?? false));
 
     final aurora = BlizzardPresentation.isActive(context);
+    final body = Expanded(child: _body(context, t, theme, subInfo, showActionButton, handleTap, showLinks));
     final card = Card(
       margin: EdgeInsets.zero,
       color: aurora ? theme.colorScheme.surfaceContainer : null,
@@ -117,6 +118,7 @@ class ProfileTile extends HookConsumerWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (aurora) body,
               if (showActionButton) ...[
                 SizedBox(
                   width: 48,
@@ -125,9 +127,10 @@ class ProfileTile extends HookConsumerWidget {
                     child: ProfileActionButton(profile, !isMain, squareBottom: showLinks),
                   ),
                 ),
-                if (profile.active) VerticalDivider(width: 1, color: theme.colorScheme.outline) else const Gap(1),
+                if (!aurora)
+                  if (profile.active) VerticalDivider(width: 1, color: theme.colorScheme.outline) else const Gap(1),
               ],
-              Expanded(child: _body(context, t, theme, subInfo, showActionButton, handleTap, showLinks)),
+              if (!aurora) body,
               if (_canDrag)
                 SizedBox(
                   width: 48,
@@ -183,7 +186,7 @@ class ProfileTile extends HookConsumerWidget {
       label: isMain ? t.pages.profiles.viewAllProfiles : null,
       child: InkWell(
         // with the drag handle after it, the body touches no corner of the card
-        borderRadius: _canDrag
+        borderRadius: BlizzardPresentation.isActive(context) || _canDrag
             ? BorderRadius.zero
             : showActionButton
             ? ProfileTileConst.endBorderRadius(Directionality.of(context), squareBottom: squareBottom)
@@ -338,7 +341,9 @@ class ProfileActionButton extends HookConsumerWidget {
           child: Tooltip(
             message: t.pages.profiles.update,
             child: InkWell(
-              borderRadius: ProfileTileConst.startBorderRadius(Directionality.of(context), squareBottom: squareBottom),
+              borderRadius: BlizzardPresentation.isActive(context)
+                  ? BorderRadius.zero
+                  : ProfileTileConst.startBorderRadius(Directionality.of(context), squareBottom: squareBottom),
               onTap: () => ref
                   .read(updateProfileNotifierProvider(profile.id).notifier)
                   .updateProfile(profile as RemoteProfileEntity),
@@ -354,7 +359,9 @@ class ProfileActionButton extends HookConsumerWidget {
         child: Tooltip(
           message: MaterialLocalizations.of(context).showMenuTooltip,
           child: InkWell(
-            borderRadius: ProfileTileConst.startBorderRadius(Directionality.of(context), squareBottom: squareBottom),
+            borderRadius: BlizzardPresentation.isActive(context)
+                ? BorderRadius.zero
+                : ProfileTileConst.startBorderRadius(Directionality.of(context), squareBottom: squareBottom),
             onTap: toggleVisibility,
             child: Icon(AdaptiveIcon(context).more),
           ),

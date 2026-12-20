@@ -99,7 +99,7 @@ class AboutPage extends HookConsumerWidget {
         title: Text(t.pages.about.sourceCode),
         trailing: const Icon(Icons.open_in_new_rounded),
         onTap: () async {
-          await UriUtils.tryLaunch(Uri.parse('https://github.com/maikrais98/hiddify-app'));
+          await UriUtils.tryLaunch(Uri.parse(Constants.lumaRepo));
         },
       ),
       ListTile(
@@ -172,7 +172,11 @@ class AboutPage extends HookConsumerWidget {
                     children: [
                       Text(Constants.appName, style: Theme.of(context).textTheme.titleLarge),
                       const Gap(4),
-                      Text("${t.common.version} ${appInfo.presentVersion}"),
+                      Text(
+                        aurora
+                            ? "${t.common.version} ${appInfo.presentVersion} (${appInfo.buildNumber})"
+                            : "${t.common.version} ${appInfo.presentVersion}",
+                      ),
                       const Gap(2),
                       const BuildVersions(),
                     ],
