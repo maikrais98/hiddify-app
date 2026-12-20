@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/model/directories.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/connection/data/connection_data_providers.dart';
@@ -21,9 +22,12 @@ import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_failure.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
+import 'package:hiddify/features/settings/data/config_option_data_providers.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/notifier/config_option/config_option_notifier.dart';
 import 'package:hiddify/hiddifycore/generated/v2/config/route_rule.pb.dart';
+import 'package:hiddify/hiddifycore/core_interface/core_interface.dart';
+import 'package:hiddify/hiddifycore/hiddify_core_service.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hiddify/singbox/model/singbox_config_option.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -58,6 +62,35 @@ void main() {
     expect(connections.starts, 0);
     expect(connections.stops, 1);
     expect(container.read(connectionNotifierProvider).value, const Disconnected());
+  });
+
+  test('a Stop while reading connection options leaves the core configuration and snapshot alone', () async {
+    final container = await _container(_Connections(const Disconnected()));
+    final core = _OptionsCore();
+    final repo = container.read(
+      Provider((ref) {
+        final dir = Directory.current;
+        return _SlowOptionsRepository(
+          ref: ref,
+          directories: (baseDir: dir, workingDir: dir, tempDir: dir),
+          singbox: HiddifyCoreService(ref, core: core),
+          configOptionRepository: ref.read(configOptionRepositoryProvider),
+          profilePathResolver: _ExistingPaths(),
+        );
+      }),
+    );
+    final profile = (await container.read(activeProfileProvider.future))!;
+    var stopped = false;
+    final connect = repo.connect(profile, false, isCancelled: () => stopped).run();
+    await repo.readingOptions.future.timeout(const Duration(seconds: 3));
+    stopped = true;
+    expect((await repo.disconnect().run()).isRight(), isTrue);
+    repo.readFinished.complete();
+
+    expect((await connect).isRight(), isTrue);
+    expect(core.optionsWrites, 0);
+    expect(core.starts, 0);
+    expect(repo.configOptionsSnapshot, isNull);
   });
 
   test('a failed Stop retains the connected state and allows a second Stop', () async {
@@ -203,7 +236,7 @@ Future<ProviderContainer> _container(
       translationsProvider.overrideWith((ref) => AppLocale.en.buildSync()),
       rulesNotifierProvider.overrideWith(_NoRules.new),
       if (paths != null) profilePathResolverProvider.overrideWithValue(paths),
-      if (profiles != null) profileRepositoryProvider.overrideWith((ref) async => profiles),
+      if (profiles != null) profileRepositoryProvider.overrideWith((ref) => profiles),
       if (dialogs != null) dialogNotifierProvider.overrideWith(() => dialogs),
     ],
   );
@@ -231,13 +264,13 @@ class _Active extends ActiveProfile {
 class _Connections extends Fake implements ConnectionRepository {
   _Connections(ConnectionStatus initial) : status = BehaviorSubject.seeded(initial);
   final BehaviorSubject<ConnectionStatus> status;
-  var failStop = false;
-  var sendStopEvent = true;
-  var startConnected = false;
+  bool failStop = false;
+  bool sendStopEvent = true;
+  bool startConnected = false;
   Future<void>? stopWait;
   ConnectionFailure? startFailure;
-  var starts = 0;
-  var stops = 0;
+  int starts = 0;
+  int stops = 0;
 
   @override
   SingboxConfigOption? configOptionsSnapshot;
@@ -284,6 +317,51 @@ class _NoRules extends RulesNotifier {
   List<Rule> build() => [];
 }
 
+class _SlowOptionsRepository extends ConnectionRepositoryImpl {
+  _SlowOptionsRepository({
+    required super.ref,
+    required super.directories,
+    required super.singbox,
+    required super.configOptionRepository,
+    required super.profilePathResolver,
+  });
+
+  final Completer<void> readingOptions = Completer<void>();
+  final Completer<void> readFinished = Completer<void>();
+
+  @override
+  TaskEither<ConnectionFailure, Unit> setup() => TaskEither.of(unit);
+
+  @override
+  Future<SingboxConfigOption> withChainProfileContent(SingboxConfigOption options) async {
+    readingOptions.complete();
+    await readFinished.future;
+    return options;
+  }
+}
+
+class _OptionsCore extends CoreInterface {
+  int optionsWrites = 0;
+  int starts = 0;
+
+  @override
+  bool get managesLifecycle => true;
+
+  @override
+  Future<void> setOptions(SingboxConfigOption options) async {
+    optionsWrites++;
+  }
+
+  @override
+  Future<bool> stop() async => true;
+
+  @override
+  Future<void> startManaged(String path, String name, bool disableMemoryLimit) async {
+    starts++;
+    throw StateError('Unexpected start');
+  }
+}
+
 class _Profiles extends Fake implements ProfileRepository {
   final downloading = Completer<void>();
   final downloaded = Completer<Either<ProfileFailure, Unit>>();
@@ -305,7 +383,7 @@ class _Profiles extends Fake implements ProfileRepository {
 }
 
 class _Dialogs extends DialogNotifier {
-  var errors = 0;
+  int errors = 0;
 
   @override
   Future<void> showCustomAlertFromErr(({String type, String? message}) err) async {

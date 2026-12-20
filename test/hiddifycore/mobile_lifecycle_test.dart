@@ -180,8 +180,8 @@ class _Directories extends AppDirectories {
 class _IdleClient extends Fake implements CoreClient {}
 
 class _ManagedCore extends CoreInterface {
-  var setupFailures = 0;
-  var backgroundReads = 0;
+  int setupFailures = 0;
+  int backgroundReads = 0;
   Future<bool> Function() stopResult = () async => true;
   Future<CoreStatus>? prepare;
 

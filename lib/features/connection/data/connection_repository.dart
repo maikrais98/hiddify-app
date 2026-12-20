@@ -137,7 +137,11 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
             await ensureAppProxyPortFree(ref);
             return unit;
           }, ConnectionFailure.unexpected)
-          .flatMap((_) => applyConfigOption(activeProfile))
+          .flatMap(
+            (_) => isCancelled?.call() == true
+                ? TaskEither.of(unit)
+                : applyConfigOption(activeProfile, isCancelled: isCancelled),
+          )
           .flatMap(
             (_) => isCancelled?.call() == true
                 ? TaskEither.of(unit)
@@ -386,11 +390,12 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   }
 
   @visibleForTesting
-  TaskEither<ConnectionFailure, Unit> applyConfigOption(ProfileEntity prof) =>
+  TaskEither<ConnectionFailure, Unit> applyConfigOption(ProfileEntity prof, {bool Function()? isCancelled}) =>
       TaskEither.fromEither(configOptionRepository.fullOptionsOverrided(prof.profileOverride()))
           .mapLeft((l) => ConnectionFailure.invalidConfigOption(null, l))
           .flatMap(
             (overridedOptions) => TaskEither.tryCatch(() async {
+              if (isCancelled?.call() == true) return unit;
               // only the hop the chain status turns on runs: the other chain's mode is sent too,
               // and asking for its consent showed the WARP terms for a Psiphon unblocker
               final hop = overridedOptions.chainModeInUse;
@@ -398,9 +403,13 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
                 throw hop.isWarp() ? const MissingWarpLicense() : const MissingPsiphonLicense();
               }
 
-              _configOptionsSnapshot = overridedOptions;
-              final optionsResult = await singbox.changeOptions(await withChainProfileContent(overridedOptions)).run();
+              if (isCancelled?.call() == true) return unit;
+              final options = await withChainProfileContent(overridedOptions);
+              if (isCancelled?.call() == true) return unit;
+              final optionsResult = await singbox.changeOptions(options, isCancelled: isCancelled).run();
+              if (isCancelled?.call() == true) return unit;
               optionsResult.match((error) => throw ConnectionFailure.unexpected(error), (_) {});
+              _configOptionsSnapshot = overridedOptions;
               return unit;
             }, (err, st) => err is ConnectionFailure ? err : ConnectionFailure.unexpected(err, st)),
           );

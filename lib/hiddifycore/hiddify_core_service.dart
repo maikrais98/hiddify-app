@@ -342,8 +342,13 @@ class HiddifyCoreService with InfraLogger {
 
   /// Sends [options] to the core. [forConnection] is false for the options a profile is only checked
   /// with (ProfileRepository.validateConfig): the connection keeps the route of its own options.
-  TaskEither<String, Unit> changeOptions(SingboxConfigOption options, {bool forConnection = true}) {
+  TaskEither<String, Unit> changeOptions(
+    SingboxConfigOption options, {
+    bool forConnection = true,
+    bool Function()? isCancelled,
+  }) {
     return TaskEither(() async {
+      if (isCancelled?.call() == true) return right(unit);
       loggy.debug("changing options");
       if (core.managesLifecycle) {
         try {
@@ -352,19 +357,22 @@ class HiddifyCoreService with InfraLogger {
           if (e.code != StatusCode.unavailable) rethrow;
           loggy.debug("background core is not started yet! $e");
         }
-        if (forConnection) _sentOptions = options;
+        if (forConnection && isCancelled?.call() != true) _sentOptions = options;
         return right(unit);
       }
       // the app's own core checks every profile with these settings: not reaching it is a failure,
       // not a background core that has not started
       try {
-        final res = await (await _front()).changeHiddifySettings(
+        final front = await _front();
+        if (isCancelled?.call() == true) return right(unit);
+        final res = await front.changeHiddifySettings(
           ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
         );
         if (res.messageType != MessageType.EMPTY) return left("${res.messageType} ${res.message}");
       } catch (e) {
         return left(e.toString());
       }
+      if (isCancelled?.call() == true) return right(unit);
       try {
         await core.bgClient.changeHiddifySettings(
           ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
@@ -376,7 +384,7 @@ class HiddifyCoreService with InfraLogger {
           rethrow;
         }
       }
-      if (forConnection) _sentOptions = options;
+      if (forConnection && isCancelled?.call() != true) _sentOptions = options;
       return right(unit);
     });
   }
@@ -393,6 +401,8 @@ class HiddifyCoreService with InfraLogger {
       if (cancelled()) return right(unit);
       _startRequests++;
       final beforeStart = currentState;
+      // Keep it distinct from a later Starting event published by the platform.
+      // ignore: prefer_const_constructors
       final starting = CoreStatus.starting();
       // the last connection's list, or a new one would first show its proxies and flags
       latest = OutboundGroupList();

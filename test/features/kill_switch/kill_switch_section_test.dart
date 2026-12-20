@@ -128,9 +128,8 @@ class _Notifications extends InAppNotificationController {
 
 class _RejectedPolicy extends Fake implements CoreInterface {
   @override
-  Future<void> killSwitchChanged({required bool on, required bool allowLan}) async {
-    throw PlatformException(code: 'SET_KILL_SWITCH');
-  }
+  Future<void> killSwitchChanged({required bool on, required bool allowLan}) =>
+      Future.error(PlatformException(code: 'SET_KILL_SWITCH'));
 }
 
 class _PendingPolicy extends Fake implements CoreInterface {
