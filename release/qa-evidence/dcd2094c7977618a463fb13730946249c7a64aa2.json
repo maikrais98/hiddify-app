@@ -1,0 +1,84 @@
+{
+  "schema": "luma-qa-evidence/v2",
+  "qa_profile": "hiddify610-build54",
+  "source_sha": "dcd2094c7977618a463fb13730946249c7a64aa2",
+  "source_tree": "8e16c01156c5e253263ef4ffc0cf709b3190bd53",
+  "source_tree_sha": "8e16c01156c5e253263ef4ffc0cf709b3190bd53",
+  "native_captures": {
+    "screenshots": 0,
+    "videos": 0
+  },
+  "native_acceptance": "pending-testflight-install",
+  "historical_qa_evidence_reused": false,
+  "delivery": "testflight",
+  "app_store_submission": false,
+  "build_defines": {
+    "BLIZZARD_VISUALS": true
+  },
+  "automated": {
+    "full_flutter": {
+      "passed": 1137,
+      "failed": 0,
+      "skipped": 0
+    },
+    "analyze": {
+      "current_infos": 54,
+      "errors": 0,
+      "new_issues": 0,
+      "upstream_info_baseline": 57,
+      "warnings": 0
+    },
+    "release_contracts": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0,
+      "suites": 4,
+      "assertions": 150
+    }
+  },
+  "native_archive": {
+    "kind": "unsigned-arm64-build",
+    "compiled": true,
+    "xcode": "27.2 (27B52)",
+    "sdk": "iphoneos27.2",
+    "status": "succeeded",
+    "mode": "incremental",
+    "errors": 0,
+    "warnings": 0
+  },
+  "native_clean_archive": {
+    "kind": "unsigned-arm64-build",
+    "compiled": true,
+    "xcode": "27.2 (27B52)",
+    "sdk": "iphoneos27.2",
+    "status": "succeeded",
+    "mode": "clean",
+    "errors": 0,
+    "warnings": 53,
+    "new_warnings_vs_build52": 0
+  },
+  "native_product_sha256": {
+    "clean": "7ac658f6de1e535dfa7210978c5a61ece8406ab0bbc6069cf40db56fe14c4a4f",
+    "incremental": "7ac658f6de1e535dfa7210978c5a61ece8406ab0bbc6069cf40db56fe14c4a4f"
+  },
+  "native_build_checks": {
+    "source_sha": "dcd2094c7977618a463fb13730946249c7a64aa2",
+    "app": "Luma.app",
+    "extensions": [
+      "HiddifyPacketTunnel.appex"
+    ],
+    "architecture": "arm64",
+    "version": "0.1.0",
+    "build_number": 54,
+    "signed": false,
+    "podfile_lock_verified": true,
+    "clean_and_incremental_bundle_identical": true,
+    "clean_build52_warning_matches": 53
+  },
+  "core": {
+    "version": "6.1.0",
+    "archive_size": 174032038,
+    "archive_sha256": "4e38009c17e2383ae51ad70778fee3d240ee0783d751fd5424a666c023afb02b",
+    "manifest_sha256": "75f8d34c47d8cee2d5e29a22c34aebe0846f90c80645aef7b540e8b90b9690c2"
+  }
+}

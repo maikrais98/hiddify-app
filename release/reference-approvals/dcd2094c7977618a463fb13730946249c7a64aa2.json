@@ -1,0 +1,20 @@
+{
+  "schema": "blizzard-release-reference-approval/v1",
+  "decision": "publish-testflight",
+  "approval_label": "explicit OWNER APPROVAL",
+  "source_sha": "dcd2094c7977618a463fb13730946249c7a64aa2",
+  "marketing_version": "0.1.0",
+  "minimum_build_number": 54,
+  "approver": {
+    "identity": "maikrais98",
+    "role": "owner",
+    "approval": "explicit",
+    "created_at": "2026-12-20T20:48:16Z"
+  },
+  "visual_acceptance": {
+    "status": "waived-by-owner",
+    "design_parity_claimed": false,
+    "reason": "Owner explicitly authorized internal TestFlight build 54 after successful Mac checks. Visual and VPN acceptance on iPhone deferred until after installation. evidence-sha256=e6b3590d03b1ca30c463446e64ed846f994f19c51fa0fa2ae1dc67ef809338cb."
+  },
+  "reference_scope": "Internal TestFlight delivery of Luma 0.1.0 build 54 only, source dcd2094c7977618a463fb13730946249c7a64aa2, tree 8e16c01156c5e253263ef4ffc0cf709b3190bd53, reviewed branch feat/luma-54-spectrum-orbit. Existing app and tester group. Requires live build-number collision preflight, release checks, protected signing and upload. App Store submission excluded."
+}
