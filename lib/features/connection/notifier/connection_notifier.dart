@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:advanced_in_app_review/advanced_in_app_review.dart';
+import 'package:flutter/services.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
@@ -83,8 +84,10 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
 
   @override
   Stream<ConnectionStatus> build() async* {
+    ConnectionFailure? setupFailure;
     if (Platform.isIOS) {
       await _connectionRepo.setup().mapLeft((l) {
+        setupFailure = l;
         loggy.error("error setting up connection repository", l);
       }).run();
     }
@@ -112,6 +115,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     // increments that signal, rebuilds this stream to Disconnected, and leaves SingleCall locked so
     // further taps are ignored with no error. Proxy/stats notifiers already watch the signal.
 
+    if (setupFailure != null) yield Disconnected(setupFailure);
     yield* _connectionRepo.watchConnectionStatus().doOnData((event) {
       // A VPN that ended with its service is connected again once; the user still wants it, so
       // startedByUser stays set until that reconnect fails.
@@ -249,9 +253,8 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
         // the core cancels a start or a hot reload that a stop comes after, so a stop is always
         // allowed, however early
         case Connected() || Waiting() || NoAvailableProxies() || Connecting() || HotReloading():
-          await haptic.mediumImpact();
-          await ref.read(Preferences.startedByUser.notifier).update(false);
-          await _disconnect();
+          unawaited(haptic.mediumImpact());
+          await _disconnect(clearIntent: true);
         default:
           loggy.warning("switching status, debounce");
       }
@@ -262,7 +265,8 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     if (state case AsyncData(:final value) when value.isRunning) {
       if (profile == null) {
         loggy.info("no active profile, disconnecting");
-        return _disconnect();
+        await _disconnect();
+        return;
       }
       loggy.info("active profile changed, reconnecting");
       await ref.read(Preferences.startedByUser.notifier).update(true);
@@ -276,12 +280,24 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     }
   }
 
+  /// Stops and restarts a running connection when the routing mode changes. False means
+  /// this stop failed; null means that a newer intent superseded the mode change.
+  Future<bool?> reconnectForModeChange({required bool Function() isCurrent}) async {
+    if (state.value?.isRunning != true) return null;
+    final epoch = _connectEpoch + 1;
+    final stopped = await _disconnect();
+    if (epoch != _connectEpoch || !isCurrent()) return null;
+    if (!stopped) return false;
+    if (state.value is Disconnected && !_singleStart.isRunning) await _connect();
+    return true;
+  }
+
   Future<void> abortConnection() async {
     if (state case AsyncData(:final value)) {
       switch (value) {
         case Connected() || Waiting() || NoAvailableProxies() || Connecting() || HotReloading():
           loggy.debug("aborting connection");
-          await _disconnect();
+          await _disconnect(clearIntent: true);
         default:
       }
     }
@@ -289,7 +305,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
 
   final _singleStart = SingleCall();
 
-  /// Bumped on disconnect / stuck-retry so a superseded in-flight connect cannot overwrite UI.
+  /// Bumped on disconnect / stuck-retry so a superseded connect cannot start the core.
   int _connectEpoch = 0;
 
   /// Returns the failure when this call's connect failed, null otherwise. With [reportFailure]
@@ -300,11 +316,14 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     // serial queue. Stacking another start made that worse; cancel once, then retry.
     if (_singleStart.isRunning && (state.value is Disconnected || _singleStart.isStale)) {
       loggy.warning("connect was blocked by a stuck in-flight start; cancelling then retrying");
-      _connectEpoch++;
+      final retryEpoch = ++_connectEpoch;
       _singleStart.reset();
-      await _connectionRepo.disconnect().mapLeft((err) {
-        loggy.debug("cancel-before-retry disconnect: $err");
-      }).run();
+      final stopped = await _connectionRepo.disconnect().run();
+      if (retryEpoch != _connectEpoch) return null;
+      if (stopped case Left(:final value)) {
+        loggy.warning("cancel-before-retry disconnect: $value");
+        return value;
+      }
     }
 
     final epoch = _connectEpoch;
@@ -343,24 +362,28 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     // later; the app is connecting from here on.
     state = const AsyncData(Connecting());
     ConnectionFailure? failure;
-    final connect = _ensureConfig(
-      activeProfile,
-      paths,
-      profiles,
-      t,
-    ).flatMap((_) => _connectionRepo.connect(activeProfile, disableMemoryLimit));
+    bool cancelled() => epoch != _connectEpoch;
+    final connect = _ensureConfig(activeProfile, paths, profiles, t).flatMap(
+      (_) => cancelled()
+          ? TaskEither.of(unit)
+          : _connectionRepo.connect(activeProfile, disableMemoryLimit, isCancelled: cancelled),
+    );
     await connect.mapLeft((ConnectionFailure err) async {
-      if (epoch != _connectEpoch) return;
+      if (cancelled()) return;
       failure = err;
+      final stopFailed = switch (err) {
+        UnexpectedConnectionFailure(error: PlatformException(code: 'STOP_CONNECTION')) => true,
+        _ => false,
+      };
       if (!reportFailure) {
         loggy.warning("error connecting, will retry", err);
-        state = const AsyncData(Disconnected());
+        if (!stopFailed) state = const AsyncData(Disconnected());
         return;
       }
       loggy.warning("error connecting", err);
       // Prefer Disconnected(failure) over AsyncError so the button shows failed + details,
       // and a late bare Disconnected from the status stream is less likely to erase it.
-      state = AsyncData(Disconnected(err));
+      if (!stopFailed) state = AsyncData(Disconnected(err));
       if (window != null) {
         await window.show().catchError((Object e) => loggy.warning("could not show the window", e));
       }
@@ -369,7 +392,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       if (err.toString().contains("panic")) {
         await Sentry.captureException(Exception(err.toString()));
       }
-      await startedByUser.update(false);
+      if (!cancelled()) await startedByUser.update(false);
     }).run();
     return failure;
   }
@@ -395,21 +418,34 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     return left(ConnectionFailure.missingConfig(t, reason));
   });
 
-  Future<void> _disconnect() async {
+  Future<bool> _disconnect({bool clearIntent = false}) async {
     // Free a stuck connect lock so the next tap can start again.
-    _connectEpoch++;
+    final epoch = ++_connectEpoch;
     _singleStart.reset();
+    final previous = state.value;
     // The core often goes Started → Stopped with no Stopping in between, and the
     // button would hold green "connected" until then. Mirror connect: show
     // disconnecting from the tap.
     state = const AsyncData(Disconnecting());
-    await _connectionRepo.disconnect().mapLeft((err) {
-      loggy.warning("error disconnecting", err);
-      ref
-          .read(dialogNotifierProvider.notifier)
-          .showCustomAlertFromErr(err.present(ref.read(translationsProvider).requireValue));
-      state = AsyncError(err, StackTrace.current);
-    }).run();
+    if (clearIntent) await ref.read(Preferences.startedByUser.notifier).update(false);
+    final result = await _connectionRepo.disconnect().run();
+    if (epoch != _connectEpoch) return false;
+    return result.match(
+      (err) {
+        loggy.warning("error disconnecting", err);
+        if (state.value is Disconnecting && previous != null) state = AsyncData(previous);
+        unawaited(
+          ref
+              .read(dialogNotifierProvider.notifier)
+              .showCustomAlertFromErr(err.present(ref.read(translationsProvider).requireValue)),
+        );
+        return false;
+      },
+      (_) {
+        if (state.value is Disconnecting) state = const AsyncData(Disconnected());
+        return true;
+      },
+    );
   }
 }
 

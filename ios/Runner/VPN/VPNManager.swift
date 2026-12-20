@@ -23,12 +23,34 @@ struct VPNManagerAlert {
     let message: String?
 }
 
+struct VPNManagerFailure: Error {
+    enum Stage: String {
+        case load, save, start, stop, reset
+    }
+
+    let stage: Stage
+    let nativeError: NSError?
+
+    init(_ stage: Stage, underlying: Error? = nil) {
+        self.stage = stage
+        self.nativeError = underlying.map { $0 as NSError }
+    }
+
+    var message: String {
+        if let nativeError, nativeError.domain == NEVPNErrorDomain {
+            return "VPN \(stage.rawValue) failed (NEVPNError \(nativeError.code))"
+        }
+        return "VPN \(stage.rawValue) failed"
+    }
+}
+
 class VPNManager: ObservableObject {
-    private var cancelBag: Set<AnyCancellable> = []
-    
     private var observer: NSObjectProtocol?
-    private var manager = NEVPNManager.shared()
-    private var loaded: Bool = false
+    @MainActor private var manager: NETunnelProviderManager?
+    @MainActor private var pendingPreferenceOperation: Task<Void, Never>?
+    private let providerIdentifier: String?
+    private let defaults: UserDefaults
+    private let loadManagers: () async throws -> [NETunnelProviderManager]
     private var timer: Timer?
             
     static let shared: VPNManager = VPNManager()
@@ -60,112 +82,163 @@ class VPNManager: ObservableObject {
     
     @Published var isConnectedToAnyVPN: Bool = false
     
-    init() {
-        observer = NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: nil, queue: nil) { [weak self] notification in
-            guard let self else { return }
-            guard let connection = notification.object as? NEVPNConnection else { return }
-            // Ignore other apps' VPN sessions; only mirror our loaded manager.
-            guard connection === self.manager.connection else { return }
-            self.state = connection.status
+    init(
+        providerIdentifier: String? = (Bundle.main.object(forInfoDictionaryKey: "BASE_BUNDLE_IDENTIFIER") as? String)
+            .flatMap { $0.isEmpty ? nil : $0 + ".HiddifyPacketTunnel" },
+        defaults: UserDefaults = .standard,
+        loadManagers: @escaping () async throws -> [NETunnelProviderManager] = {
+            let managers: [NETunnelProviderManager]? = try await NETunnelProviderManager.loadAllFromPreferences()
+            return managers ?? []
         }
-        
+    ) {
+        self.providerIdentifier = providerIdentifier
+        self.defaults = defaults
+        self.loadManagers = loadManagers
+        observer = NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: nil, queue: nil) {
+            [weak self] notification in
+            guard let connection = notification.object as? NEVPNConnection else { return }
+            Task { @MainActor [weak self] in
+                guard let self, let manager, owns(manager), connection === manager.connection else { return }
+                setState(connection.status)
+            }
+        }
+
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            updateStats()
-            elapsedTime = -1 * (connectTime?.timeIntervalSinceNow ?? 0)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                updateStats()
+                elapsedTime = -1 * (connectTime?.timeIntervalSinceNow ?? 0)
+            }
         }
     }
-                
+
     deinit {
         if let observer {
             NotificationCenter.default.removeObserver(observer)
         }
         timer?.invalidate()
     }
-    
-    func setup() async throws {
-        // guard !loaded else { return }
-        loaded = true
-        do {
-            try await loadVPNPreference()
-        } catch {
-            print(error.localizedDescription)
-        }
-    }
-    
-    private func loadVPNPreference() async throws {
-        do {
-            let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-            if let manager = managers.first {
-                self.manager = manager
-                // After relaunch NEVPNStatusDidChange may not fire; read the live tunnel status.
-                self.state = manager.connection.status
-                return
-            }
-            let newManager = NETunnelProviderManager()
-            let `protocol` = NETunnelProviderProtocol()
-            `protocol`.providerBundleIdentifier = Bundle.main.baseBundleIdentifier + ".HiddifyPacketTunnel"
-            `protocol`.serverAddress = "localhost"
-            newManager.protocolConfiguration = `protocol`
-            newManager.localizedDescription = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Luma"
-            try await newManager.saveToPreferences()
-            try await newManager.loadFromPreferences()
-            self.manager = newManager
-            self.state = newManager.connection.status
-        } catch {
-            print(error.localizedDescription)	
-        }
-    }
-    
-    private func enableVPNManager() async throws {
-        manager.isEnabled = true
-        applyOnDemand(VPNConfig.shared.alwaysOn)
-        applyKillSwitch()
 
+    // Preference calls suspend while talking to iOS. Keep each load, policy and session operation
+    // together so a different channel call cannot replace its selected profile while it is waiting.
+    @MainActor private func serialize<Value>(_ operation: @escaping @MainActor () async throws -> Value) async throws -> Value {
+        let previous = pendingPreferenceOperation
+        let next = Task {
+            await previous?.value
+            return try await operation()
+        }
+        pendingPreferenceOperation = Task { _ = await next.result }
+        return try await next.value
+    }
+
+    private static func belongs(_ manager: NETunnelProviderManager, to providerIdentifier: String) -> Bool {
+        (manager.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == providerIdentifier
+    }
+
+    private func owns(_ manager: NETunnelProviderManager) -> Bool {
+        guard let providerIdentifier else { return false }
+        return Self.belongs(manager, to: providerIdentifier)
+    }
+
+    static func preferredManager(
+        _ managers: [NETunnelProviderManager],
+        providerIdentifier: String,
+        status: (NETunnelProviderManager) -> NEVPNStatus = { $0.connection.status }
+    ) -> NETunnelProviderManager? {
+        func priority(_ manager: NETunnelProviderManager) -> Int {
+            switch status(manager) {
+            case .connected, .reasserting: return 3
+            case .connecting: return 2
+            case .disconnecting: return 1
+            default: return manager.isEnabled ? 0 : -1
+            }
+        }
+        return managers
+            .filter { belongs($0, to: providerIdentifier) }
+            .max { priority($0) < priority($1) }
+    }
+
+    private func savedManagers() async throws -> [NETunnelProviderManager] {
+        guard providerIdentifier != nil else { throw VPNManagerFailure(.load) }
+        do {
+            return try await loadManagers()
+        } catch {
+            throw VPNManagerFailure(.load, underlying: error)
+        }
+    }
+
+    @MainActor func setup() async throws -> [String: String] {
+        try await serialize { [self] in
+            _ = try await loadSelectedManager()
+            return statusPayload()
+        }
+    }
+
+    @MainActor private func loadSelectedManager() async throws -> NETunnelProviderManager? {
+        guard let providerIdentifier else { throw VPNManagerFailure(.load) }
+        let selected = Self.preferredManager(try await savedManagers(), providerIdentifier: providerIdentifier)
+        manager = selected
+        setState(selected?.connection.status ?? .disconnected)
+        return selected
+    }
+
+    @MainActor private func setState(_ status: NEVPNStatus) {
+        if state != status { state = status }
+    }
+
+    @MainActor private func newManager() throws -> NETunnelProviderManager {
+        guard let providerIdentifier else { throw VPNManagerFailure(.load) }
+        let manager = NETunnelProviderManager()
+        let configuration = NETunnelProviderProtocol()
+        configuration.providerBundleIdentifier = providerIdentifier
+        configuration.serverAddress = "localhost"
+        manager.protocolConfiguration = configuration
+        manager.localizedDescription = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Luma"
+        return manager
+    }
+
+    @MainActor private func save(_ manager: NETunnelProviderManager) async throws {
+        guard owns(manager) else { throw VPNManagerFailure(.save) }
         do {
             try await manager.saveToPreferences()
+        } catch {
+            throw VPNManagerFailure(.save, underlying: error)
+        }
+    }
+
+    @MainActor private func reload(_ manager: NETunnelProviderManager) async throws {
+        do {
             try await manager.loadFromPreferences()
         } catch {
-            print(error.localizedDescription)
+            throw VPNManagerFailure(.load, underlying: error)
         }
-    }
-    
-    /// The kill switch, the way Apple provides one to a VPN app: with includeAllNetworks, iOS sends
-    /// all traffic into the tunnel and drops it while the tunnel is down, until the user
-    /// disconnects; excludeLocalNetworks lets the local network through when the user allows it.
-    /// The settings are the app's own (ConfigOptions.killSwitch*), which Flutter's
-    /// shared_preferences keeps in the standard user defaults with a "flutter." prefix.
-    private func applyKillSwitch() {
-        let defaults = UserDefaults.standard
-        applyKillSwitch(
-            on: defaults.object(forKey: "flutter.kill-switch") as? Bool ?? false,
-            allowLan: defaults.object(forKey: "flutter.kill-switch-allow-lan") as? Bool ?? true
-        )
+        guard owns(manager) else { throw VPNManagerFailure(.load) }
     }
 
-    private func applyKillSwitch(on: Bool, allowLan: Bool) {
-        guard let proto = manager.protocolConfiguration else { return }
-        proto.includeAllNetworks = on
-        proto.excludeLocalNetworks = on && allowLan
+    /// The saved iOS profile and Flutter options must agree before the tunnel starts.
+    private func applyKillSwitch(_ manager: NETunnelProviderManager, on: Bool, allowLan: Bool) throws {
+        guard let configuration = manager.protocolConfiguration as? NETunnelProviderProtocol,
+              let providerIdentifier, configuration.providerBundleIdentifier == providerIdentifier
+        else { throw VPNManagerFailure(.save) }
+        configuration.includeAllNetworks = on
+        configuration.excludeLocalNetworks = on && allowLan
+        manager.protocolConfiguration = configuration
     }
 
-    /// The user turned the kill switch on or off: the saved profile follows at once. Off, iOS stops
-    /// holding the traffic back for a tunnel that is down (a crashed extension that On-Demand keeps
-    /// trying to bring back), instead of only from the next connect.
-    func setKillSwitch(on: Bool, allowLan: Bool) async {
-        guard loaded else { return }
-        applyKillSwitch(on: on, allowLan: allowLan)
-        do {
-            try await manager.saveToPreferences()
-        } catch {
-            print(error.localizedDescription)
+    @MainActor func setKillSwitch(on: Bool, allowLan: Bool) async throws {
+        try await serialize { [self] in
+            if let manager = try await loadSelectedManager() {
+                try applyKillSwitch(manager, on: on, allowLan: allowLan)
+                try await save(manager)
+            }
+            // A start queued behind this save must see the same policy even before Flutter
+            // refreshes its preferences cache.
+            defaults.set(on, forKey: "flutter.kill-switch")
+            defaults.set(allowLan, forKey: "flutter.kill-switch-allow-lan")
         }
     }
 
-    /// Always-on is iOS On-Demand with a rule that connects on any network. It is turned on
-    /// only by connect, and disconnect() turns it off, so the system never brings the tunnel
-    /// back after the user stopped it.
-    private func applyOnDemand(_ on: Bool) {
+    private func applyOnDemand(_ on: Bool, to manager: NETunnelProviderManager) {
         if on {
             let rule = NEOnDemandRuleConnect()
             rule.interfaceTypeMatch = .any
@@ -177,17 +250,17 @@ class VPNManager: ObservableObject {
         manager.isOnDemandEnabled = on
     }
 
-    func setAlwaysOn(_ on: Bool) async {
-        VPNConfig.shared.alwaysOn = on
-        guard loaded, manager.isOnDemandEnabled != on else { return }
-        // Turning it on while disconnected waits for the next connect: On-Demand would
-        // start the tunnel right away, without the user asking to connect.
-        if on && state != .connected && state != .connecting && state != .reasserting { return }
-        applyOnDemand(on)
-        do {
-            try await manager.saveToPreferences()
-        } catch {
-            print(error.localizedDescription)
+    @MainActor func setAlwaysOn(_ on: Bool) async throws {
+        try await serialize { [self] in
+            // Turning it on while disconnected waits for the user's next connect.
+            if let manager = try await loadSelectedManager(), manager.isOnDemandEnabled != on {
+                let status = manager.connection.status
+                if !on || status == .connected || status == .connecting || status == .reasserting {
+                    applyOnDemand(on, to: manager)
+                    try await save(manager)
+                }
+            }
+            VPNConfig.shared.alwaysOn = on
         }
     }
 
@@ -212,36 +285,39 @@ class VPNManager: ObservableObject {
         return false
     }
     
-    func reset() {
-        loaded = false
-        if state != .disconnected && state != .invalid {
-            disconnect()
-        }
-        $state.filter { $0 == .disconnected || $0 == .invalid }.first().sink { [weak self] _ in
-            Task { [weak self] () in
-                self?.manager = .shared()
-                do {
-                    let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-                    for manager in managers ?? [] {
-                        try await manager.removeFromPreferences()
-                    }
-                    try await self?.loadVPNPreference()
-                } catch {
-                    print(error.localizedDescription)
-                }
+    @MainActor func reset() async throws {
+        try await serialize { [self] in
+            let managers = try await savedManagers().filter(owns)
+            for manager in managers {
+                try await stop(manager)
             }
-        }.store(in: &cancelBag)
-        
+            for manager in managers {
+                guard owns(manager) else { throw VPNManagerFailure(.reset) }
+                do {
+                    try await manager.removeFromPreferences()
+                } catch {
+                    throw VPNManagerFailure(.reset, underlying: error)
+                }
+                if self.manager === manager { self.manager = nil }
+            }
+            if try await loadSelectedManager() == nil {
+                let manager = try newManager()
+                try await save(manager)
+                try await reload(manager)
+                self.manager = manager
+                setState(manager.connection.status)
+            }
+        }
     }
-    
-    
-    private func updateStats() {
+
+    @MainActor private func updateStats() {
         let isAnyVPNConnected = self.isAnyVPNConnected
         if isConnectedToAnyVPN != isAnyVPNConnected {
             isConnectedToAnyVPN = isAnyVPNConnected
         }
-        guard state == .connected else { return }
-        guard let connection = manager.connection as? NETunnelProviderSession else { return }
+        guard state == .connected, let manager, owns(manager),
+              let connection = manager.connection as? NETunnelProviderSession
+        else { return }
         do {
             try connection.sendProviderMessage("stats".data(using: .utf8)!) { [weak self] response in
                 guard
@@ -254,8 +330,11 @@ class VPNManager: ObservableObject {
                     let upload = Int64(responseComponents[0]),
                     let download = Int64(responseComponents[1])
                 else { return }
-                Task { [upload, download, weak self] () in
-                    await self?.set(upload: upload, download: download)
+                Task { @MainActor [weak self] in
+                    guard let self, let manager = self.manager, owns(manager),
+                          connection === manager.connection
+                    else { return }
+                    set(upload: upload, download: download)
                 }
             }
         } catch {
@@ -263,44 +342,92 @@ class VPNManager: ObservableObject {
         }
     }
     
-    func connect(with config: String, grpcServiceModePort: Int, disableMemoryLimit: Bool = false) async throws {
-        
-        await set(upload: 0, download: 0)
-//        guard state == .disconnected else { return }
-        do {
-            try await enableVPNManager()
+    @MainActor func connect(
+        with config: String,
+        grpcServiceModePort: Int,
+        disableMemoryLimit: Bool = false
+    ) async throws {
+        try await serialize { [self] in
+            let manager = try await loadSelectedManager() ?? newManager()
+            guard manager.connection.status == .disconnected || manager.connection.status == .invalid else {
+                throw VPNManagerFailure(.start)
+            }
+            manager.isEnabled = true
+            let alwaysOn = VPNConfig.shared.alwaysOn
+            if !alwaysOn { applyOnDemand(false, to: manager) }
+            try applyKillSwitch(
+                manager,
+                on: defaults.object(forKey: "flutter.kill-switch") as? Bool ?? false,
+                allowLan: defaults.object(forKey: "flutter.kill-switch-allow-lan") as? Bool ?? true
+            )
+            try await save(manager)
+            try await reload(manager)
+            self.manager = manager
+            setState(manager.connection.status)
+
             let options: [String: NSObject] = [
                 "Config": config as NSString,
                 "GrpcServiceModePort": NSNumber(value: grpcServiceModePort),
                 "DisableMemoryLimit": (disableMemoryLimit ? "YES" : "NO") as NSString,
             ]
-            try manager.connection.startVPNTunnel(options: options)
-            
-        } catch {
-            print(error.localizedDescription)
-        }
-        connectTime = .now
-    }
-    
-    func disconnect() {
-        if manager.isOnDemandEnabled {
-            manager.isOnDemandEnabled = false
-            manager.onDemandRules = []
-            
-            manager.saveToPreferences { error in
-                if let error = error {
-                    print("save error:", error)
-                    return
+            do {
+                try manager.connection.startVPNTunnel(options: options)
+            } catch {
+                throw VPNManagerFailure(.start, underlying: error)
+            }
+            // Saving a new On-Demand rule can launch the tunnel itself. Arm it only after
+            // the explicit start was accepted, so a failed load or start leaves it off.
+            if alwaysOn && !manager.isOnDemandEnabled {
+                applyOnDemand(true, to: manager)
+                do {
+                    try await save(manager)
+                } catch {
+                    applyOnDemand(false, to: manager)
+                    if owns(manager) { manager.connection.stopVPNTunnel() }
+                    throw error
                 }
             }
+            set(upload: 0, download: 0)
+            connectTime = .now
         }
+    }
 
-//        guard state == .connected else { return }
-        manager.connection.stopVPNTunnel()
+    @MainActor func disconnect() async throws {
+        try await serialize { [self] in
+            guard let manager = try await loadSelectedManager() else { return }
+            try await stop(manager)
+        }
+    }
+
+    @MainActor private func stop(_ manager: NETunnelProviderManager) async throws {
+        guard owns(manager) else { throw VPNManagerFailure(.stop) }
+        if manager.isOnDemandEnabled {
+            applyOnDemand(false, to: manager)
+            do {
+                try await save(manager)
+            } catch {
+                // Still honor the stop request if the policy could not be saved.
+                if owns(manager) { manager.connection.stopVPNTunnel() }
+                throw error
+            }
+        }
+        let connection = manager.connection
+        let timeout: TimeInterval = 5
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        if connection.status != .disconnected && connection.status != .invalid {
+            connection.stopVPNTunnel()
+        }
+        // iOS accepts the stop request before the session stops. Keep an overlapping start/reset
+        // from using the profile while it is still stopping.
+        while connection.status != .disconnected && connection.status != .invalid {
+            guard ProcessInfo.processInfo.systemUptime < deadline else { throw VPNManagerFailure(.stop) }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        if connection === self.manager?.connection { setState(connection.status) }
     }
 
     /// Status map matching StatusEventHandler / Dart `CoreStatus.fromEvent`.
-    func statusPayload() -> [String: String] {
+    @MainActor private func statusPayload() -> [String: String] {
         switch state {
         case .reasserting, .connecting:
             return ["status": "Starting"]

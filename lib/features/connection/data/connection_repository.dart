@@ -36,7 +36,11 @@ abstract interface class ConnectionRepository {
 
   /// Whether the core is applying a new config without a restart; the connection stays up
   /// (watchConnectionStatus keeps reporting it as connected).
-  TaskEither<ConnectionFailure, Unit> connect(ProfileEntity activeProfile, bool disableMemoryLimit);
+  TaskEither<ConnectionFailure, Unit> connect(
+    ProfileEntity activeProfile,
+    bool disableMemoryLimit, {
+    bool Function()? isCancelled,
+  });
   TaskEither<ConnectionFailure, Unit> disconnect();
   TaskEither<ConnectionFailure, Unit> reconnect(ProfileEntity activeProfile, bool disableMemoryLimit);
 }
@@ -105,36 +109,50 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   /// administrator prompt (or stopped waiting for it), the choice is offered again instead of an
   /// error, so they can try again or switch to system proxy mode.
   @override
-  TaskEither<ConnectionFailure, Unit> connect(ProfileEntity activeProfile, bool disableMemoryLimit) => setup().flatMap(
+  TaskEither<ConnectionFailure, Unit> connect(
+    ProfileEntity activeProfile,
+    bool disableMemoryLimit, {
+    bool Function()? isCancelled,
+  }) => setup().flatMap(
     (_) => TaskEither(() async {
-      while (true) {
+      while (isCancelled?.call() != true) {
         _vpnChoiceShown = false;
         _adminRefused = false;
-        final result = await _connectOnce(activeProfile, disableMemoryLimit).run();
+        final result = await _connectOnce(activeProfile, disableMemoryLimit, isCancelled).run();
+        if (isCancelled?.call() == true) return right(unit);
         if (result.isRight() || !_vpnChoiceShown || !_adminRefused) return result;
         loggy.info("administrator permission was not given, offering the choice again");
       }
+      return right(unit);
     }),
   );
 
-  TaskEither<ConnectionFailure, Unit> _connectOnce(ProfileEntity activeProfile, bool disableMemoryLimit) =>
+  TaskEither<ConnectionFailure, Unit> _connectOnce(
+    ProfileEntity activeProfile,
+    bool disableMemoryLimit,
+    bool Function()? isCancelled,
+  ) =>
       TaskEither<ConnectionFailure, Unit>.tryCatch(() async {
-        // Android: the app's own port must be free, or the core fails the whole start
-        await ensureAppProxyPortFree(ref);
-        return unit;
-      }, ConnectionFailure.unexpected).flatMap((_) => applyConfigOption(activeProfile)).flatMap(
-        (_) =>
-            TaskEither.tryCatch(() async {
-              await _prepareAdminBgService(activeProfile);
-              return unit;
-            }, (err, st) => err is ConnectionFailure ? err : ConnectionFailure.unexpected(err, st)).flatMap(
-              (_) => singbox.start(
-                profilePathResolver.file(activeProfile.id).path,
-                activeProfile.name,
-                disableMemoryLimit,
-              ),
-            ),
-      );
+            // Android: the app's own port must be free, or the core fails the whole start
+            await ensureAppProxyPortFree(ref);
+            return unit;
+          }, ConnectionFailure.unexpected)
+          .flatMap((_) => applyConfigOption(activeProfile))
+          .flatMap(
+            (_) => isCancelled?.call() == true
+                ? TaskEither.of(unit)
+                : TaskEither.tryCatch(() async {
+                    await _prepareAdminBgService(activeProfile);
+                    return unit;
+                  }, (err, st) => err is ConnectionFailure ? err : ConnectionFailure.unexpected(err, st)).flatMap(
+                    (_) => singbox.start(
+                      profilePathResolver.file(activeProfile.id).path,
+                      activeProfile.name,
+                      disableMemoryLimit,
+                      isCancelled: isCancelled,
+                    ),
+                  ),
+          );
 
   /// Modes A/B/C: ask fg core (Win/Linux) or native tunnel-service status (macOS), show consent.
   Future<void> _prepareAdminBgService(ProfileEntity profile) async {

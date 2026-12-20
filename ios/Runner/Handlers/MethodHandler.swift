@@ -75,28 +75,29 @@ public class MethodHandler: NSObject, FlutterPlugin {
                         appVersion: "",
                         appMarketingVersion: ""
                     )
+                    let status: [String: String]
+                    do {
+                        status = try await VPNManager.shared.setup()
+                    } catch {
+                        await mainResult(vpnError("SETUP", error))
+                        return
+                    }
                     do {
                         try HiddifyCore.setup(opts)
                     } catch {
                         await mainResult(FlutterError(code: "SETUP", message: error.localizedDescription, details: nil))
                         return
                     }
-                    do {
-                        try await VPNManager.shared.setup()
-                    } catch {
-                        result(FlutterError(code: "SETUP", message: error.localizedDescription, details: nil))
-                        return
-                    }
-                    await mainResult(VPNManager.shared.statusPayload())
+                    await mainResult(status)
                 }
         case "setup_vpn":
             // Reload NE preferences and publish the live tunnel status (app relaunch / resume).
             Task {
                 do {
-                    try await VPNManager.shared.setup()
-                    await mainResult(VPNManager.shared.statusPayload())
+                    let status = try await VPNManager.shared.setup()
+                    await mainResult(status)
                 } catch {
-                    await mainResult(FlutterError(code: "SETUP", message: error.localizedDescription, details: nil))
+                    await mainResult(vpnError("SETUP", error))
                 }
             }
         case "start":
@@ -115,14 +116,13 @@ public class MethodHandler: NSObject, FlutterPlugin {
                 VPNConfig.shared.grpcServiceModePort=grpcPort
                 
                 do {
-                    try await VPNManager.shared.setup()
                     try await VPNManager.shared.connect(
                         with: path,
                         grpcServiceModePort: grpcPort,
                         disableMemoryLimit: VPNConfig.shared.disableMemoryLimit
                     )
                 } catch {
-                    await mainResult(FlutterError(code: "SETUP_CONNECTION", message: error.localizedDescription, details: nil))
+                    await mainResult(vpnError("SETUP_CONNECTION", error))
                     return
                 }
                 await mainResult(true)
@@ -156,16 +156,26 @@ public class MethodHandler: NSObject, FlutterPlugin {
 //                await mainResult(true)
 //            }
         case "stop":
-            VPNManager.shared.disconnect()
-            result(true)
+            Task {
+                do {
+                    try await VPNManager.shared.disconnect()
+                    await mainResult(true)
+                } catch {
+                    await mainResult(vpnError("STOP_CONNECTION", error))
+                }
+            }
         case "set_kill_switch":
             let args = call.arguments as? [String: Any]
             Task {
-                await VPNManager.shared.setKillSwitch(
-                    on: args?["on"] as? Bool ?? false,
-                    allowLan: args?["allowLan"] as? Bool ?? true
-                )
-                await mainResult(true)
+                do {
+                    try await VPNManager.shared.setKillSwitch(
+                        on: args?["on"] as? Bool ?? false,
+                        allowLan: args?["allowLan"] as? Bool ?? true
+                    )
+                    await mainResult(true)
+                } catch {
+                    await mainResult(vpnError("SET_KILL_SWITCH", error))
+                }
             }
         case "set_always_on":
             guard let on = call.arguments as? Bool else {
@@ -173,15 +183,29 @@ public class MethodHandler: NSObject, FlutterPlugin {
                 return
             }
             Task {
-                await VPNManager.shared.setAlwaysOn(on)
-                await mainResult(true)
+                do {
+                    try await VPNManager.shared.setAlwaysOn(on)
+                    await mainResult(true)
+                } catch {
+                    await mainResult(vpnError("SET_ALWAYS_ON", error))
+                }
             }
         case "reset":
-            VPNManager.shared.reset()
-            result(true)
+            Task {
+                do {
+                    try await VPNManager.shared.reset()
+                    await mainResult(true)
+                } catch {
+                    await mainResult(vpnError("RESET_VPN", error))
+                }
+            }
         default:
             result(FlutterMethodNotImplemented)
         }
+    }
+
+    private func vpnError(_ code: String, _ error: Error) -> FlutterError {
+        FlutterError(code: code, message: (error as? VPNManagerFailure)?.message, details: nil)
     }
     
     private func waitForStop() -> Future<Void, Never> {

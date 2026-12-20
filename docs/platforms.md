@@ -85,6 +85,15 @@ Makefile passes the SDK that Flutter wrote in `android/local.properties` (`sdk.d
   icon is the Hiddify mark, a template image `HiddifyMark` in the widget's `Assets.xcassets` (a
   control shows only an SF Symbol or an asset image, never a drawn view such as `HiddifyLogo`).
 - `VPNManager` owns the VPN profile: the kill switch is `includeAllNetworks`, always-on is On-Demand.
+- `VPNManager.preferredManager` selects profiles for this app's packet-tunnel provider and prefers
+  the active session. Launch and resume read that profile's status. Start serializes profile
+  selection, policy, save, reload and the system start request. Reset is limited to this provider's
+  profiles. `MethodHandler` returns the failing stage to `CoreInterfaceMobile`, which presents a
+  failed start through the connection status path.
+- The Kill Switch and Always-On settings keep their previous values if iOS rejects a change.
+  Settings reports a failed profile reset and disables repeat requests while a reset is in progress.
+  `VPNManager.setKillSwitch` publishes the accepted preference pair before a queued connect
+  loads its policy. The Flutter controls complete that update even if their settings sheet closes.
 - The extension has a tight memory limit. The app closes its front core when it goes to the
   background (`closeFront`) and sets it up again on return; do not open extra channels to the
   extension.
@@ -166,6 +175,13 @@ Makefile passes the SDK that Flutter wrote in `android/local.properties` (`sdk.d
 control and symbol bindings alongside Hiddify's platform handlers. The
 `app.blizzard/environment` method channel supplies the initial Reduce Transparency and Low Power
 Mode values, and its `/changes` event channel updates them while the engine is running.
+
+`BlizzardDock` uses `BlizzardNativeTabBar` on compact Aurora and sends the selected destination,
+text size, motion preference and layout direction to `BlizzardNativeTabBarControl`. The UIKit
+buttons have independent tap targets and the active destination shows a mint capsule with its
+label. One indicator animates between the destinations. The selected button and route update
+immediately, and Reduce Motion switches the capsule without an animation. Increase Contrast or
+Reduce Transparency uses the opaque Flutter dock.
 
 ### Luma iOS baseline delivery
 

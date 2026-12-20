@@ -26,11 +26,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   @override
   Future<void> killSwitchChanged({required bool on, required bool allowLan}) async {
     if (!Platform.isIOS) return;
-    try {
-      await methodChannel.invokeMethod<void>('set_kill_switch', {'on': on, 'allowLan': allowLan});
-    } catch (error) {
-      loggy.warning('kill switch: the VPN profile was not updated: $error');
-    }
+    await methodChannel.invokeMethod<void>('set_kill_switch', {'on': on, 'allowLan': allowLan});
   }
 
   @override
@@ -154,8 +150,12 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
       await ports.save();
     } else if (Platform.isIOS) {
       // Fg core already up (e.g. resume); still reload NE status so a live tunnel is mirrored.
-      final syncResult = await methodChannel.invokeMethod<dynamic>('setup_vpn');
-      _applyNativeStatusPayload(syncResult);
+      try {
+        final syncResult = await methodChannel.invokeMethod<dynamic>('setup_vpn');
+        _applyNativeStatusPayload(syncResult);
+      } on PlatformException catch (error) {
+        return 'VPN setup failed: ${error.message ?? error.code}';
+      }
     }
 
     try {
@@ -240,21 +240,28 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   }
 
   @override
-  Future<CoreStatus> setupBackground(String path, String name) async {
-    // Stop any previous VPN gRPC server. A stuck port is logged but start is
-    // still attempted — Android waits out Stopping before the core's setup.
-    if (!await stop()) {
-      loggy.warning('previous background core still closing; starting anyway');
+  Future<CoreStatus> setupBackground(String path, String name, {bool Function()? isCancelled}) async {
+    bool cancelled() => isCancelled?.call() ?? false;
+    if (cancelled()) return const CoreStatus.stopped();
+    try {
+      final stopped = await stop();
+      if (cancelled()) return const CoreStatus.stopped();
+      if (!stopped) throw PlatformException(code: 'STOP_CONNECTION', message: 'Previous VPN stop was not confirmed');
+      await _freeBackgroundPort();
+      if (cancelled()) return const CoreStatus.stopped();
+      _status.clean();
+      await methodChannel.invokeMethod('start', {
+        'path': path,
+        'name': name,
+        'grpcPort': portBack,
+        'startBg': true,
+        'debug': _debug,
+      });
+    } on PlatformException catch (error) {
+      if (!Platform.isIOS || error.code != 'SETUP_CONNECTION') rethrow;
+      return CoreStatus.stopped(alert: CoreAlert.startService, message: error.message);
     }
-    await _freeBackgroundPort();
-    _status.clean();
-    await methodChannel.invokeMethod('start', {
-      'path': path,
-      'name': name,
-      'grpcPort': portBack,
-      'startBg': true,
-      'debug': _debug,
-    });
+    if (cancelled()) return const CoreStatus.stopped();
     _startHangCheck?.cancel();
     _startHangCheck = Timer(_startHangCheckAfter, _checkForHang);
 
@@ -280,7 +287,10 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
     }
     loggy.info('Waiting for starting core finished after ${DateTime.now().difference(waitingSince).inMilliseconds}ms');
 
-    if (!await waitUntilPort(portBack, true, null)) {
+    if (cancelled()) return const CoreStatus.stopped();
+    final portReady = await waitUntilPort(portBack, true, null);
+    if (cancelled()) return const CoreStatus.stopped();
+    if (!portReady) {
       await stopMethodChannel();
       return const CoreStatus.stopped(alert: CoreAlert.startService, message: 'starting background core...');
     }
@@ -354,9 +364,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
       if (!await waitUntilPort(portBack, false, null)) {
         loggy.warning('background port $portBack still open after stop');
         _checkForHang();
-        // Platform stop finished; do not leave Disconnecting forever (#2395).
-        _isBgClientAvailable = false;
-        return true;
+        return false;
       }
 
       _isBgClientAvailable = false;

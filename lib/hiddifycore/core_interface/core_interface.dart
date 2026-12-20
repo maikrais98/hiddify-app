@@ -122,7 +122,7 @@ class CoreInterface {
   /// (desktop: its process crashed and was not started again).
   bool get frontNeedsSetup => false;
 
-  Future<CoreStatus> setupBackground(String path, String name) async {
+  Future<CoreStatus> setupBackground(String path, String name, {bool Function()? isCancelled}) async {
     return const CoreStarted();
   }
 

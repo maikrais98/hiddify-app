@@ -6,10 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/features/connection/data/connection_data_providers.dart';
-import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hiddify/utils/custom_loggers.dart';
 import 'package:json_path/json_path.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -20,34 +20,63 @@ part 'config_option_notifier.g.dart';
 class ConfigOptionNotifier extends _$ConfigOptionNotifier with AppLogger {
   @override
   Future<bool> build() async {
-    final serviceRunning = ref.watch(serviceRunningProvider);
-
     ref.listen(ConfigOptions.singboxConfigOptions, (previous, next) async {
-      if (!serviceRunning || previous == null) return;
+      if (previous == null) return;
+      final modeChanged =
+          previous.enableTun != next.enableTun ||
+          previous.routerMode != next.routerMode ||
+          previous.setSystemProxy != next.setSystemProxy;
+      if (modeChanged) _modeRevision++;
+      if (_restoringMode || !ref.read(serviceRunningProvider)) return;
       // Read on every change: a hot reload keeps the status connected, so this
       // notifier is not rebuilt, and a snapshot taken in build would go stale.
       final serviceSingboxOptions = ref.read(connectionRepositoryProvider).configOptionsSnapshot;
       if (next != previous && next != serviceSingboxOptions) {
-        if (_lastUpdate == null || DateTime.now().difference(_lastUpdate!) > const Duration(milliseconds: 100)) {
+        final applied = serviceSingboxOptions ?? previous;
+        // Router mode configures system forwarding at start, so it needs a restart too.
+        final requiresRestart = applied.enableTun != next.enableTun || applied.routerMode != next.routerMode;
+        // A change to another setting cannot restart a mode switch whose stop already failed.
+        if (requiresRestart && !modeChanged) return;
+        if (requiresRestart ||
+            _lastUpdate == null ||
+            DateTime.now().difference(_lastUpdate!) > const Duration(milliseconds: 100)) {
           _lastUpdate = DateTime.now();
-          // router mode readies the system (IP forwarding) only when the core starts, so a change
-          // between it and VPN mode, the same TUN, is a reconnect too, never a hot reload
-          if (serviceSingboxOptions?.enableTun != next.enableTun ||
-              serviceSingboxOptions?.routerMode != next.routerMode) {
+          if (requiresRestart) {
             loggy.debug("tun or router mode changed, reconnecting");
             final connection = ref.read(connectionNotifierProvider.notifier);
-            await connection.toggleConnection();
-            // The first toggle returns when the stop is sent; the status becomes Disconnected a
-            // little later, through the status stream. A toggle before that finds Disconnecting
-            // and does nothing, so the connection never came back: on Windows and Linux, where
-            // the stop also tears down the admin service, VPN ↔ proxy modes always lost that race.
-            await _untilDisconnected();
-            await connection.toggleConnection();
+            final mode = ref.read(ConfigOptions.serviceMode);
+            final revision = _modeRevision;
+            bool isCurrent() {
+              if (!ref.mounted || _modeRevision != revision) return false;
+              final current = ref.read(ConfigOptions.singboxConfigOptions);
+              return current.enableTun == next.enableTun && current.routerMode == next.routerMode;
+            }
+
+            final stopped = await connection.reconnectForModeChange(isCurrent: isCurrent);
+            if (stopped == false &&
+                isCurrent() &&
+                ref.read(serviceRunningProvider) &&
+                ref.read(ConfigOptions.serviceMode) == mode &&
+                !ref.read(ConfigOptions.killSwitch)) {
+              // The old engine is still running. Show its mode again and do not reload it.
+              final appliedMode = switch (applied) {
+                _ when applied.routerMode => ServiceMode.router,
+                _ when applied.enableTun => ServiceMode.tun,
+                _ when applied.setSystemProxy => ServiceMode.systemProxy,
+                _ => ServiceMode.proxy,
+              };
+              _restoringMode = true;
+              try {
+                await ref.read(ConfigOptions.serviceMode.notifier).update(appliedMode);
+              } finally {
+                _restoringMode = false;
+              }
+            }
           } else {
             final activeProfile = await ref.read(activeProfileProvider.future);
             return await ref.read(connectionNotifierProvider.notifier).reconnect(activeProfile);
           }
-          state = const AsyncData(false);
+          if (ref.mounted) state = const AsyncData(false);
         }
       }
     }, fireImmediately: true);
@@ -55,21 +84,8 @@ class ConfigOptionNotifier extends _$ConfigOptionNotifier with AppLogger {
   }
 
   DateTime? _lastUpdate;
-
-  /// Waits for the connection to report Disconnected (or a failure), at most [_stopWait].
-  Future<void> _untilDisconnected() async {
-    final deadline = DateTime.now().add(_stopWait);
-    while (DateTime.now().isBefore(deadline)) {
-      final status = ref.read(connectionNotifierProvider);
-      if (status is AsyncError || status.value is Disconnected) return;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    }
-    loggy.warning("the core did not report disconnected within $_stopWait; connecting anyway");
-  }
-
-  /// Longer than the stop's own bounds (12 s for a managed core), so a stop that gives up still
-  /// reports first.
-  static const _stopWait = Duration(seconds: 15);
+  int _modeRevision = 0;
+  bool _restoringMode = false;
 
   Future<String?> _exportJson(bool excludePrivate) async {
     try {

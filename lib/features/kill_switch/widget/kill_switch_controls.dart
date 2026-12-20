@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/widget/ambient_motion.dart';
 import 'package:hiddify/core/widget/sliding_text.dart';
@@ -22,24 +24,42 @@ const killSwitchColor = Color(0xFFE5484D);
 /// screen widget).
 typedef ProviderReader = T Function<T>(ProviderListenable<T> provider);
 
+final _killSwitchUpdatesProvider = Provider((ref) => _KillSwitchUpdates());
+
+/// Keep the native policy change and publication of its Flutter preferences in order.
+class _KillSwitchUpdates {
+  Future<void> _tail = Future.value();
+
+  Future<void> run(Future<void> Function() update) {
+    final next = _tail.then((_) => update());
+    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return next;
+  }
+}
+
 /// Turns the kill switch on, after the user has read what it means and agreed, or off.
 ///
 /// On, a proxy mode becomes VPN mode, so every page shows the mode the core runs in.
-Future<void> setKillSwitch(WidgetRef ref, bool on) => setKillSwitchWith(ref.read, on);
+Future<void> setKillSwitch(WidgetRef ref, bool on) =>
+    setKillSwitchWith(ProviderScope.containerOf(ref.context, listen: false).read, on);
 
 /// [setKillSwitch] for a caller without a [WidgetRef]: the same warning, mode and firewall steps.
 Future<void> setKillSwitchWith(ProviderReader read, bool on) async {
   if (on) {
     final agreed = await read(dialogNotifierProvider.notifier).show<bool>(const KillSwitchWarningDialog());
     if (agreed != true) return;
-    if (!{ServiceMode.tun, ServiceMode.router}.contains(read(ConfigOptions.serviceMode))) {
+  }
+  var applied = false;
+  await read(_killSwitchUpdatesProvider).run(() async {
+    if (!await _systemFollows(read, on: on, allowLan: read(ConfigOptions.killSwitchAllowLan))) return;
+    if (on && !{ServiceMode.tun, ServiceMode.router}.contains(read(ConfigOptions.serviceMode))) {
       await read(ConfigOptions.serviceMode.notifier).update(ServiceMode.tun);
     }
-  }
-  await read(ConfigOptions.killSwitch.notifier).update(on);
-  await _systemFollows(read);
+    await read(ConfigOptions.killSwitch.notifier).update(on);
+    applied = true;
+  });
   // off: no start tells the privileged core, so its firewall rule goes now
-  if (!on) await _releaseFirewall(read);
+  if (applied && !on) await _releaseFirewall(read);
 }
 
 /// Turns the kill switch's firewall rule on or off; off, the rule goes at once.
@@ -50,8 +70,11 @@ Future<void> setKillSwitchFirewall(WidgetRef ref, bool on) async {
 
 /// Lets the local network through the kill switch, or not.
 Future<void> setKillSwitchAllowLan(WidgetRef ref, bool allow) async {
-  await ref.read(ConfigOptions.killSwitchAllowLan.notifier).update(allow);
-  await _systemFollows(ref.read);
+  final read = ProviderScope.containerOf(ref.context, listen: false).read;
+  await read(_killSwitchUpdatesProvider).run(() async {
+    if (!await _systemFollows(read, on: read(ConfigOptions.killSwitch), allowLan: allow)) return;
+    await read(ConfigOptions.killSwitchAllowLan.notifier).update(allow);
+  });
 }
 
 /// Lets the user's routing (the region and its bypass rule) apply under the kill switch, after the
@@ -71,9 +94,18 @@ Future<void> setKillSwitchCustomRouting(WidgetRef ref, bool on) async {
 
 /// Apple's VPN profile follows the kill switch at once (includeAllNetworks), so a tunnel that is
 /// down stops holding the traffic back as soon as the user turns it off.
-Future<void> _systemFollows(ProviderReader read) => read(
-  hiddifyCoreServiceProvider,
-).core.killSwitchChanged(on: read(ConfigOptions.killSwitch), allowLan: read(ConfigOptions.killSwitchAllowLan));
+Future<bool> _systemFollows(ProviderReader read, {required bool on, required bool allowLan}) async {
+  final core = read(hiddifyCoreServiceProvider).core;
+  final t = read(translationsProvider).requireValue;
+  final notifications = read(inAppNotificationControllerProvider);
+  try {
+    await core.killSwitchChanged(on: on, allowLan: allowLan);
+    return true;
+  } on PlatformException {
+    notifications.showErrorToast(t.pages.settings.vpnPolicyUpdateFailed);
+    return false;
+  }
+}
 
 /// Removes the firewall rule, with the administrator prompt if the service does not answer; when
 /// even that fails (the prompt cancelled, the service down), offers to try again until the user
@@ -130,11 +162,7 @@ class KillSwitchQuickRow extends HookConsumerWidget {
           // the same 22 px slot as the chain rows above, so the titles line up; the disc may spill out of it
           leading: SizedBox.square(
             dimension: 22,
-            child: OverflowBox(
-              maxWidth: 36,
-              maxHeight: 36,
-              child: KillSwitchIcon(on: on, size: 20),
-            ),
+            child: OverflowBox(maxWidth: 36, maxHeight: 36, child: KillSwitchIcon(on: on, size: 20)),
           ),
           title: Text(k.title),
           subtitle: SlidingText(

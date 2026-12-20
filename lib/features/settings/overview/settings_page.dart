@@ -47,6 +47,7 @@ class SettingsPage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
+    final resettingTunnel = ref.watch(resetTunnelNotifierProvider).isLoading;
     // final scrollController = useScrollController();
 
     // useMemoized(
@@ -159,18 +160,20 @@ class SettingsPage extends HookConsumerWidget {
             textColor: Theme.of(context).colorScheme.error,
             iconColor: Theme.of(context).colorScheme.error,
             leading: const Icon(Icons.delete_outline_rounded),
-            onTap: () async {
-              final confirmed = await ref
-                  .read(dialogNotifierProvider.notifier)
-                  .showConfirmation(
-                    title: t.pages.settings.resetTunnel,
-                    message: t.pages.settings.resetTunnelWarning,
-                    positiveBtnTxt: t.common.reset,
-                    destructive: true,
-                    icon: Icons.warning_amber_rounded,
-                  );
-              if (confirmed && context.mounted) await ref.read(resetTunnelNotifierProvider.notifier).run();
-            },
+            onTap: resettingTunnel
+                ? null
+                : () async {
+                    final confirmed = await ref
+                        .read(dialogNotifierProvider.notifier)
+                        .showConfirmation(
+                          title: t.pages.settings.resetTunnel,
+                          message: t.pages.settings.resetTunnelWarning,
+                          positiveBtnTxt: t.common.reset,
+                          destructive: true,
+                          icon: Icons.warning_amber_rounded,
+                        );
+                    if (confirmed && context.mounted) await ref.read(resetTunnelNotifierProvider.notifier).run();
+                  },
           )
         : null;
 

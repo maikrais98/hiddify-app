@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
@@ -63,8 +65,14 @@ class GeneralPage extends HookConsumerWidget {
           secondary: const Icon(Icons.vpn_lock_rounded),
           value: ref.watch(Preferences.alwaysOnVpn),
           onChanged: (value) async {
-            await ref.read(Preferences.alwaysOnVpn.notifier).update(value);
-            await CoreInterfaceMobile.methodChannel.invokeMethod("set_always_on", value);
+            final preference = ref.read(Preferences.alwaysOnVpn.notifier);
+            final notifications = ref.read(inAppNotificationControllerProvider);
+            try {
+              await CoreInterfaceMobile.methodChannel.invokeMethod<void>('set_always_on', value);
+              await preference.update(value);
+            } on PlatformException {
+              notifications.showErrorToast(t.pages.settings.vpnPolicyUpdateFailed);
+            }
           },
         ),
       if (PlatformUtils.isDesktop) ...[

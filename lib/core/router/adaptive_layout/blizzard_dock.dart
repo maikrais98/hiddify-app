@@ -31,50 +31,68 @@ class BlizzardDock extends StatelessWidget {
         MediaQuery.accessibleNavigationOf(context) ||
         MediaQuery.reduceMotionOf(context) ||
         BlizzardEnvironment.lowPowerModeOf(context);
-    final textGrowth = _dockTextGrowth(context);
     final native = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && !BlizzardEnvironment.opaqueOf(context);
+    if (native) {
+      final fontSize = MediaQuery.textScalerOf(context).scale(BlizzardNativeTabBar.labelFontSize);
+      return SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: Center(
+            heightFactor: 1,
+            child: SizedBox(
+              key: const ValueKey('blizzard_bottom_dock'),
+              width: BlizzardMetrics.dockWidth,
+              height: (fontSize * 1.25 + 18).clamp(56.0, double.infinity),
+              child: BlizzardNativeTabBar(
+                titles: actions.map((action) => action.title).toList(growable: false),
+                selectedIndex: selectedIndex,
+                tint: BlizzardPalette.accent,
+                fontSize: fontSize,
+                reduceMotion: reduceMotion,
+                onDestinationSelected: onDestinationSelected,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final dock = SizedBox(
       key: const ValueKey('blizzard_bottom_dock'),
       width: BlizzardMetrics.dockWidth,
-      height: (native ? 88.0 : BlizzardMetrics.dockHeight) + textGrowth,
-      child: native
-          ? BlizzardNativeTabBar(
-              titles: actions.map((action) => action.title).toList(growable: false),
-              selectedIndex: selectedIndex,
-              tint: BlizzardPalette.accent,
-              onDestinationSelected: onDestinationSelected,
-            )
-          : BlizzardGlass(
-              active: true,
-              radius: BlizzardRadii.dock,
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var index = 0; index < actions.length; index++) ...[
-                      if (index > 0) const SizedBox(width: 4),
-                      _BlizzardDockTab(
-                        key: ValueKey('blizzard_bottom_dock_tab_$index'),
-                        action: actions[index],
-                        icon: switch (index) {
-                          0 => Icons.home_outlined,
-                          1 => Icons.settings_outlined,
-                          _ => actions[index].icon,
-                        },
-                        selected: index == selectedIndex,
-                        reduceMotion: reduceMotion,
-                        onTap: () => onDestinationSelected(index),
-                      ),
-                    ],
-                  ],
+      height: BlizzardMetrics.dockHeight + _dockTextGrowth(context),
+      child: BlizzardGlass(
+        active: true,
+        radius: BlizzardRadii.dock,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var index = 0; index < actions.length; index++) ...[
+                if (index > 0) const SizedBox(width: 4),
+                _BlizzardDockTab(
+                  key: ValueKey('blizzard_bottom_dock_tab_$index'),
+                  action: actions[index],
+                  icon: switch (index) {
+                    0 => Icons.home_outlined,
+                    1 => Icons.settings_outlined,
+                    _ => actions[index].icon,
+                  },
+                  selected: index == selectedIndex,
+                  reduceMotion: reduceMotion,
+                  onTap: () => onDestinationSelected(index),
                 ),
-              ),
-            ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
     return SafeArea(
       top: false,
-      bottom: !native,
       minimum: const EdgeInsets.only(bottom: 12),
       child: Center(heightFactor: 1, child: dock),
     );

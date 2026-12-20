@@ -356,7 +356,7 @@ struct BlizzardNativeConnectionControlState {
     }
 }
 
-/// A standalone system tab bar so iOS owns the selection lens, interaction, and accessibility.
+/// Aurora's dock uses native controls and material. Flutter owns the selected route.
 final class BlizzardNativeTabBarFactory: NSObject, FlutterPlatformViewFactory {
     private let messenger: FlutterBinaryMessenger
 
@@ -418,7 +418,7 @@ private final class BlizzardNativeTabBarPlatformView: NSObject, FlutterPlatformV
             guard self.host.apply(arguments: call.arguments) else {
                 result(FlutterError(
                     code: "invalid_state",
-                    message: "Expected two titles, a valid selectedIndex, an ARGB tint, and a dark flag.",
+                    message: "Invalid Aurora dock state.",
                     details: nil
                 ))
                 return
@@ -450,84 +450,332 @@ final class BlizzardNativeTabBarHostView: UIView {
         clipsToBounds = false
         isAccessibilityElement = false
         accessibilityElementsHidden = false
-        tabBar.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(tabBar)
     }
 
     required init?(coder: NSCoder) { return nil }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = min(bounds.width, tabBar.preferredWidth)
+        tabBar.frame = CGRect(x: (bounds.width - width) / 2, y: 0, width: width, height: bounds.height)
+    }
+
     @discardableResult
     func apply(arguments: Any?) -> Bool {
         guard let state = BlizzardNativeTabBarState(arguments: arguments) else { return false }
         tabBar.apply(state: state)
+        setNeedsLayout()
         return true
     }
 }
 
-final class BlizzardNativeTabBarControl: UITabBar, UITabBarDelegate {
-    private var onSelection: (Int) -> Void
-    private(set) var visualSelectedIndex: Int
+final class BlizzardNativeTabBarControl: UIView {
+    private static let inset: CGFloat = 5
+    private static let gap: CGFloat = 8
+    private static let circleSize: CGFloat = 44
+    private static let circleOuterInset: CGFloat = 6
+    private static let standardWidth: CGFloat = 230
+    private static let largeTextWidth: CGFloat = 266
+
+    private let material = BlizzardNativeGlassMaterial(frame: .zero, radius: 0, lens: false)
+    private let shade = UIView()
+    private let inactiveRing = UIView()
+    private let indicator = BlizzardNativeDockIndicator(frame: .zero)
+    private let buttons = [BlizzardNativeTabButton(symbol: "house"), BlizzardNativeTabButton(symbol: "gearshape")]
+    private let onSelection: (Int) -> Void
+    private var state: BlizzardNativeTabBarState
+
+    var preferredWidth: CGFloat {
+        let defaultSize = BlizzardNativeTabBarState.defaultFontSize
+        let growth = max(0, (state.fontSize - defaultSize) / defaultSize)
+        let scaledWidth = Self.standardWidth + growth * (Self.largeTextWidth - Self.standardWidth)
+        let controlsWidth = buttons.map(\.preferredWidth).max() ?? 0
+        return max(scaledWidth, controlsWidth + Self.fixedWidth)
+    }
+
+    private static var fixedWidth: CGFloat { 2 * inset + gap + circleSize + circleOuterInset }
 
     init(
         frame: CGRect,
         state: BlizzardNativeTabBarState,
         onSelection: @escaping (Int) -> Void
     ) {
+        self.state = state
         self.onSelection = onSelection
-        visualSelectedIndex = state.selectedIndex
         super.init(frame: frame)
 
-        delegate = self
-        isUserInteractionEnabled = true
+        backgroundColor = .clear
         isAccessibilityElement = false
-        accessibilityElementsHidden = false
         accessibilityIdentifier = "app.blizzard.native-tab-bar"
-        items = [
-            UITabBarItem(title: state.titles[0], image: UIImage(systemName: "house"), tag: 0),
-            UITabBarItem(title: state.titles[1], image: UIImage(systemName: "gearshape"), tag: 1),
-        ]
+        material.layer.borderWidth = 1
+        material.layer.borderColor = UIColor.white.withAlphaComponent(0.13).cgColor
+        shade.backgroundColor = UIColor(white: 0.04, alpha: 0.83)
+        shade.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        material.contentView.addSubview(shade)
+        addSubview(material)
+
+        inactiveRing.backgroundColor = UIColor.black.withAlphaComponent(0.20)
+        inactiveRing.layer.borderWidth = 1
+        inactiveRing.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
+        inactiveRing.layer.cornerRadius = Self.circleSize / 2
+        inactiveRing.isUserInteractionEnabled = false
+        addSubview(inactiveRing)
+        addSubview(indicator)
+
+        for (index, button) in buttons.enumerated() {
+            button.tag = index
+            button.accessibilityIdentifier = "app.blizzard.native-tab-bar.\(index)"
+            button.addTarget(self, action: #selector(selectDestination(_:)), for: .touchUpInside)
+            addSubview(button)
+        }
+        accessibilityElements = buttons
         apply(state: state)
     }
 
     required init?(coder: NSCoder) { return nil }
 
-    func apply(state: BlizzardNativeTabBarState) {
-        guard let items, items.count == state.titles.count else { return }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width >= Self.fixedWidth + Self.circleSize, bounds.height >= Self.circleSize + 2 * Self.inset
+        else { return }
+        material.frame = bounds
+        material.layer.cornerRadius = bounds.height / 2
+        shade.frame = material.contentView.bounds
 
-        for (index, title) in state.titles.enumerated() {
-            if items[index].title != title {
-                items[index].title = title
+        let activeWidth = bounds.width - Self.fixedWidth
+        for (index, button) in buttons.enumerated() {
+            let selected = index == state.selectedIndex
+            let width = selected ? activeWidth : Self.circleSize
+            let height = selected ? bounds.height - 2 * Self.inset : Self.circleSize
+            let leading: CGFloat
+            if index == 0 {
+                leading = Self.inset + (selected ? 0 : Self.circleOuterInset)
+            } else {
+                let firstWidth = selected ? Self.circleSize + Self.circleOuterInset : activeWidth
+                leading = Self.inset + firstWidth + Self.gap
             }
-            if items[index].accessibilityLabel != title {
-                items[index].accessibilityLabel = title
+            let x = state.rightToLeft ? bounds.width - leading - width : leading
+            button.frame = CGRect(x: x, y: (bounds.height - height) / 2, width: width, height: height)
+            if selected {
+                indicator.frame = button.frame
+                indicator.layer.cornerRadius = height / 2
+            } else {
+                inactiveRing.frame = button.frame
             }
+            button.setNeedsLayout()
+            button.layoutIfNeeded()
         }
-        visualSelectedIndex = state.selectedIndex
-        let desiredItem = items[state.selectedIndex]
-        if selectedItem !== desiredItem {
-            selectedItem = desiredItem
-        }
-        if tintColor != state.tintColor {
-            tintColor = state.tintColor
-        }
-        let desiredStyle: UIUserInterfaceStyle = state.dark ? .dark : .light
-        if overrideUserInterfaceStyle != desiredStyle {
-            overrideUserInterfaceStyle = desiredStyle
+        for button in buttons {
+            button.alignInk(with: indicator.frame)
         }
     }
 
-    func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-        guard let index = items?.firstIndex(where: { $0 === item }) else { return }
-        visualSelectedIndex = index
-        onSelection(index)
+    func apply(state: BlizzardNativeTabBarState) {
+        let selectionChanged = state.selectedIndex != self.state.selectedIndex
+        let reduceMotion = state.reduceMotion || UIAccessibility.isReduceMotionEnabled
+        let previousIndicator = indicator.layer.presentation()?.frame ?? indicator.frame
+        self.state = state
+        overrideUserInterfaceStyle = state.dark ? .dark : .light
+
+        // Button hit regions and accessibility follow the committed route immediately.
+        UIView.performWithoutAnimation {
+            for (index, button) in buttons.enumerated() {
+                button.update(
+                    title: state.titles[index], fontSize: state.fontSize,
+                    selected: index == state.selectedIndex, rightToLeft: state.rightToLeft
+                )
+            }
+            indicator.backgroundColor = state.tintColor
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
+        guard selectionChanged || reduceMotion else { return }
+        indicator.layer.removeAnimation(forKey: BlizzardNativeDockMotion.key)
+        buttons.forEach { $0.stopMotion() }
+        guard !reduceMotion, window != nil,
+              let motion = BlizzardNativeDockMotion(from: previousIndicator, to: indicator.frame, within: bounds)
+        else { return }
+        let start = CACurrentMediaTime()
+        motion.animate(indicator.layer, start: start)
+        buttons.forEach { $0.animateInk(motion, start: start) }
+    }
+
+    @objc private func selectDestination(_ button: UIButton) {
+        onSelection(button.tag)
+    }
+}
+
+private final class BlizzardNativeDockIndicator: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        let gradient = layer as! CAGradientLayer
+        gradient.colors = [UIColor.white.withAlphaComponent(0.22).cgColor, UIColor.clear.cgColor]
+        clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) { return nil }
+}
+
+private struct BlizzardNativeDockMotion {
+    static let key = "dockSelection"
+    private static let duration: CFTimeInterval = 0.36
+    private static let stretchedAt = 0.32
+    private static let settleOvershoot: CGFloat = 3
+
+    private let frames: [CGRect]
+
+    init?(from previous: CGRect, to target: CGRect, within dock: CGRect) {
+        guard !previous.isEmpty, !target.isEmpty, previous != target else { return nil }
+        let stretched = previous.union(target)
+        let direction: CGFloat = target.midX > previous.midX ? 1 : -1
+        let overshoot = target.offsetBy(dx: direction * Self.settleOvershoot, dy: 0)
+        let settle = dock.contains(overshoot) ? overshoot : target
+        frames = [previous, stretched, settle, target]
+    }
+
+    func animate(_ layer: CALayer, start: CFTimeInterval, originX: CGFloat = 0) {
+        let position = keyframes("position.x", values: frames.map { $0.midX - originX })
+        let width = keyframes("bounds.size.width", values: frames.map(\.width))
+        let transition = CAAnimationGroup()
+        transition.animations = [position, width]
+        transition.duration = Self.duration
+        transition.beginTime = layer.convertTime(start, from: nil)
+        layer.add(transition, forKey: Self.key)
+    }
+
+    func revealTitle(_ layer: CALayer, start: CFTimeInterval) {
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0, 0, 1, 1]
+        fade.keyTimes = [0, NSNumber(value: Self.stretchedAt), 0.58, 1]
+        fade.duration = Self.duration
+        fade.beginTime = layer.convertTime(start, from: nil)
+        layer.add(fade, forKey: Self.key)
+    }
+
+    private func keyframes(_ property: String, values: [CGFloat]) -> CAKeyframeAnimation {
+        let animation = CAKeyframeAnimation(keyPath: property)
+        animation.values = values
+        animation.keyTimes = [0, NSNumber(value: Self.stretchedAt), 0.78, 1]
+        animation.timingFunctions = [
+            CAMediaTimingFunction(name: .easeOut),
+            CAMediaTimingFunction(name: .easeInEaseOut),
+            CAMediaTimingFunction(name: .easeOut),
+        ]
+        animation.duration = Self.duration
+        return animation
+    }
+}
+
+private final class BlizzardNativeTabButton: UIButton {
+    private static let iconSize: CGFloat = 18
+    private static let spacing: CGFloat = 8
+    private static let horizontalPadding: CGFloat = 9
+
+    private let icon = UIImageView()
+    private let darkIcon = UIImageView()
+    private let ink = UIView()
+    private let inkMask = CALayer()
+    private let label = UILabel()
+    private var rightToLeft = false
+
+    var preferredWidth: CGFloat {
+        ceil(label.intrinsicContentSize.width) + Self.iconSize + Self.spacing + 2 * Self.horizontalPadding
+    }
+
+    init(symbol: String) {
+        super.init(frame: .zero)
+        isAccessibilityElement = true
+        let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(weight: .medium))
+        for imageView in [icon, darkIcon] {
+            imageView.image = image
+            imageView.contentMode = .scaleAspectFit
+            imageView.isAccessibilityElement = false
+        }
+        icon.tintColor = BlizzardNativePalette.primary
+        addSubview(icon)
+
+        // Dark ink is drawn only where the same moving capsule covers this button.
+        ink.isUserInteractionEnabled = false
+        ink.accessibilityElementsHidden = true
+        inkMask.backgroundColor = UIColor.black.cgColor
+        ink.layer.mask = inkMask
+        darkIcon.tintColor = BlizzardNativePalette.background
+        ink.addSubview(darkIcon)
+        label.lineBreakMode = .byTruncatingTail
+        label.textColor = BlizzardNativePalette.background
+        ink.addSubview(label)
+        addSubview(ink)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    func update(title: String, fontSize: CGFloat, selected: Bool, rightToLeft: Bool) {
+        label.text = title
+        label.font = .systemFont(ofSize: fontSize, weight: .medium)
+        self.rightToLeft = rightToLeft
+        isSelected = selected
+        accessibilityLabel = title
+        accessibilityTraits = selected ? [.button, .selected] : .button
+        label.isHidden = !selected
+    }
+
+    func alignInk(with capsule: CGRect) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        inkMask.frame = capsule.offsetBy(dx: -frame.minX, dy: -frame.minY)
+        inkMask.cornerRadius = capsule.height / 2
+        CATransaction.commit()
+    }
+
+    func animateInk(_ motion: BlizzardNativeDockMotion, start: CFTimeInterval) {
+        motion.animate(inkMask, start: start, originX: frame.minX)
+        if isSelected {
+            motion.revealTitle(label.layer, start: start)
+        }
+    }
+
+    func stopMotion() {
+        inkMask.removeAnimation(forKey: BlizzardNativeDockMotion.key)
+        label.layer.removeAnimation(forKey: BlizzardNativeDockMotion.key)
+    }
+
+    override var isHighlighted: Bool {
+        didSet { alpha = isHighlighted ? 0.78 : 1 }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        ink.frame = bounds
+        let titleWidth = isSelected
+            ? min(max(0, bounds.width - Self.iconSize - Self.spacing - 2 * Self.horizontalPadding),
+                  ceil(label.intrinsicContentSize.width))
+            : 0
+        let groupWidth = Self.iconSize + (isSelected ? Self.spacing + titleWidth : 0)
+        let groupX = (bounds.width - groupWidth) / 2
+        let iconX = rightToLeft ? groupX + groupWidth - Self.iconSize : groupX
+        let titleX = rightToLeft ? groupX : iconX + Self.iconSize + Self.spacing
+        icon.frame = CGRect(
+            x: iconX, y: (bounds.height - Self.iconSize) / 2, width: Self.iconSize, height: Self.iconSize
+        )
+        darkIcon.frame = icon.frame
+        label.frame = CGRect(x: titleX, y: 0, width: titleWidth, height: bounds.height)
     }
 }
 
 struct BlizzardNativeTabBarState {
+    static let defaultFontSize: CGFloat = 13
+
     let titles: [String]
     let selectedIndex: Int
     let tintColor: UIColor
     let dark: Bool
+    let fontSize: CGFloat
+    let reduceMotion: Bool
+    let rightToLeft: Bool
 
     init?(arguments: Any?) {
         guard
@@ -550,6 +798,11 @@ struct BlizzardNativeTabBarState {
             alpha: CGFloat((argb >> 24) & 0xFF) / 255
         )
         dark = darkNumber.boolValue
+        let size = (values["fontSize"] as? NSNumber)?.doubleValue ?? Double(Self.defaultFontSize)
+        guard size.isFinite, size > 0 else { return nil }
+        fontSize = CGFloat(size)
+        reduceMotion = values["reduceMotion"] as? Bool ?? false
+        rightToLeft = values["rightToLeft"] as? Bool ?? false
     }
 
     private init(titles: [String], selectedIndex: Int, tintColor: UIColor, dark: Bool) {
@@ -557,13 +810,16 @@ struct BlizzardNativeTabBarState {
         self.selectedIndex = selectedIndex
         self.tintColor = tintColor
         self.dark = dark
+        fontSize = Self.defaultFontSize
+        reduceMotion = false
+        rightToLeft = false
     }
 
     static let fallback = BlizzardNativeTabBarState(
         titles: ["Home", "Settings"],
         selectedIndex: 0,
-        tintColor: .systemBlue,
-        dark: false
+        tintColor: BlizzardNativePalette.accent,
+        dark: true
     )
 
     private static func integer(_ value: Any?) -> Int? {

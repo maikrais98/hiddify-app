@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:grpc/grpc.dart';
 import 'package:hiddify/core/directories/directories_provider.dart';
@@ -54,6 +55,7 @@ class HiddifyCoreService with InfraLogger {
 
   // Counts the stops the app sent, so a start knows when a stop came after it.
   final _stopRequests = BehaviorSubject<int>.seeded(0);
+  int _startRequests = 0;
 
   // Numbers the status listeners. Setting the core up again (when the app comes back) moves it on
   // before the old channel is closed, so the end of the old listener's stream isn't taken for the
@@ -379,12 +381,22 @@ class HiddifyCoreService with InfraLogger {
     });
   }
 
-  TaskEither<ConnectionFailure, Unit> start(String path, String name, bool disableMemoryLimit) {
+  TaskEither<ConnectionFailure, Unit> start(
+    String path,
+    String name,
+    bool disableMemoryLimit, {
+    bool Function()? isCancelled,
+  }) {
     return TaskEither(() async {
       final stops = _stopRequests.value;
+      bool cancelled() => _stopRequests.value != stops || isCancelled?.call() == true;
+      if (cancelled()) return right(unit);
+      _startRequests++;
+      final beforeStart = currentState;
+      final starting = CoreStatus.starting();
       // the last connection's list, or a new one would first show its proxies and flags
       latest = OutboundGroupList();
-      statusController.add(currentState = const CoreStatus.starting());
+      statusController.add(currentState = starting);
       loggy.debug("starting");
       if (core.managesLifecycle) {
         try {
@@ -398,12 +410,21 @@ class HiddifyCoreService with InfraLogger {
           return left(failure);
         }
       }
-      final background = await core.setupBackground(path, name);
+      final CoreStatus background;
+      try {
+        background = await core.setupBackground(path, name, isCancelled: cancelled);
+      } catch (error, stackTrace) {
+        if (cancelled()) return right(unit);
+        // A failed preparatory stop does not establish that the existing VPN stopped.
+        final unconfirmedStop = error is PlatformException && error.code == 'STOP_CONNECTION';
+        if (identical(currentState, starting) && (!unconfirmedStop || beforeStart is! CoreStopped)) {
+          statusController.add(currentState = beforeStart);
+        }
+        return left(ConnectionFailure.fromError(error, stackTrace));
+      }
+      if (cancelled()) return right(unit);
       if (background != const CoreStatus.started()) {
-        statusController.add(currentState = const CoreStatus.stopped());
-        // the user disconnected while the background core was starting, which stopped it: the start
-        // was cancelled, it did not fail
-        if (_stopRequests.value != stops) return right(unit);
+        statusController.add(currentState = background);
         return left(background.getCoreAlert() ?? const ConnectionFailure.unexpected("failed to start core"));
       }
       // Armed again on every connect, not only when there are two channels.
@@ -418,7 +439,7 @@ class HiddifyCoreService with InfraLogger {
         await startListeningStatus("bg", core.bgClient);
       }
       // the user disconnected while the start was being prepared
-      if (_stopRequests.value != stops) return right(unit);
+      if (cancelled()) return right(unit);
       try {
         final outcome = await _startAndWait(
           stops,
@@ -508,23 +529,32 @@ class HiddifyCoreService with InfraLogger {
       loggy.debug("stopping");
       // a start still waiting gives up, whoever manages the core
       _stopRequests.add(_stopRequests.value + 1);
+      final starts = _startRequests;
       // Mobile (and macOS) publish status via managedStatus from the platform VPN
       // service. Waiting on gRPC stop *before* the platform stop deadlocks: the
       // EventChannel only emits Stopped after MethodChannel stop runs (#2395).
       if (core.managesLifecycle || core.managedStatus != null) {
         try {
           // Bound like _stopAndWait: a hung VPN channel must not leave Disconnecting forever.
-          await core.stop().timeout(
-            const Duration(seconds: 12),
-            onTimeout: () {
-              loggy.warning("managed core stop timed out after 12s");
-              return false;
-            },
-          );
-          statusController.add(currentState = const CoreStatus.stopped());
+          final failure = await core
+              .stop()
+              .then<String?>(
+                (stopped) => stopped ? null : 'VPN stop was not confirmed',
+                onError: (Object error, StackTrace _) => error.toString(),
+              )
+              .timeout(
+                const Duration(seconds: 12),
+                onTimeout: () {
+                  loggy.warning("managed core stop timed out after 12s");
+                  return 'VPN stop timed out';
+                },
+              );
+          if (failure != null) return left(failure);
+          if (starts == _startRequests && currentState is! CoreStopped) {
+            statusController.add(currentState = const CoreStatus.stopped());
+          }
           return right(unit);
         } catch (error) {
-          statusController.add(currentState = const CoreStatus.stopped());
           return left(error.toString());
         }
       }
@@ -913,11 +943,9 @@ class HiddifyCoreService with InfraLogger {
   //   });
   // }
 
-  Stream<CoreStatus> watchStatus() async* {
-    await startListeningStatus("bg", core.bgClient);
-    yield* statusController.stream;
-    // .endWith(const CoreStatus.stopped());
-  }
+  // A successful setup attaches the core listener. Consumers can subscribe before setup,
+  // including after a failed first load, without ever touching an uninitialized client.
+  Stream<CoreStatus> watchStatus() => statusController.stream;
 
   Future<void> startListeningStatus(String key, CoreClient cc) async {
     if (core.managedStatus != null) {
