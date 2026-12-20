@@ -75,30 +75,18 @@ public class MethodHandler: NSObject, FlutterPlugin {
                         appVersion: "",
                         appMarketingVersion: ""
                     )
-                    let status: [String: String]
-                    do {
-                        status = try await VPNManager.shared.setup()
-                    } catch {
-                        await mainResult(vpnError("SETUP", error))
-                        return
-                    }
                     do {
                         try HiddifyCore.setup(opts)
                     } catch {
                         await mainResult(FlutterError(code: "SETUP", message: error.localizedDescription, details: nil))
                         return
                     }
-                    await mainResult(status)
+                    await mainResult(readVpnStatus())
                 }
         case "setup_vpn":
             // Reload NE preferences and publish the live tunnel status (app relaunch / resume).
             Task {
-                do {
-                    let status = try await VPNManager.shared.setup()
-                    await mainResult(status)
-                } catch {
-                    await mainResult(vpnError("SETUP", error))
-                }
+                await mainResult(readVpnStatus())
             }
         case "start":
             Task {
@@ -201,6 +189,14 @@ public class MethodHandler: NSObject, FlutterPlugin {
             }
         default:
             result(FlutterMethodNotImplemented)
+        }
+    }
+
+    @MainActor private func readVpnStatus() async -> [String: String] {
+        do {
+            return try await VPNManager.shared.setup()
+        } catch {
+            return ["status": "VpnStatusUnavailable", "message": (error as? VPNManagerFailure)?.message ?? "VPN load failed"]
         }
     }
 

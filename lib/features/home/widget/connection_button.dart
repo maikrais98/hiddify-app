@@ -44,7 +44,18 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the button shows, one value per look.
-enum _Look { loading, disconnected, connecting, waiting, noProxies, connected, hotReloading, disconnecting, failed }
+enum _Look {
+  loading,
+  vpnStatusUnavailable,
+  disconnected,
+  connecting,
+  waiting,
+  noProxies,
+  connected,
+  hotReloading,
+  disconnecting,
+  failed,
+}
 
 /// One look per status the core reports. The core decides when the tunnel is waiting for a ping
 /// and when it is connected; the button only shows it.
@@ -56,6 +67,7 @@ enum _Look { loading, disconnected, connecting, waiting, noProxies, connected, h
 /// A hot reload keeps the tunnel up and has a look of its own.
 _Look _lookOf(AsyncValue<ConnectionStatus> status) => switch (status) {
   AsyncError() => _Look.failed,
+  AsyncValue(value: VpnStatusUnavailable()) => _Look.vpnStatusUnavailable,
   AsyncValue(value: Disconnected(connectionFailure: _?)) => _Look.failed,
   AsyncValue(value: Disconnected()) => _Look.disconnected,
   AsyncValue(value: Connecting()) => _Look.connecting,
@@ -89,6 +101,7 @@ class ConnectionButton extends HookConsumerWidget {
     final killSwitch = ref.watch(ConfigOptions.killSwitchHoldToStop);
     final holdToStop = killSwitch && stop != null;
     final onTap = switch (status) {
+      AsyncData(value: VpnStatusUnavailable()) => ref.read(connectionNotifierProvider.notifier).retryVpnStatus,
       AsyncData(value: Disconnected()) || AsyncError() => () => _connect(ref),
       _ when holdToStop =>
         () => ref.read(inAppNotificationControllerProvider).showInfoToast(t.pages.killSwitch.stopHint),
@@ -96,6 +109,7 @@ class ConnectionButton extends HookConsumerWidget {
     };
 
     final failure = switch (status) {
+      AsyncValue(value: VpnStatusUnavailable(:final message)) => VpnStatusUnavailableFailure(message),
       AsyncError(:final ConnectionFailure error) => error,
       AsyncValue(value: Disconnected(connectionFailure: final failure?)) => failure,
       _ => null,
@@ -109,6 +123,7 @@ class ConnectionButton extends HookConsumerWidget {
 
     final label = switch (look) {
       _Look.loading => "",
+      _Look.vpnStatusUnavailable => t.connection.vpnStatusUnavailable,
       _Look.disconnected => t.connection.tapToConnect,
       _Look.connecting => t.connection.connecting,
       _Look.waiting => t.connection.waiting,
@@ -123,6 +138,7 @@ class ConnectionButton extends HookConsumerWidget {
     };
     final hint = switch (look) {
       _Look.failed => t.connection.tapToRetry,
+      _Look.vpnStatusUnavailable => t.connection.checkVpnStatusAgain,
       _ when holdToStop => t.pages.killSwitch.holdToStop,
       _ => null,
     };
@@ -146,6 +162,7 @@ class ConnectionButton extends HookConsumerWidget {
         _ => label,
       };
       final action = switch (status) {
+        AsyncData(value: VpnStatusUnavailable()) => t.connection.checkVpnStatusAgain,
         AsyncData(value: Disconnected(connectionFailure: _?)) || AsyncError() => t.connection.retryConnection,
         AsyncData(value: Disconnected()) => t.connection.connect,
         AsyncData(value: Connecting() || Waiting()) => t.common.cancel,
@@ -158,7 +175,7 @@ class ConnectionButton extends HookConsumerWidget {
         _Look.connecting || _Look.waiting => 'connecting',
         _Look.connected || _Look.hotReloading => 'connected',
         _Look.disconnecting => 'disconnecting',
-        _Look.loading => 'pending',
+        _Look.loading || _Look.vpnStatusUnavailable => 'pending',
       };
       final modeLabel = t.pages.settings.inbound.serviceMode;
       final theme = Theme.of(context);
@@ -710,7 +727,7 @@ class _ConnectionButton extends HookWidget {
       _smallest + (1 - _smallest) * ((height - _smallFrom) / (_fullFrom - _smallFrom)).clamp(0.0, 1.0);
 
   EclipseLook get _eclipseLook => switch (look) {
-    _Look.loading || _Look.disconnected => EclipseLook.idle,
+    _Look.loading || _Look.vpnStatusUnavailable || _Look.disconnected => EclipseLook.idle,
     _Look.connecting => EclipseLook.starting,
     _Look.disconnecting => EclipseLook.stopping,
     _Look.waiting || _Look.hotReloading => EclipseLook.waiting,

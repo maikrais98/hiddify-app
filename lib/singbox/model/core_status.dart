@@ -10,6 +10,7 @@ sealed class CoreStatus with _$CoreStatus {
   const CoreStatus._();
 
   const factory CoreStatus.stopped({CoreAlert? alert, String? message}) = CoreStopped;
+  const factory CoreStatus.vpnStatusUnavailable(String? message) = CoreVpnStatusUnavailable;
   const factory CoreStatus.starting() = CoreStarting;
   // the core is up but no ping works yet; a positive ping makes it started
   const factory CoreStatus.waiting() = CoreWaiting;
@@ -35,6 +36,8 @@ sealed class CoreStatus with _$CoreStatus {
 
       case "Starting":
         return const CoreStarting();
+      case "VpnStatusUnavailable":
+        return CoreVpnStatusUnavailable(map?["message"] as String?);
       case "Waiting":
         return const CoreWaiting();
       case "NoAvailableProxies":

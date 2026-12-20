@@ -90,6 +90,7 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
     return singbox.watchStatus().map(
       (event) => switch (event) {
         CoreStopped() => Disconnected(event.getCoreAlert()),
+        CoreVpnStatusUnavailable(:final message) => VpnStatusUnavailable(message),
         CoreStarting() => const Connecting(),
         CoreWaiting() => const Waiting(),
         CoreNoAvailableProxies() => const NoAvailableProxies(),

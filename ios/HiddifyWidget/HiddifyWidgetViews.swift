@@ -16,7 +16,7 @@ import SwiftUI
 struct WidgetData {
     var snapshot: WidgetSnapshot
 
-    /// off, connecting, disconnecting, waiting, error, on
+    /// off, connecting, disconnecting, waiting, error, on, unavailable
     var status: String { snapshot.status ?? "off" }
     var running: Bool { ["on", "waiting", "error"].contains(status) }
     var busy: Bool { status == "connecting" || status == "disconnecting" }
@@ -65,11 +65,14 @@ struct WidgetData {
     }
 
     /// What a tap on the Hi button does.
-    var actionText: String { label(running || busy ? "disconnect" : "connect") }
+    var actionText: String { status == "unavailable" ? statusText : label(running || busy ? "disconnect" : "connect") }
 
     // taps, handled by lib/features/home_widget/home_widget_links.dart
     var homeURL: URL { Self.link("home") }
-    var toggleURL: URL { profile == nil ? Self.link("add") : Self.link(running || busy ? "disconnect" : "connect") }
+    var toggleURL: URL {
+        if profile == nil { return Self.link("add") }
+        return status == "unavailable" ? homeURL : Self.link(running || busy ? "disconnect" : "connect")
+    }
     var profilesURL: URL { Self.link(profile == nil ? "add" : "profiles") }
     var proxiesURL: URL { Self.link("proxies") }
     /// The 2x2's only tap before iOS 17, the toggle; from 17 its Hi button toggles and the rest

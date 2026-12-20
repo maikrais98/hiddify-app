@@ -170,7 +170,7 @@ class VPNManager: ObservableObject {
     @MainActor func setup() async throws -> [String: String] {
         try await serialize { [self] in
             _ = try await loadSelectedManager()
-            return statusPayload()
+            return Self.statusPayload(for: state)
         }
     }
 
@@ -427,18 +427,20 @@ class VPNManager: ObservableObject {
     }
 
     /// Status map matching StatusEventHandler / Dart `CoreStatus.fromEvent`.
-    @MainActor private func statusPayload() -> [String: String] {
-        switch state {
+    static func statusPayload(for status: NEVPNStatus) -> [String: String] {
+        switch status {
         case .reasserting, .connecting:
             return ["status": "Starting"]
         case .connected:
             return ["status": "Started"]
         case .disconnecting:
             return ["status": "Stopping"]
-        case .disconnected, .invalid:
+        case .disconnected:
             return ["status": "Stopped"]
+        case .invalid:
+            return ["status": "VpnStatusUnavailable"]
         @unknown default:
-            return ["status": "Stopped"]
+            return ["status": "VpnStatusUnavailable"]
         }
     }
 

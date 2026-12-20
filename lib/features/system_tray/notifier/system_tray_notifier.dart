@@ -191,12 +191,13 @@ class SystemTrayNotifier extends _$SystemTrayNotifier with TrayListener, AppLogg
         key: 'connection',
         label: switch (connection) {
           Disconnected() => t.connection.connect,
+          VpnStatusUnavailable() => t.connection.vpnStatusUnavailable,
           Connecting() => t.connection.connecting,
           Connected() || Waiting() || NoAvailableProxies() => t.connection.disconnect,
           Disconnecting() => t.connection.disconnecting,
           HotReloading() => t.connection.hotReloading,
         },
-        disabled: connection.isSwitching,
+        disabled: connection.isSwitching || connection is VpnStatusUnavailable,
       ),
       if (profiles.length > 1)
         MenuItem.submenu(
@@ -331,6 +332,7 @@ class SystemTrayNotifier extends _$SystemTrayNotifier with TrayListener, AppLogg
         return isWindows ? images.trayIconDisconnectedIco : images.trayIconDisconnectedPng.path;
       case Connected():
       case HotReloading():
+      case VpnStatusUnavailable():
       case Disconnected():
         // Light bar → darker glyph; dark bar → lighter glyph.
         return isWindows

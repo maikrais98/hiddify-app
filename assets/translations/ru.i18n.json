@@ -2493,6 +2493,8 @@
     "disconnect": "Отключить",
     "disconnecting": "Отключение…",
     "failed": "Не удалось подключиться",
+    "vpnStatusUnavailable": "Статус VPN недоступен",
+    "checkVpnStatusAgain": "Проверить снова",
     "slow": "Это занимает больше времени, чем обычно…",
     "tapToRetry": "Нажмите, чтобы повторить",
     "retryConnection": "Повторить подключение",

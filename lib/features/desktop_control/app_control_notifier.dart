@@ -244,6 +244,7 @@ class AppControlNotifier extends _$AppControlNotifier with AppLogger {
 @visibleForTesting
 String connectionStatusText(ConnectionStatus status) => switch (status) {
   Disconnected() => 'Disconnected',
+  VpnStatusUnavailable() => 'VPN status unavailable',
   Connecting() => 'Connecting',
   Connected() => 'Connected',
   Waiting() => 'Connected, looking for a working proxy',

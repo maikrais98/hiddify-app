@@ -47,6 +47,11 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(result, ["status": "Stopped"])
   }
 
+  func testVPNManagerDoesNotReportInvalidStatusAsStopped() {
+    XCTAssertEqual(VPNManager.statusPayload(for: .invalid), ["status": "VpnStatusUnavailable"])
+    XCTAssertEqual(VPNManager.statusPayload(for: .disconnected), ["status": "Stopped"])
+  }
+
   @MainActor func testVPNManagerDoesNotProceedWhenLoadingPreferencesFails() async {
     let error = NSError(domain: NEVPNErrorDomain, code: 5, userInfo: [NSLocalizedDescriptionKey: "fixture detail"])
     let manager = VPNManager(providerIdentifier: ownIdentifier, loadManagers: { throw error })

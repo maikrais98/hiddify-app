@@ -9,6 +9,7 @@ sealed class ConnectionStatus with _$ConnectionStatus {
   const ConnectionStatus._();
 
   const factory ConnectionStatus.disconnected([ConnectionFailure? connectionFailure]) = Disconnected;
+  const factory ConnectionStatus.vpnStatusUnavailable(String? message) = VpnStatusUnavailable;
   const factory ConnectionStatus.connecting() = Connecting;
   // the core is up but no ping works yet
   const factory ConnectionStatus.waiting() = Waiting;
@@ -45,6 +46,7 @@ sealed class ConnectionStatus with _$ConnectionStatus {
   String format() => switch (this) {
     Disconnected(:final connectionFailure) =>
       connectionFailure != null ? "CONNECTION FAILURE: $connectionFailure" : "DISCONNECTED",
+    VpnStatusUnavailable(:final message) => "VPN STATUS UNAVAILABLE: $message",
     Connecting() => "CONNECTING",
     Waiting() => "WAITING",
     NoAvailableProxies() => "NO AVAILABLE PROXIES",
@@ -55,6 +57,7 @@ sealed class ConnectionStatus with _$ConnectionStatus {
 
   String present(TranslationsEn t) => switch (this) {
     Disconnected() => t.connection.tapToConnect,
+    VpnStatusUnavailable() => t.connection.vpnStatusUnavailable,
     Connecting() => t.connection.connecting,
     Waiting() => t.connection.waiting,
     NoAvailableProxies() => t.connection.noAvailableProxies,

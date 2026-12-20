@@ -246,6 +246,8 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       await _connect();
     } else if (state case AsyncData(:final value)) {
       switch (value) {
+        case VpnStatusUnavailable():
+          await retryVpnStatus();
         case Disconnected():
           await haptic.lightImpact();
           await ref.read(Preferences.startedByUser.notifier).update(true);
@@ -259,6 +261,13 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
           loggy.warning("switching status, debounce");
       }
     }
+  }
+
+  final _statusRefresh = SingleCall();
+
+  Future<void> retryVpnStatus() async {
+    if (state.value is! VpnStatusUnavailable) return;
+    await _statusRefresh.run<void>(() => ref.read(hiddifyCoreServiceProvider).refreshVpnStatus(), onIgnored: null);
   }
 
   Future<void> reconnect(ProfileEntity? profile) async {
@@ -349,6 +358,7 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
       return null;
     }
     if (epoch != _connectEpoch) return null;
+    if (state.value case VpnStatusUnavailable(:final message)) return VpnStatusUnavailableFailure(message);
     // Read before connecting: a failed start sends the core restart signal, which marks this
     // notifier out of date until the next frame, and debug builds refuse any ref call until then.
     final dialogs = ref.read(dialogNotifierProvider.notifier);
@@ -375,15 +385,20 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
         UnexpectedConnectionFailure(error: PlatformException(code: 'STOP_CONNECTION')) => true,
         _ => false,
       };
+      if (err case VpnStatusUnavailableFailure(:final message)) {
+        state = AsyncData(VpnStatusUnavailable(message));
+        return;
+      }
+      final canMarkDisconnected = !stopFailed && state.value is! VpnStatusUnavailable;
       if (!reportFailure) {
         loggy.warning("error connecting, will retry", err);
-        if (!stopFailed) state = const AsyncData(Disconnected());
+        if (canMarkDisconnected) state = const AsyncData(Disconnected());
         return;
       }
       loggy.warning("error connecting", err);
       // Prefer Disconnected(failure) over AsyncError so the button shows failed + details,
       // and a late bare Disconnected from the status stream is less likely to erase it.
-      if (!stopFailed) state = AsyncData(Disconnected(err));
+      if (canMarkDisconnected) state = AsyncData(Disconnected(err));
       if (window != null) {
         await window.show().catchError((Object e) => loggy.warning("could not show the window", e));
       }

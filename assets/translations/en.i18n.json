@@ -2455,6 +2455,8 @@
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting…",
     "failed": "Couldn't connect",
+    "vpnStatusUnavailable": "VPN status unavailable",
+    "checkVpnStatusAgain": "Check again",
     "slow": "Taking longer than usual…",
     "tapToRetry": "Tap to try again",
     "retryConnection": "Retry connection",

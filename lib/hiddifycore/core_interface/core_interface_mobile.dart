@@ -76,7 +76,10 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
 
   late LastStream<CoreStatus> _status;
   StreamSubscription<CoreStatus>? _nativeStatusSubscription;
-  final _managedStatus = BehaviorSubject<CoreStatus>.seeded(const CoreStatus.stopped());
+  final _managedStatus = Platform.isIOS
+      ? BehaviorSubject<CoreStatus>()
+      : BehaviorSubject<CoreStatus>.seeded(const CoreStatus.stopped());
+  bool _awaitingVpnStatus = Platform.isIOS;
   ClientChannel? _fgChannel;
   ClientChannel? _bgChannel;
 
@@ -87,6 +90,9 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   Stream<CoreStatus>? get managedStatus => _managedStatus.stream;
 
   @override
+  bool get hasConfirmedVpnStatus => !_awaitingVpnStatus;
+
+  @override
   Future<void> dispose() async {
     await _nativeStatusSubscription?.cancel();
     _nativeStatusSubscription = null;
@@ -94,6 +100,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
 
   @override
   Future<String> setup(Directories directories, bool debug, int mode) async {
+    if (Platform.isIOS) _awaitingVpnStatus = true;
     _debug = debug;
     _useMtls = _isMtlsMode(mode);
     // The identity is kept in the private base folder only while the core runs with mTLS: the
@@ -113,7 +120,9 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
       final alerts = alertsChannel.receiveBroadcastStream().map(CoreStatus.fromEvent);
       final merged = ValueConnectableStream(Rx.merge([status, alerts])).autoConnect();
       _status = LastStream(merged);
-      _nativeStatusSubscription = merged.listen(_managedStatus.add);
+      _nativeStatusSubscription = merged.listen((status) {
+        if (!_awaitingVpnStatus) _publishVpnStatus(status);
+      });
     }
 
     final ports = _ports ??= await MobileCorePorts.load(directories.baseDir);
@@ -150,12 +159,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
       await ports.save();
     } else if (Platform.isIOS) {
       // Fg core already up (e.g. resume); still reload NE status so a live tunnel is mirrored.
-      try {
-        final syncResult = await methodChannel.invokeMethod<dynamic>('setup_vpn');
-        _applyNativeStatusPayload(syncResult);
-      } on PlatformException catch (error) {
-        return 'VPN setup failed: ${error.message ?? error.code}';
-      }
+      await refreshVpnStatus();
     }
 
     try {
@@ -213,9 +217,26 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   void _applyNativeStatusPayload(dynamic payload) {
     if (payload is! Map) return;
     try {
-      _managedStatus.add(CoreStatus.fromEvent(Map<String, dynamic>.from(payload)));
+      final status = CoreStatus.fromEvent(Map<String, dynamic>.from(payload));
+      _publishVpnStatus(status);
     } catch (e) {
       loggy.warning('native status payload: $e');
+    }
+  }
+
+  void _publishVpnStatus(CoreStatus status) {
+    _awaitingVpnStatus = status is CoreVpnStatusUnavailable;
+    _managedStatus.add(status);
+  }
+
+  @override
+  Future<void> refreshVpnStatus() async {
+    _awaitingVpnStatus = true;
+    try {
+      final result = await methodChannel.invokeMethod<dynamic>('setup_vpn');
+      _applyNativeStatusPayload(result);
+    } on PlatformException catch (error) {
+      _publishVpnStatus(CoreVpnStatusUnavailable(error.message ?? error.code));
     }
   }
 

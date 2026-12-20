@@ -57,6 +57,7 @@ class ActiveProxyFooter extends HookConsumerWidget with InfraLogger {
     final clearCard =
         connectionState is Disconnecting ||
         connectionState is Disconnected ||
+        connectionState is VpnStatusUnavailable ||
         connectionState is Connecting ||
         connectionState is NoAvailableProxies;
     final live = !clearCard && connectionState.isRunning && activeCard != null;

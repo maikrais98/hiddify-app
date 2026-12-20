@@ -292,6 +292,7 @@ class HiddifyCoreService with InfraLogger {
         // and a new channel would cancel the download on the old one
         if (_closeDeferred && _frontUp && !core.frontNeedsSetup) {
           _closeDeferred = false;
+          if (!core.hasConfirmedVpnStatus) await core.refreshVpnStatus();
           return right(unit);
         }
         _closeDeferred = false;
@@ -340,6 +341,8 @@ class HiddifyCoreService with InfraLogger {
     }
   }
 
+  Future<void> refreshVpnStatus() => _inFrontOrder(core.refreshVpnStatus);
+
   /// Sends [options] to the core. [forConnection] is false for the options a profile is only checked
   /// with (ProfileRepository.validateConfig): the connection keeps the route of its own options.
   TaskEither<String, Unit> changeOptions(
@@ -349,6 +352,10 @@ class HiddifyCoreService with InfraLogger {
   }) {
     return TaskEither(() async {
       if (isCancelled?.call() == true) return right(unit);
+      if (currentState case CoreVpnStatusUnavailable(:final message) when forConnection) {
+        return left(message ?? 'VPN status unavailable');
+      }
+      if (forConnection && !core.hasConfirmedVpnStatus) return left('VPN status unavailable');
       loggy.debug("changing options");
       if (core.managesLifecycle) {
         try {
@@ -373,6 +380,11 @@ class HiddifyCoreService with InfraLogger {
         return left(e.toString());
       }
       if (isCancelled?.call() == true) return right(unit);
+      // Validation can use the app's own core without touching an unverified VPN session.
+      if (currentState case CoreVpnStatusUnavailable(:final message)) {
+        return forConnection ? left(message ?? 'VPN status unavailable') : right(unit);
+      }
+      if (!core.hasConfirmedVpnStatus) return forConnection ? left('VPN status unavailable') : right(unit);
       try {
         await core.bgClient.changeHiddifySettings(
           ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
@@ -399,6 +411,8 @@ class HiddifyCoreService with InfraLogger {
       final stops = _stopRequests.value;
       bool cancelled() => _stopRequests.value != stops || isCancelled?.call() == true;
       if (cancelled()) return right(unit);
+      if (currentState case CoreVpnStatusUnavailable(:final message)) return left(VpnStatusUnavailableFailure(message));
+      if (!core.hasConfirmedVpnStatus) return left(const VpnStatusUnavailableFailure());
       _startRequests++;
       final beforeStart = currentState;
       // Keep it distinct from a later Starting event published by the platform.

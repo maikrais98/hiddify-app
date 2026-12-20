@@ -6,6 +6,8 @@ import 'package:grpc/grpc.dart';
 import 'package:hiddify/core/directories/directories_provider.dart';
 import 'package:hiddify/core/model/directories.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/features/connection/model/connection_failure.dart';
+import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcommon/common.pb.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
@@ -13,6 +15,7 @@ import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore_service.pbgrpc.dart
 import 'package:hiddify/hiddifycore/hiddify_core_service.dart';
 import 'package:hiddify/singbox/model/core_status.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'test_grpc_server.dart';
 
@@ -107,6 +110,62 @@ void main() {
     expect(result.getLeft().toNullable(), 'core setup failed');
     await expectLater(service.configInspect(''), throwsA(isA<CoreSetupFailure>()));
   });
+
+  test('a cold VPN load failure preserves foreground profile validation and can be rechecked', () async {
+    final service = container.read(_service);
+    final failure = CoreStatus.fromEvent({
+      'status': 'VpnStatusUnavailable',
+      'message': 'VPN load failed (NEVPNError 5)',
+    });
+    core.emitVpnStatus(failure);
+    final firstStatus = service.watchStatus().first;
+    expect((await service.setup().run()).isRight(), isTrue);
+    expect(await firstStatus, failure);
+
+    final options = container.read(ConfigOptions.singboxConfigOptions);
+    final source = await File('${dir.path}/local-profile.txt').writeAsString('# local test profile');
+    expect((await service.changeOptions(options, forConnection: false).run()).isRight(), isTrue);
+    expect((await service.validateConfigByPath('${dir.path}/parsed.json', source.path, false).run()).isRight(), isTrue);
+    expect(core.front.settingsWrites, 1);
+    expect(core.front.parsed, ['# local test profile']);
+    expect((await service.changeOptions(options).run()).isLeft(), isTrue);
+    expect(core.front.settingsWrites, 1);
+    final start = await service.start('fixture', 'fixture', false).run();
+    expect(start.getLeft().toNullable(), isA<VpnStatusUnavailableFailure>());
+    expect(core.starts, 0);
+
+    // On resume the foreground client is attached again. An unsuccessful read still has no state.
+    expect((await service.setup().run()).isRight(), isTrue);
+    expect(await service.watchStatus().first, failure);
+    final stopped = service.watchStatus().firstWhere((status) => status is CoreStopped);
+    await service.refreshVpnStatus();
+    expect(await stopped, const CoreStatus.stopped());
+    expect(core.setups, 2);
+    expect((await service.configInspect('')).publicKey, 'server 1');
+  });
+
+  test('a VPN status recheck blocks a pending configuration write to the tunnel', () async {
+    final service = container.read(_service);
+    expect((await service.setup().run()).isRight(), isTrue);
+    final entered = Completer<void>();
+    final reply = Completer<void>();
+    core.front.beforeSettingsReply = () {
+      if (!entered.isCompleted) entered.complete();
+      return reply.future;
+    };
+
+    final options = container.read(ConfigOptions.singboxConfigOptions);
+    final updating = service.changeOptions(options).run();
+    await entered.future;
+    core.vpnStatusConfirmed = false;
+    reply.complete();
+
+    expect((await updating).getLeft().toNullable(), 'VPN status unavailable');
+    expect(core.front.settingsWrites, 1);
+    final start = await service.start('fixture', 'fixture', false).run();
+    expect(start.getLeft().toNullable(), isA<VpnStatusUnavailableFailure>());
+    expect(core.starts, 0);
+  });
 }
 
 final _service = Provider<HiddifyCoreService>((ref) => throw UnimplementedError());
@@ -127,7 +186,11 @@ class _Core extends CoreInterface {
   int _servers = 0;
   final _channels = <ClientChannel>[];
   int setups = 0;
+  int starts = 0;
   bool failSetup = false;
+  late _Front front;
+  final _vpnStatus = BehaviorSubject<CoreStatus>();
+  bool vpnStatusConfirmed = true;
 
   /// The core's process was given up on: only a setup starts it again.
   bool gone = false;
@@ -136,7 +199,21 @@ class _Core extends CoreInterface {
   bool get frontNeedsSetup => gone;
 
   @override
-  Stream<CoreStatus>? get managedStatus => const Stream.empty();
+  Stream<CoreStatus> get managedStatus => _vpnStatus.stream;
+
+  @override
+  bool get hasConfirmedVpnStatus => vpnStatusConfirmed;
+
+  void emitVpnStatus(CoreStatus status) => _vpnStatus.add(status);
+
+  @override
+  Future<void> refreshVpnStatus() async => emitVpnStatus(const CoreStatus.stopped());
+
+  @override
+  Future<CoreStatus> setupBackground(String path, String name, {bool Function()? isCancelled}) async {
+    starts++;
+    return const CoreStatus.stopped();
+  }
 
   @override
   Future<String> setup(Directories directories, bool debug, int mode) async {
@@ -146,7 +223,8 @@ class _Core extends CoreInterface {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     if (_server == null) {
       _servers++;
-      _server = Server.create(services: [_Front('server $_servers')]);
+      front = _Front('server $_servers');
+      _server = Server.create(services: [front]);
       await serveTestCore(_server!);
     }
     final previous = List.of(_channels);
@@ -178,6 +256,7 @@ class _Core extends CoreInterface {
 
   @override
   Future<void> shutdown() async {
+    await _vpnStatus.close();
     for (final c in _channels) {
       await c.shutdown();
     }
@@ -188,6 +267,34 @@ class _Core extends CoreInterface {
 /// A core that answers Close and tells which server answered ConfigInspect.
 class _Front extends Service {
   _Front(this.name) {
+    $addMethod(
+      ServiceMethod<ChangeHiddifySettingsRequest, CoreInfoResponse>(
+        'ChangeHiddifySettings',
+        (call, request) async {
+          settingsWrites++;
+          await beforeSettingsReply?.call();
+          return CoreInfoResponse(messageType: MessageType.EMPTY);
+        },
+        false,
+        false,
+        ChangeHiddifySettingsRequest.fromBuffer,
+        (response) => response.writeToBuffer(),
+      ),
+    );
+    $addMethod(
+      ServiceMethod<ParseRequest, ParseResponse>(
+        'Parse',
+        (call, request) async {
+          final input = await (request as Future<ParseRequest>);
+          parsed.add(await File(input.tempPath).readAsString());
+          return ParseResponse(responseCode: ResponseCode.OK);
+        },
+        false,
+        false,
+        ParseRequest.fromBuffer,
+        (response) => response.writeToBuffer(),
+      ),
+    );
     $addMethod(
       ServiceMethod<CloseRequest, Empty>(
         'Close',
@@ -211,6 +318,9 @@ class _Front extends Service {
   }
 
   final String name;
+  int settingsWrites = 0;
+  Future<void> Function()? beforeSettingsReply;
+  final parsed = <String>[];
 
   @override
   String get $name => 'hcore.Core';

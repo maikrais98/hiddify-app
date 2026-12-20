@@ -21,64 +21,93 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('Aurora opens the subscription sheet from the empty home at 200% text size', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    tester.view.physicalSize = const Size(390, 740);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+  for (final withProfile in [false, true]) {
+    testWidgets('Aurora keeps profiles and VPN recheck available at 200% (stored profile: $withProfile)', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.physicalSize = const Size(390, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
-    final russian = await tester.runAsync(AppLocale.ru.build);
-    SharedPreferences.setMockInitialValues({});
-    var sheetsOpened = 0;
-    var quickOpened = 0;
-    final container = ProviderContainer(
-      overrides: [
-        translationsProvider.overrideWith((ref) => russian!),
-        hasAnyProfileProvider.overrideWith((ref) => Stream.value(false)),
-        activeProfileProvider.overrideWith(_NoActiveProfile.new),
-        profilesNotifierProvider.overrideWith(_NoProfiles.new),
-        connectionNotifierProvider.overrideWith(_DisconnectedConnection.new),
-        bottomSheetsNotifierProvider.overrideWith(() => _RecordingSheets(() => sheetsOpened++, () => quickOpened++)),
-      ],
-    );
-    addTearDown(container.dispose);
-    await container.read(sharedPreferencesProvider.future);
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          theme: ThemeData.dark().copyWith(extensions: const [BlizzardEligibility(mode: AppThemeMode.dark)]),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(highContrast: true, textScaler: const TextScaler.linear(2)),
-            child: BlizzardPresentation(child: child!),
+      final russian = await tester.runAsync(AppLocale.ru.build);
+      SharedPreferences.setMockInitialValues({});
+      var sheetsOpened = 0;
+      var quickOpened = 0;
+      var profilesOpened = 0;
+      final profile = withProfile
+          ? ProfileEntity.local(id: 'fixture', active: true, name: 'Локальный профиль', lastUpdate: DateTime(2026))
+          : null;
+      final connection = _UnavailableConnection();
+      final container = ProviderContainer(
+        overrides: [
+          translationsProvider.overrideWith((ref) => russian!),
+          hasAnyProfileProvider.overrideWith((ref) => Stream.value(withProfile)),
+          activeProfileProvider.overrideWith(() => _ActiveTestProfile(profile)),
+          profilesNotifierProvider.overrideWith(_NoProfiles.new),
+          connectionNotifierProvider.overrideWith(() => connection),
+          bottomSheetsNotifierProvider.overrideWith(
+            () => _RecordingSheets(() => sheetsOpened++, () => quickOpened++, () => profilesOpened++),
           ),
-          home: const HomePage(),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(sharedPreferencesProvider.future);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: ThemeData.dark().copyWith(extensions: const [BlizzardEligibility(mode: AppThemeMode.dark)]),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(highContrast: true, textScaler: const TextScaler.linear(2)),
+              child: BlizzardPresentation(child: child!),
+            ),
+            home: const HomePage(),
+          ),
         ),
-      ),
-    );
-    await tester.pump();
-    final quick = find.byKey(const ValueKey('home_quick_settings'));
-    final plus = find.descendant(
-      of: find.byKey(const ValueKey('profile_add_button')),
-      matching: find.byType(IconButton),
-    );
-    final status = find.byWidgetPredicate(
-      (widget) => widget is BlizzardSurface && widget.kind == BlizzardSurfaceKind.status,
-    );
-    expect(tester.getSize(status).width, 350);
-    expect(tester.getSize(quick), const Size.square(48));
-    expect(tester.getSize(plus), const Size.square(48));
-    expect(tester.getRect(plus).left - tester.getRect(quick).right, 8);
-    await tester.tap(quick);
-    expect(quickOpened, 1);
-    final add = find.widgetWithText(FilledButton, 'Добавить подписку');
-    expect(add.hitTestable(), findsOneWidget);
-    await tester.tap(add);
-    expect(sheetsOpened, 1);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pump();
+      final quick = find.byKey(const ValueKey('home_quick_settings'));
+      final plus = find.descendant(
+        of: find.byKey(const ValueKey('profile_add_button')),
+        matching: find.byType(IconButton),
+      );
+      final status = find.byWidgetPredicate(
+        (widget) => widget is BlizzardSurface && widget.kind == BlizzardSurfaceKind.status,
+      );
+      expect(tester.getSize(status).width, 350);
+      expect(tester.getSize(quick), const Size.square(48));
+      expect(tester.getSize(plus), const Size.square(48));
+      expect(tester.getRect(plus).left - tester.getRect(quick).right, 8);
+      expect(find.text(russian!.connection.vpnStatusUnavailable), findsOneWidget);
+      expect(find.text(russian.connection.failed), findsNothing);
+      final retry = find.widgetWithText(FilledButton, russian.connection.checkVpnStatusAgain);
+      await tester.ensureVisible(retry);
+      await tester.pump();
+      await tester.tap(retry);
+      expect(connection.checks, 1);
+      expect(connection.toggles, 0);
+      await tester.tap(quick);
+      expect(quickOpened, 1);
+      if (profile == null) {
+        final add = find.widgetWithText(FilledButton, 'Добавить подписку');
+        await tester.ensureVisible(add);
+        await tester.pump();
+        expect(add.hitTestable(), findsOneWidget);
+        await tester.tap(add);
+        expect(sheetsOpened, 1);
+      } else {
+        final name = find.text(profile.name);
+        await tester.ensureVisible(name);
+        await tester.pump();
+        await tester.tap(name);
+        expect(profilesOpened, 1);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   // On a phone the shell's bottom navigation bar keeps the body above the system bar.
   // A wide layout (a tablet, a desktop window) has no such bar: the tab must still stand
@@ -122,9 +151,17 @@ void main() {
   });
 }
 
-class _NoActiveProfile extends ActiveProfile {
+class _NoActiveProfile extends _ActiveTestProfile {
+  _NoActiveProfile() : super(null);
+}
+
+class _ActiveTestProfile extends ActiveProfile {
+  _ActiveTestProfile(this.profile);
+
+  final ProfileEntity? profile;
+
   @override
-  Stream<ProfileEntity?> build() => Stream.value(null);
+  Stream<ProfileEntity?> build() => Stream.value(profile);
 }
 
 class _AppInfo extends AppInfo {
@@ -140,9 +177,18 @@ class _AppInfo extends AppInfo {
   );
 }
 
-class _DisconnectedConnection extends ConnectionNotifier {
+class _UnavailableConnection extends ConnectionNotifier {
+  int checks = 0;
+  int toggles = 0;
+
   @override
-  Stream<ConnectionStatus> build() => Stream.value(const Disconnected());
+  Stream<ConnectionStatus> build() => Stream.value(const VpnStatusUnavailable('VPN load failed (NEVPNError 5)'));
+
+  @override
+  Future<void> retryVpnStatus() async => checks++;
+
+  @override
+  Future<void> toggleConnection() async => toggles++;
 }
 
 class _NoProfiles extends ProfilesNotifier {
@@ -151,9 +197,13 @@ class _NoProfiles extends ProfilesNotifier {
 }
 
 class _RecordingSheets extends BottomSheetsNotifier {
-  _RecordingSheets(this.onOpen, this.onQuick);
+  _RecordingSheets(this.onOpen, this.onQuick, this.onProfiles);
 
   final VoidCallback onQuick;
+  final VoidCallback onProfiles;
+
+  @override
+  Future<void> showProfilesOverview() async => onProfiles();
 
   @override
   Future<void> showQuickSettings() async => onQuick();

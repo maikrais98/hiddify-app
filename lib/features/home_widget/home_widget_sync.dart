@@ -78,11 +78,8 @@ final homeWidgetSnapshotProvider = Provider<String?>((ref) {
   final hop = running && !chain.isOff()
       ? ref.watch(
           activeProxyCardProvider.select(
-            (card) => (
-              status: card?.hopStatus,
-              ip: card?.hop?.ipinfo.ip ?? '',
-              country: card?.hop?.ipinfo.countryCode ?? '',
-            ),
+            (card) =>
+                (status: card?.hopStatus, ip: card?.hop?.ipinfo.ip ?? '', country: card?.hop?.ipinfo.countryCode ?? ''),
           ),
         )
       : null;
@@ -102,6 +99,7 @@ final homeWidgetSnapshotProvider = Provider<String?>((ref) {
 
   final code = switch (status) {
     Disconnected() => 'off',
+    VpnStatusUnavailable() => 'unavailable',
     Connecting() || HotReloading() => 'connecting',
     Disconnecting() => 'disconnecting',
     Waiting() => 'waiting',
@@ -140,7 +138,8 @@ final homeWidgetSnapshotProvider = Provider<String?>((ref) {
       'chain': chain.isUnblocker() ? 'unblocker' : 'extra',
       // as the hop's row on the app's proxy card: its flag, its IP half hidden, and its name
       'chainName': (chain.isUnblocker() ? ChainType.unblocker : ChainType.extraSecurity).present(t),
-      'chainText': '${(chain.isUnblocker() ? ChainType.unblocker : ChainType.extraSecurity).present(t)} · ${hopMode.present(t)}',
+      'chainText':
+          '${(chain.isUnblocker() ? ChainType.unblocker : ChainType.extraSecurity).present(t)} · ${hopMode.present(t)}',
       if (hop != null && hop.ip.isNotEmpty) 'chainIp': obscureIp(hop.ip),
       if (_flagOf(hop?.country ?? '', '') case final flag?) 'chainFlag': flag,
       'chainState': switch (hopStatus) {

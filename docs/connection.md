@@ -82,6 +82,11 @@ server list, the stats and the settings reconnect depend on it.
   (`startedByUser`): three tries, 0, 3 and 6 s apart, and only the last failure is shown.
 - On mobile the VPN outlives the app; on the next launch `setup` reads its status from the platform.
 
+On iOS, `CoreInterfaceMobile` reports an unavailable VPN status when NetworkExtension cannot
+read its settings. The foreground core still handles profile imports. Home shows the status and
+offers **Check again**, which reads the system state without starting or stopping a tunnel.
+`HiddifyCoreService.start` requires a confirmed VPN status before a start can proceed.
+
 On compact iOS with Aurora, Home puts the connection status and active profile around the glass
 connection control. `HomePage` keeps Add in the toolbar. With profiles, Leak Test sits beside Add
 and Quick Settings appears above the dock. Large text swaps these two actions so the settings

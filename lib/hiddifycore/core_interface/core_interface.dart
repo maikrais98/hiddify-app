@@ -87,6 +87,7 @@ class CoreInterface {
 
   bool get managesLifecycle => false;
   bool get persistsAfterAppExit => false;
+  bool get hasConfirmedVpnStatus => true;
   Stream<CoreStatus>? get managedStatus => null;
   Stream<void>? get clientChanges => null;
 
@@ -97,6 +98,9 @@ class CoreInterface {
 
   Future<void> setOptions(SingboxConfigOption options) async {}
   Future<void> dispose() async {}
+
+  /// Refreshes the system VPN status independently of the app's foreground core.
+  Future<void> refreshVpnStatus() async {}
 
   /// Stops the core's own process, when it has one, before the app quits (desktop).
   Future<void> shutdown() async {}
