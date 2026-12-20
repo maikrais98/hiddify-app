@@ -25,7 +25,7 @@ void main() {
   late Translations t;
   setUpAll(() async => t = await AppLocale.ru.build());
 
-  for (final size in const [Size(320, 568), Size(390, 844)]) {
+  for (final size in const [Size(320, 568), Size(390, 844), Size(402, 874)]) {
     testWidgets('LAN retry enables QR and copying in the same dialog at ${size.width} / 200%', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -84,14 +84,25 @@ void main() {
 
       final dialog = find.byType(LanSharingQrDialog);
       final originalDialog = tester.element(dialog);
-      final missing = find.text(t.dialogs.qrCode.noLocalNetwork);
+      final missing = _wholeLabel(t.dialogs.qrCode.noLocalNetwork);
       final status = find.byKey(const ValueKey('lan_lookup_status'));
       final qr = find.byKey(const ValueKey('lan_sharing_qr'));
-      final retry = find.widgetWithText(TextButton, t.connection.health.retry);
+      final retry = find.ancestor(of: _wholeLabel(t.connection.health.retry), matching: find.byType(TextButton));
       final copy = find.widgetWithText(TextButton, t.dialogs.localProxy.copyLink);
 
       expect(service.calls, 1);
       expect(missing, findsOneWidget);
+      expect(tester.getSize(status).width, greaterThan(QrCodeDialogConst.qrBoxSize));
+      for (final text in [
+        t.dialogs.qrCode.noLocalNetwork,
+        t.dialogs.qrCode.noLocalNetworkHint,
+        t.connection.health.retry,
+      ]) {
+        final label = _wholeLabel(text);
+        final words = find.descendant(of: label, matching: find.byType(Text));
+        expect(tester.widgetList<Text>(words).map((word) => word.data).join(' '), text);
+        expect(tester.widgetList<Text>(words).every((word) => word.softWrap == false), isTrue);
+      }
       expect(tester.getSemantics(status), isSemantics(label: t.dialogs.qrCode.noLocalNetwork, isLiveRegion: true));
       expect(qr, findsNothing);
       expect(tester.widget<TextButton>(copy).onPressed, isNull);
@@ -107,6 +118,7 @@ void main() {
       expect(service.calls, 2);
       expect(retry, findsNothing);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.getSize(status).width, QrCodeDialogConst.qrBoxSize);
       expect(tester.getSemantics(status), isSemantics(label: t.pages.proxies.checkingIp, isLiveRegion: true));
       expect(qr, findsNothing);
       expect(tester.widget<TextButton>(copy).onPressed, isNull);
@@ -119,6 +131,9 @@ void main() {
       expect(missing, findsNothing);
       expect(retry, findsNothing);
       expect(qr, findsOneWidget);
+      final qrSize = tester.getSize(qr);
+      expect(qrSize.width, qrSize.height);
+      expect(qrSize.width, lessThanOrEqualTo(QrCodeDialogConst.qrBoxSize));
       expect(find.descendant(of: qr, matching: find.byType(CustomPaint)), findsOneWidget);
       expect(find.text(host), findsOneWidget);
       expect(tester.getSemantics(status), isSemantics(label: '${t.dialogs.qrCode.ip}: $host', isLiveRegion: true));
@@ -134,6 +149,10 @@ void main() {
     });
   }
 }
+
+Finder _wholeLabel(String label) => find.byWidgetPredicate(
+  (widget) => widget is Semantics && widget.properties.label == label && widget.excludeSemantics,
+);
 
 class _LanService extends Fake implements HiddifyCoreService {
   final retry = Completer<LANIPResponse>();

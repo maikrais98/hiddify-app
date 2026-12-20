@@ -17,6 +17,7 @@ class ValuePreferenceWidget<T> extends HookConsumerWidget {
     required this.preferences,
     this.enabled = true,
     required this.title,
+    this.titleContent,
     this.dialogTitle,
     this.presentValue,
     this.formatInputValue,
@@ -31,6 +32,7 @@ class ValuePreferenceWidget<T> extends HookConsumerWidget {
   final PreferencesNotifier<T, dynamic> preferences;
   final bool enabled;
   final String title;
+  final Widget? titleContent;
   final Widget? dialogTitle;
   final String Function(T value)? presentValue;
   final String Function(T value)? formatInputValue;
@@ -44,7 +46,7 @@ class ValuePreferenceWidget<T> extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return BlizzardPresentation(
       child: ListTile(
-        title: Text(title),
+        title: titleContent ?? Text(title),
         subtitle: Text(presentValue?.call(value) ?? value.toString()),
         leading: icon != null ? BlizzardSystemSymbol(icon: icon!) : null,
         trailing:
@@ -105,6 +107,7 @@ class ChoicePreferenceWidget<T> extends HookConsumerWidget {
     this.enabled = true,
     required this.choices,
     required this.title,
+    this.titleContent,
     this.showFlag = false,
     this.icon,
     required this.presentChoice,
@@ -118,6 +121,7 @@ class ChoicePreferenceWidget<T> extends HookConsumerWidget {
   final bool enabled;
   final List<T> choices;
   final String title;
+  final Widget? titleContent;
   final bool showFlag;
   final IconData? icon;
   final String Function(T value) presentChoice;
@@ -128,7 +132,7 @@ class ChoicePreferenceWidget<T> extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return BlizzardPresentation(
       child: ListTile(
-        title: Text(title),
+        title: titleContent ?? Text(title),
         subtitle: Text(presentChoice(selected)),
         leading: icon != null ? BlizzardSystemSymbol(icon: icon!) : null,
         trailing: showFlag

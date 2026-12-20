@@ -16,6 +16,7 @@ import 'package:hiddify/singbox/model/core_status.dart';
 
 import 'package:hiddify/utils/utils.dart';
 import 'package:rxdart/rxdart.dart';
+import 'package:uuid/uuid.dart';
 
 class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   // iOS: VPNManager.applyKillSwitch sets includeAllNetworks on the VPN profile. Android keeps a
@@ -79,7 +80,10 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   final _managedStatus = Platform.isIOS
       ? BehaviorSubject<CoreStatus>()
       : BehaviorSubject<CoreStatus>.seeded(const CoreStatus.stopped());
-  bool _awaitingVpnStatus = Platform.isIOS;
+  bool _usesVpnStatusRead = Platform.isIOS;
+  String? _pendingVpnStatusRead;
+  String? _confirmedVpnStatusRead;
+  CoreStatus? _statusDuringVpnRead;
   ClientChannel? _fgChannel;
   ClientChannel? _bgChannel;
 
@@ -90,17 +94,22 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
   Stream<CoreStatus>? get managedStatus => _managedStatus.stream;
 
   @override
-  bool get hasConfirmedVpnStatus => !_awaitingVpnStatus;
+  bool get hasConfirmedVpnStatus =>
+      (!_usesVpnStatusRead || _confirmedVpnStatusRead != null) &&
+      _managedStatus.valueOrNull is! CoreVpnStatusUnavailable;
 
   @override
   Future<void> dispose() async {
-    await _nativeStatusSubscription?.cancel();
+    final subscription = _nativeStatusSubscription;
+    if (subscription == null) return;
     _nativeStatusSubscription = null;
+    await subscription.cancel();
+    await _status.close();
   }
 
   @override
   Future<String> setup(Directories directories, bool debug, int mode) async {
-    if (Platform.isIOS) _awaitingVpnStatus = true;
+    final readId = Platform.isIOS ? _beginVpnStatusRead() : null;
     _debug = debug;
     _useMtls = _isMtlsMode(mode);
     // The identity is kept in the private base folder only while the core runs with mTLS: the
@@ -113,17 +122,7 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
       await identityDirectory.delete(recursive: true);
     }
 
-    // Created once. setup runs again on every resume, including the one right after the VPN
-    // dialog closes; a replaced stream would leave a start that is waiting on it deaf.
-    if (_nativeStatusSubscription == null) {
-      final status = statusChannel.receiveBroadcastStream().map(CoreStatus.fromEvent);
-      final alerts = alertsChannel.receiveBroadcastStream().map(CoreStatus.fromEvent);
-      final merged = ValueConnectableStream(Rx.merge([status, alerts])).autoConnect();
-      _status = LastStream(merged);
-      _nativeStatusSubscription = merged.listen((status) {
-        if (!_awaitingVpnStatus) _publishVpnStatus(status);
-      });
-    }
+    _listenToNativeStatus();
 
     final ports = _ports ??= await MobileCorePorts.load(directories.baseDir);
     // An open port is this app's core only when this process set it up there: the core outlives
@@ -146,12 +145,13 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
           'grpcPort': portFront,
           'mode': mode,
           'debug': debug,
+          if (readId != null) 'vpnStatusReadID': readId,
         });
       } on PlatformException catch (e) {
         // the native setup answers a failure (the core could not be set up) with an error
         return 'core setup failed: ${e.message}';
       }
-      _applyNativeStatusPayload(setupResult);
+      _applyNativeStatusPayload(setupResult, readId);
       if (!await waitUntilPort(portFront, true, null)) {
         return 'failed to start foreground gRPC';
       }
@@ -214,29 +214,70 @@ class CoreInterfaceMobile extends CoreInterface with InfraLogger {
     return '';
   }
 
-  void _applyNativeStatusPayload(dynamic payload) {
+  void _listenToNativeStatus() {
+    // Keep the stream across resume so pending start status listeners stay attached.
+    if (_nativeStatusSubscription != null) return;
+    final status = statusChannel.receiveBroadcastStream().expand(_nativeStatusEvents);
+    // An alert is encoded as Stopped, but cannot resolve an unknown native status.
+    final alerts = alertsChannel.receiveBroadcastStream().where((_) => hasConfirmedVpnStatus).map(CoreStatus.fromEvent);
+    final merged = Rx.merge([status, alerts]).share();
+    _status = LastStream(merged);
+    _nativeStatusSubscription = merged.listen(_managedStatus.add);
+  }
+
+  Iterable<CoreStatus> _nativeStatusEvents(dynamic event) sync* {
+    if (!_usesVpnStatusRead) {
+      yield CoreStatus.fromEvent(event);
+      return;
+    }
+    final readId = (event as Map?)?['vpnStatusReadID'];
+    if (readId == null) return;
+    if (readId == _pendingVpnStatusRead) {
+      _statusDuringVpnRead = CoreStatus.fromEvent(event);
+    } else if (readId == _confirmedVpnStatusRead) {
+      yield CoreStatus.fromEvent(event);
+    }
+  }
+
+  String _beginVpnStatusRead() {
+    _usesVpnStatusRead = true;
+    _confirmedVpnStatusRead = null;
+    _statusDuringVpnRead = null;
+    final readId = const Uuid().v4();
+    _pendingVpnStatusRead = readId;
+    return readId;
+  }
+
+  void _applyNativeStatusPayload(dynamic payload, String? readId) {
+    if (readId != null && readId != _pendingVpnStatusRead) return;
     if (payload is! Map) return;
     try {
-      final status = CoreStatus.fromEvent(Map<String, dynamic>.from(payload));
-      _publishVpnStatus(status);
+      final data = Map<String, dynamic>.from(payload);
+      var status = CoreStatus.fromEvent(data);
+      if (readId != null) {
+        // Only events from this successful read can be newer than its snapshot.
+        if (data['vpnStatusReadID'] == readId) {
+          _confirmedVpnStatusRead = readId;
+          status = _statusDuringVpnRead ?? status;
+        }
+        _pendingVpnStatusRead = null;
+        _statusDuringVpnRead = null;
+      }
+      _managedStatus.add(status);
     } catch (e) {
       loggy.warning('native status payload: $e');
     }
   }
 
-  void _publishVpnStatus(CoreStatus status) {
-    _awaitingVpnStatus = status is CoreVpnStatusUnavailable;
-    _managedStatus.add(status);
-  }
-
   @override
   Future<void> refreshVpnStatus() async {
-    _awaitingVpnStatus = true;
+    final readId = _beginVpnStatusRead();
+    _listenToNativeStatus();
     try {
-      final result = await methodChannel.invokeMethod<dynamic>('setup_vpn');
-      _applyNativeStatusPayload(result);
+      final result = await methodChannel.invokeMethod<dynamic>('setup_vpn', {'vpnStatusReadID': readId});
+      _applyNativeStatusPayload(result, readId);
     } on PlatformException catch (error) {
-      _publishVpnStatus(CoreVpnStatusUnavailable(error.message ?? error.code));
+      _applyNativeStatusPayload({'status': 'VpnStatusUnavailable', 'message': error.message ?? error.code}, readId);
     }
   }
 

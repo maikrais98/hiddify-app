@@ -44,6 +44,17 @@ struct VPNManagerFailure: Error {
     }
 }
 
+struct VPNStatusUpdate: Equatable {
+    let status: NEVPNStatus
+    let readID: String?
+
+    var payload: [String: String] {
+        var data = VPNManager.statusPayload(for: status)
+        data["vpnStatusReadID"] = readID
+        return data
+    }
+}
+
 class VPNManager: ObservableObject {
     private var observer: NSObjectProtocol?
     @MainActor private var manager: NETunnelProviderManager?
@@ -55,7 +66,8 @@ class VPNManager: ObservableObject {
             
     static let shared: VPNManager = VPNManager()
         
-    @Published private(set) var state: NEVPNStatus = .invalid
+    @Published private(set) var statusUpdate = VPNStatusUpdate(status: .invalid, readID: nil)
+    var state: NEVPNStatus { statusUpdate.status }
     @Published private(set) var alert: VPNManagerAlert = .init(alert: nil, message: nil)
     
     @Published private(set) var upload: Int64 = 0
@@ -167,23 +179,24 @@ class VPNManager: ObservableObject {
         }
     }
 
-    @MainActor func setup() async throws -> [String: String] {
+    @MainActor func setup(readID: String? = nil) async throws -> [String: String] {
         try await serialize { [self] in
-            _ = try await loadSelectedManager()
-            return Self.statusPayload(for: state)
+            _ = try await loadSelectedManager(readID: readID)
+            return statusUpdate.payload
         }
     }
 
-    @MainActor private func loadSelectedManager() async throws -> NETunnelProviderManager? {
+    @MainActor private func loadSelectedManager(readID: String? = nil) async throws -> NETunnelProviderManager? {
         guard let providerIdentifier else { throw VPNManagerFailure(.load) }
         let selected = Self.preferredManager(try await savedManagers(), providerIdentifier: providerIdentifier)
         manager = selected
-        setState(selected?.connection.status ?? .disconnected)
+        setState(selected?.connection.status ?? .disconnected, readID: readID)
         return selected
     }
 
-    @MainActor private func setState(_ status: NEVPNStatus) {
-        if state != status { state = status }
+    @MainActor private func setState(_ status: NEVPNStatus, readID: String? = nil) {
+        let next = VPNStatusUpdate(status: status, readID: readID ?? statusUpdate.readID)
+        if statusUpdate != next { statusUpdate = next }
     }
 
     @MainActor private func newManager() throws -> NETunnelProviderManager {

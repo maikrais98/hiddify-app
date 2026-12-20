@@ -64,8 +64,8 @@ dialog content and wraps the actions on narrow screens.
 
 `DnsOptionsPage` shows the host for DoH addresses. `SettingInputDialog` keeps the full value
 editable and puts matching suggestions in the scrollable content above Save, Cancel and Reset.
-The DNS dialog wraps its title at word boundaries and fits a word to the available width when
-large system text makes it wider than the dialog.
+The DNS list and address editor wrap titles at word boundaries and fit individual words to the
+available width when system text is too large to fit them whole.
 
 ## A change while connected
 

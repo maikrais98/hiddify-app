@@ -431,6 +431,8 @@
         "fileTip": "A profile file or a QR code image",
         "screenTip": "Pick a QR code on the screen",
         "clipboardEmpty": "Copy a link, a config or a QR code image first",
+        "clipboardUnavailableIos": "Copy a link or configuration. Touch and hold the field, then tap Paste.",
+        "clipboardProfile": "Link or configuration",
         "fileEmpty": "No profile or QR code in this file"
       },
       "duplicate": {

@@ -4,11 +4,13 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_panel.dart';
 import 'package:hiddify/features/profile/add/profile_files.dart';
 import 'package:hiddify/features/profile/add/widgets/widgets.dart';
@@ -45,8 +47,23 @@ Future<List<PlatformFile>> pickProfileFiles({TargetPlatform? platform}) {
 
 /// What the clipboard holds: a link or a config, or on desktop the image of a QR code.
 Future<void> addFromClipboard(WidgetRef ref) async {
+  final context = ref.context;
+  final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
+  String text;
+  try {
+    text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+  } on PlatformException {
+    if (!isIOS) rethrow;
+    text = '';
+  }
+  if (!context.mounted) return;
+  if (isIOS && text.trim().isEmpty) {
+    final t = ref.read(translationsProvider).requireValue;
+    final pasted = await showDialog<String>(context: context, builder: (_) => _PasteProfileDialog(t));
+    if (pasted == null || !context.mounted) return;
+    text = pasted;
+  }
   final add = ref.read(addProfileNotifierProvider.notifier);
-  final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
   if (text.trim().isNotEmpty || !PlatformUtils.isDesktop) return add.addClipboard(text);
   final codes = await ref.read(qrImageNotifierProvider.notifier).clipboard();
   if (codes == null) {
@@ -55,6 +72,58 @@ Future<void> addFromClipboard(WidgetRef ref) async {
   }
   for (final code in codes) {
     await add.addClipboard(code);
+  }
+}
+
+class _PasteProfileDialog extends HookWidget {
+  const _PasteProfileDialog(this.t);
+
+  final Translations t;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = useTextEditingController();
+    final hasText = useListenable(controller).text.trim().isNotEmpty;
+    final from = t.pages.profiles.addFrom;
+    return BlizzardAlertDialog(
+      title: Text(t.pages.profiles.add),
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(from.clipboardUnavailableIos),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              autofillHints: null,
+              spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.multiline,
+              minLines: 1,
+              maxLines: 3,
+              decoration: InputDecoration(labelText: from.clipboardProfile),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t.common.cancel)),
+        TextButton(
+          onPressed: hasText ? () => Navigator.of(context).pop(controller.text) : null,
+          child: Text(t.common.add),
+        ),
+      ],
+    );
   }
 }
 

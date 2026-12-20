@@ -22,7 +22,8 @@ class DnsOptionsPage extends HookConsumerWidget {
             icon: Icons.vpn_lock_rounded,
             preferences: ref.watch(ConfigOptions.remoteDnsAddress.notifier),
             title: t.pages.settings.dns.remoteDns,
-            dialogTitle: _DnsDialogTitle(t.pages.settings.dns.remoteDns),
+            titleContent: _DnsTitle(t.pages.settings.dns.remoteDns),
+            dialogTitle: _DnsTitle(t.pages.settings.dns.remoteDns),
             presentValue: _serverLabel,
             validateInput: _hasAddress,
           ),
@@ -31,18 +32,20 @@ class DnsOptionsPage extends HookConsumerWidget {
             preferences: ref.watch(ConfigOptions.remoteDnsDomainStrategy.notifier),
             choices: DomainStrategy.values,
             title: t.pages.settings.dns.remoteDnsDomainStrategy,
+            titleContent: _DnsTitle(t.pages.settings.dns.remoteDnsDomainStrategy),
             icon: Icons.sync_alt_rounded,
             presentChoice: (value) => value.present(t),
           ),
           SwitchListTile.adaptive(
-            title: Text(t.pages.settings.dns.enableFakeDns),
+            title: _DnsTitle(t.pages.settings.dns.enableFakeDns),
             secondary: const Icon(Icons.private_connectivity_rounded),
             value: ref.watch(ConfigOptions.enableFakeDns),
             onChanged: ref.read(ConfigOptions.enableFakeDns.notifier).update,
           ),
           ValuePreferenceWidget(
             title: t.pages.settings.dns.directDns,
-            dialogTitle: _DnsDialogTitle(t.pages.settings.dns.directDns),
+            titleContent: _DnsTitle(t.pages.settings.dns.directDns),
+            dialogTitle: _DnsTitle(t.pages.settings.dns.directDns),
             icon: Icons.public_rounded,
             value: ref.watch(ConfigOptions.directDnsAddress),
             preferences: ref.watch(ConfigOptions.directDnsAddress.notifier),
@@ -54,6 +57,7 @@ class DnsOptionsPage extends HookConsumerWidget {
             preferences: ref.watch(ConfigOptions.directDnsDomainStrategy.notifier),
             choices: DomainStrategy.values,
             title: t.pages.settings.dns.directDnsDomainStrategy,
+            titleContent: _DnsTitle(t.pages.settings.dns.directDnsDomainStrategy),
             icon: Icons.sync_alt_rounded,
             presentChoice: (value) => value.present(t),
           ),
@@ -77,8 +81,8 @@ class DnsOptionsPage extends HookConsumerWidget {
 }
 
 /// Keeps each word readable when the accessibility font would split it across lines.
-class _DnsDialogTitle extends StatelessWidget {
-  const _DnsDialogTitle(this.title);
+class _DnsTitle extends StatelessWidget {
+  const _DnsTitle(this.title);
 
   final String title;
 

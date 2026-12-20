@@ -1863,7 +1863,7 @@ class _QrPainter extends CustomPainter {
       old.image != image || old.eyes != eyes || old.modules != modules || old.module != module || old.origin != origin;
 }
 
-/// Holds the QR code's place, at its size: loading, or saying there's no local network to share on.
+/// Keeps the QR footprint while looking up the address. The unavailable message uses the full width.
 class _QrPlaceholder extends ConsumerWidget {
   const _QrPlaceholder({required this.loading, this.onRetry});
 
@@ -1876,7 +1876,7 @@ class _QrPlaceholder extends ConsumerWidget {
     final theme = Theme.of(context);
 
     return Container(
-      width: QrCodeDialogConst.qrBoxSize,
+      width: loading ? QrCodeDialogConst.qrBoxSize : double.infinity,
       constraints: const BoxConstraints(minHeight: QrCodeDialogConst.qrBoxSize),
       alignment: Alignment.center,
       padding: const EdgeInsets.all(16),
@@ -1891,23 +1891,48 @@ class _QrPlaceholder extends ConsumerWidget {
               children: [
                 Icon(Icons.wifi_off_rounded, size: 44, color: theme.colorScheme.onSurfaceVariant),
                 const Gap(10),
-                Text(t.dialogs.qrCode.noLocalNetwork, style: theme.textTheme.titleSmall, textAlign: TextAlign.center),
+                _LanMessageText(t.dialogs.qrCode.noLocalNetwork, style: theme.textTheme.titleSmall),
                 const Gap(8),
-                Text(
-                  t.dialogs.qrCode.noLocalNetworkHint,
-                  style: theme.textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
+                _LanMessageText(t.dialogs.qrCode.noLocalNetworkHint, style: theme.textTheme.bodySmall),
                 if (onRetry != null) ...[
                   const Gap(8),
                   TextButton(
                     style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
                     onPressed: onRetry,
-                    child: Text(t.connection.health.retry, textAlign: TextAlign.center),
+                    child: _LanMessageText(t.connection.health.retry),
                   ),
                 ],
               ],
             ),
+    );
+  }
+}
+
+/// A centered message with whole words at large text sizes and a single accessible label.
+class _LanMessageText extends StatelessWidget {
+  const _LanMessageText(this.text, {this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = style?.fontSize ?? DefaultTextStyle.of(context).style.fontSize ?? 14;
+    return Semantics(
+      label: text,
+      excludeSemantics: true,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: MediaQuery.textScalerOf(context).scale(size) / 4,
+        children: [
+          for (final word in text.split(RegExp(r'\s+')))
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(word, maxLines: 1, softWrap: false, style: style),
+            ),
+        ],
+      ),
     );
   }
 }

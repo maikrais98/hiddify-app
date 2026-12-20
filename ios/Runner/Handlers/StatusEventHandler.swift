@@ -22,10 +22,10 @@ public class StatusEventHandler: NSObject, FlutterPlugin, FlutterStreamHandler {
     }
     
     public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
-        cancellable = VPNManager.shared.$state
+        cancellable = VPNManager.shared.$statusUpdate
             .receive(on: DispatchQueue.main)
-            .sink { [events] status in
-                events(VPNManager.statusPayload(for: status))
+            .sink { [events] update in
+                events(update.payload)
             }
         return nil
     }

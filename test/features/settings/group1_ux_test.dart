@@ -30,14 +30,41 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+Finder _dnsLabel(String label) => find.byWidgetPredicate(
+  (widget) => widget is Semantics && widget.properties.label == label && widget.excludeSemantics,
+);
+
+Finder _dnsRow(String label) => find.ancestor(of: _dnsLabel(label), matching: find.byType(ListTile));
+
 void main() {
   late Translations t;
   setUpAll(() async => t = await AppLocale.ru.build());
   for (final width in [320.0, 390.0, 402.0]) {
-    testWidgets('large DNS title keeps words whole and actions above the keyboard at $width pt', (tester) async {
+    testWidgets('large DNS list and editor keep words whole with reachable actions at $width pt', (tester) async {
       await _open(tester, size: Size(width, 874), page: const DnsOptionsPage(), scale: 3.2);
-      final title = t.pages.settings.dns.remoteDns;
-      await tester.tap(find.text(title));
+      final dns = t.pages.settings.dns;
+      for (final title in [
+        dns.remoteDns,
+        dns.remoteDnsDomainStrategy,
+        dns.enableFakeDns,
+        dns.directDns,
+        dns.directDnsDomainStrategy,
+      ]) {
+        final label = _dnsLabel(title);
+        await tester.ensureVisible(label);
+        await tester.pumpAndSettle();
+        expect(label.hitTestable(), findsOneWidget);
+        final words = find.descendant(of: label, matching: find.byType(Text));
+        expect(tester.widgetList<Text>(words).map((text) => text.data).join(' '), title);
+        for (final text in tester.widgetList<Text>(words)) {
+          expect(text.softWrap, isFalse);
+          final fittedWord = find.ancestor(of: find.byWidget(text), matching: find.byType(FittedBox));
+          expect(tester.getSize(fittedWord).width, lessThanOrEqualTo(tester.getSize(label).width));
+        }
+      }
+      tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.tap(_dnsLabel(dns.remoteDns));
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 370);
       await tester.pumpAndSettle();
@@ -50,12 +77,7 @@ void main() {
       expect(fittedWord, findsOneWidget);
       final viewport = find.descendant(of: dialog, matching: find.byType(SingleChildScrollView));
       expect(tester.getRect(viewport).contains(tester.getRect(fittedWord).center), isTrue);
-      final titleSemantics = find.descendant(
-        of: dialog,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Semantics && widget.properties.label == title && widget.excludeSemantics,
-        ),
-      );
+      final titleSemantics = find.descendant(of: dialog, matching: _dnsLabel(dns.remoteDns));
       expect(titleSemantics, findsOneWidget);
       for (final action in [t.common.cancel, t.common.save]) {
         final button = find.widgetWithText(TextButton, action).hitTestable();
@@ -78,7 +100,7 @@ void main() {
         dns.enableFakeDns,
         dns.directDns,
         dns.directDnsDomainStrategy,
-      ].map(find.text).toList();
+      ].map(_dnsRow).toList();
       double lastTop = 0;
       for (final row in rows) {
         await tester.ensureVisible(row);
@@ -139,7 +161,7 @@ void main() {
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(container.read(ConfigOptions.remoteDnsAddress), secondPreset);
-      final remoteDnsRow = find.widgetWithText(ListTile, dns.remoteDns);
+      final remoteDnsRow = _dnsRow(dns.remoteDns);
       expect(find.descendant(of: remoteDnsRow, matching: find.text('1.1.1.1')), findsOneWidget);
 
       await tester.tap(rows.first);

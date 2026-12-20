@@ -104,6 +104,8 @@ a bare window manager) it reads the whole X11 screen through the `screen` method
 `paste`) or in the add sheet (`addFromClipboard`), take the clipboard's text, or else the QR image on it (`QrImageNotifier.clipboard`;
 on Linux through the `hiddify/clipboard` channel in `linux/my_application.cc`). An image with several
 codes shows `QrCodesDialog` to pick which to add.
+On iOS, `addFromClipboard` opens a text field for the system Paste action if the clipboard is empty
+or unreadable. Add imports the pasted text. Cancel returns to the same add sheet.
 
 Files opened with the app from outside ("Open with", a tap in a file manager or a chat, a double click
 in Explorer) take the same way, after a confirmation that lists their names

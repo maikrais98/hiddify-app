@@ -81,12 +81,13 @@ public class MethodHandler: NSObject, FlutterPlugin {
                         await mainResult(FlutterError(code: "SETUP", message: error.localizedDescription, details: nil))
                         return
                     }
-                    await mainResult(readVpnStatus())
+                    await mainResult(readVpnStatus(readID: args["vpnStatusReadID"] as? String))
                 }
         case "setup_vpn":
             // Reload NE preferences and publish the live tunnel status (app relaunch / resume).
+            let args = call.arguments as? [String: Any]
             Task {
-                await mainResult(readVpnStatus())
+                await mainResult(readVpnStatus(readID: args?["vpnStatusReadID"] as? String))
             }
         case "start":
             Task {
@@ -192,11 +193,14 @@ public class MethodHandler: NSObject, FlutterPlugin {
         }
     }
 
-    @MainActor private func readVpnStatus() async -> [String: String] {
+    @MainActor private func readVpnStatus(readID: String?) async -> [String: String] {
         do {
-            return try await VPNManager.shared.setup()
+            return try await VPNManager.shared.setup(readID: readID)
         } catch {
-            return ["status": "VpnStatusUnavailable", "message": (error as? VPNManagerFailure)?.message ?? "VPN load failed"]
+            return [
+                "status": "VpnStatusUnavailable",
+                "message": (error as? VPNManagerFailure)?.message ?? "VPN load failed",
+            ]
         }
     }
 
@@ -207,8 +211,8 @@ public class MethodHandler: NSObject, FlutterPlugin {
     private func waitForStop() -> Future<Void, Never> {
         return Future { promise in
             var cancellable: AnyCancellable? = nil
-            cancellable = VPNManager.shared.$state
-                .filter { $0 == .disconnected }
+            cancellable = VPNManager.shared.$statusUpdate
+                .filter { $0.status == .disconnected }
                 .first()
                 .delay(for: 0.5, scheduler: RunLoop.current)
                 .sink(receiveValue: { _ in

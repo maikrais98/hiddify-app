@@ -155,41 +155,79 @@ void main() {
     expect(await service.watchStatus().first, const CoreStatus.stopped());
   });
 
-  test('the native status channel can recover after a VPN load failure', () async {
+  test('the selected manager can recover from invalid without another read', () async {
     final mobile = CoreInterfaceMobile();
-    addTearDown(mobile.dispose);
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final recovery = Completer<Map<String, String>>();
-    final calls = <String>[];
+    final failedRead = Completer<Map<String, Object>>();
+    final successfulRead = Completer<Map<String, Object>>();
+    final readIds = <String>[];
+    for (final channel in [CoreInterfaceMobile.statusChannel, CoreInterfaceMobile.alertsChannel]) {
+      final events = MethodChannel(channel.name, channel.codec);
+      messenger.setMockMethodCallHandler(events, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(events, null));
+    }
     messenger.setMockMethodCallHandler(CoreInterfaceMobile.methodChannel, (call) async {
-      calls.add(call.method);
-      return switch (calls.length) {
-        1 => {'status': 'VpnStatusUnavailable', 'message': 'VPN load failed (NEVPNError 5)'},
-        2 => await recovery.future,
-        3 => {'status': 'VpnStatusUnavailable'},
-        _ => {'status': 'Stopped'},
+      expect(call.method, 'setup_vpn');
+      final readId = (call.arguments as Map)['vpnStatusReadID'] as String;
+      readIds.add(readId);
+      return switch (readIds.length) {
+        1 => {'status': 'Started', 'vpnStatusReadID': readId},
+        2 => await failedRead.future,
+        _ => await successfulRead.future,
       };
     });
     addTearDown(() => messenger.setMockMethodCallHandler(CoreInterfaceMobile.methodChannel, null));
+    addTearDown(mobile.dispose);
+
+    Future<void> emit(EventChannel channel, Map<String, String> data) async {
+      await messenger.handlePlatformMessage(channel.name, channel.codec.encodeSuccessEnvelope(data), null);
+    }
+
+    Future<void> emitStatus(String status, String readId) =>
+        emit(CoreInterfaceMobile.statusChannel, {'status': status, 'vpnStatusReadID': readId});
 
     await mobile.refreshVpnStatus();
-    expect(await mobile.managedStatus!.first, const CoreVpnStatusUnavailable('VPN load failed (NEVPNError 5)'));
+    final firstManager = readIds.single;
+    expect(await mobile.managedStatus!.first, const CoreStatus.started());
+    await emitStatus('VpnStatusUnavailable', firstManager);
+    expect(await mobile.managedStatus!.first, const CoreVpnStatusUnavailable(null));
     expect(mobile.hasConfirmedVpnStatus, isFalse);
+    expect((await _service(mobile).start('/synthetic', 'Profile', false).run()).isLeft(), isTrue);
+    await emit(CoreInterfaceMobile.alertsChannel, {'status': 'Stopped', 'alert': 'startService'});
+    expect(await mobile.managedStatus!.first, const CoreVpnStatusUnavailable(null));
+    await emitStatus('Stopped', firstManager);
+    expect(await mobile.managedStatus!.first, const CoreStatus.stopped());
+    expect(mobile.hasConfirmedVpnStatus, isTrue);
+    expect(readIds, hasLength(1));
 
     final refreshing = mobile.refreshVpnStatus();
     expect(mobile.hasConfirmedVpnStatus, isFalse);
-    recovery.complete({'status': 'Started'});
+    await emitStatus('Started', firstManager);
+    expect(await mobile.managedStatus!.first, const CoreStatus.stopped());
+    failedRead.complete({'status': 'VpnStatusUnavailable', 'message': 'VPN load failed (NEVPNError 5)'});
     await refreshing;
+    await emitStatus('Started', firstManager);
+    await emitStatus('Stopped', firstManager);
+    expect(await mobile.managedStatus!.first, const CoreVpnStatusUnavailable('VPN load failed (NEVPNError 5)'));
+    expect(mobile.hasConfirmedVpnStatus, isFalse);
+
+    final recovering = mobile.refreshVpnStatus();
+    await Future<void>.delayed(Duration.zero);
+    final nextManager = readIds.last;
+    expect(readIds.toSet(), hasLength(3));
+    await emitStatus('Started', nextManager);
+    await emitStatus('Stopped', firstManager);
+    expect(await mobile.managedStatus!.first, const CoreVpnStatusUnavailable('VPN load failed (NEVPNError 5)'));
+    expect(mobile.hasConfirmedVpnStatus, isFalse);
+    successfulRead.complete({'status': 'VpnStatusUnavailable', 'vpnStatusReadID': nextManager});
+    await recovering;
     expect(await mobile.managedStatus!.first, const CoreStatus.started());
     expect(mobile.hasConfirmedVpnStatus, isTrue);
-
-    await mobile.refreshVpnStatus();
-    expect(await mobile.managedStatus!.first, const CoreVpnStatusUnavailable(null));
-    expect(mobile.hasConfirmedVpnStatus, isFalse);
-    await mobile.refreshVpnStatus();
+    await emitStatus('Stopped', firstManager);
+    expect(await mobile.managedStatus!.first, const CoreStatus.started());
+    await emitStatus('Stopped', nextManager);
     expect(await mobile.managedStatus!.first, const CoreStatus.stopped());
-    expect(mobile.hasConfirmedVpnStatus, isTrue);
-    expect(calls, List.filled(4, 'setup_vpn'));
+    expect(readIds, hasLength(3));
   });
 }
 

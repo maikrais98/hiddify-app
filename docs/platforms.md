@@ -90,6 +90,10 @@ Makefile passes the SDK that Flutter wrote in `android/local.properties` (`sdk.d
   selection, policy, save, reload and the system start request. Reset is limited to this provider's
   profiles. `MethodHandler` returns the failing stage to `CoreInterfaceMobile`, which presents a
   failed start through the connection status path.
+- `CoreInterfaceMobile` waits for a successful VPN status read before accepting native status events.
+  A failed read leaves the status unavailable until another successful read. If a selected manager
+  reports `.invalid`, starting stays blocked and the next valid status from that manager can resolve it.
+  The read ID ties events to that selection, including updates that arrive before the read response.
 - The Kill Switch and Always-On settings keep their previous values if iOS rejects a change.
   Settings reports a failed profile reset and disables repeat requests while a reset is in progress.
   `VPNManager.setKillSwitch` publishes the accepted preference pair before a queued connect
