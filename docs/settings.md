@@ -71,8 +71,9 @@ editable and puts matching suggestions in the scrollable content above Save, Can
 only when the new options differ from the previous ones and from what was last sent
 (`ConnectionRepository.configOptionsSnapshot`).
 
-- A change of `enable-tun` or `router-mode`: a full stop, wait for Disconnected (at most 15 s),
-  and start again.
+- A change of `enable-tun` or `router-mode`: `ConnectionNotifier.reconnectForModeChange` starts
+  once after its own confirmed Stop and uses the latest selected mode. A subsequent explicit
+  Stop supersedes the restart.
 - Anything else: `ConnectionNotifier.reconnect` → `HiddifyCoreService.reload`, a hot reload, with a
   restart when the core cannot hot-reload it.
 - While disconnected nothing happens; the next connect sends the current options.

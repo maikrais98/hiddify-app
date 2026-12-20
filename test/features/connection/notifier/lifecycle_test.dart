@@ -179,6 +179,54 @@ void main() {
     expect(container.read(connectionNotifierProvider).value, const Connected());
   });
 
+  testWidgets('a second mode choice during Stop starts the latest mode once', (tester) async {
+    final connections = _Connections(const Connected())..startConnected = true;
+    final container = await _modeContainer(connections);
+    final mode = container.read(ConfigOptions.serviceMode.notifier);
+    final stop = Completer<void>();
+    connections.stopWait = stop.future;
+
+    await mode.update(ServiceMode.tun);
+    await tester.pump(Duration.zero);
+    expect(container.read(connectionNotifierProvider).value, const Disconnecting());
+    await mode.update(ServiceMode.proxy);
+    await tester.pump(Duration.zero);
+    expect(connections.stops, 1);
+    expect(connections.starts, 0);
+
+    stop.complete();
+    await tester.pump(Duration.zero);
+
+    expect(connections.stops, 1);
+    expect(connections.starts, 1);
+    expect(container.read(connectionNotifierProvider).value, const Connected());
+    expect(container.read(appliedServiceModeProvider), ServiceMode.proxy);
+  });
+
+  testWidgets('an explicit Stop supersedes a pending mode restart', (tester) async {
+    final connections = _Connections(const Connected())..startConnected = true;
+    final container = await _modeContainer(connections);
+    final stop = Completer<void>();
+    connections.stopWait = stop.future;
+
+    await container.read(ConfigOptions.serviceMode.notifier).update(ServiceMode.tun);
+    await tester.pump(Duration.zero);
+    expect(connections.stops, 1);
+
+    connections.status.add(const Connected());
+    await tester.pump(Duration.zero);
+    connections.stopWait = null;
+    await container.read(connectionNotifierProvider.notifier).abortConnection();
+    await tester.pump(Duration.zero);
+    expect(connections.stops, 2);
+    expect(container.read(connectionNotifierProvider).value, const Disconnected());
+
+    stop.complete();
+    await tester.pump(Duration.zero);
+    expect(connections.starts, 0);
+    expect(container.read(connectionNotifierProvider).value, const Disconnected());
+  });
+
   testWidgets('a failed mode change keeps the VPN preference if Kill Switch requires it', (tester) async {
     final connections = _Connections(const Connected())..failStop = true;
     final container = await _modeContainer(connections);
@@ -209,7 +257,8 @@ Future<ProviderContainer> _modeContainer(_Connections connections) async {
     dialogs: _Dialogs(),
     initialMode: 'proxy',
   );
-  connections.configOptionsSnapshot = container.read(ConfigOptions.singboxConfigOptions);
+  connections.readOptions = () => container.read(ConfigOptions.singboxConfigOptions);
+  connections.configOptionsSnapshot = connections.readOptions!();
   await container.read(connectionNotifierProvider.future);
   expect(container.read(serviceRunningProvider), isTrue);
   expect(container.read(ConfigOptions.serviceMode), ServiceMode.proxy);
@@ -266,6 +315,7 @@ class _Connections extends Fake implements ConnectionRepository {
   bool failStop = false;
   bool sendStopEvent = true;
   bool startConnected = false;
+  SingboxConfigOption Function()? readOptions;
   Future<void>? stopWait;
   ConnectionFailure? startFailure;
   int starts = 0;
@@ -285,7 +335,10 @@ class _Connections extends Fake implements ConnectionRepository {
   }) => TaskEither(() async {
     starts++;
     if (startFailure case final failure?) return left(failure);
-    if (startConnected) status.add(const Connected());
+    if (startConnected) {
+      configOptionsSnapshot = readOptions?.call();
+      status.add(const Connected());
+    }
     return right(unit);
   });
 

@@ -46,15 +46,15 @@ class ConfigOptionNotifier extends _$ConfigOptionNotifier with AppLogger {
             final connection = ref.read(connectionNotifierProvider.notifier);
             final mode = ref.read(ConfigOptions.serviceMode);
             final revision = _modeRevision;
-            bool isCurrent() {
+            bool isCurrentMode() {
               if (!ref.mounted || _modeRevision != revision) return false;
               final current = ref.read(ConfigOptions.singboxConfigOptions);
               return current.enableTun == next.enableTun && current.routerMode == next.routerMode;
             }
 
-            final stopped = await connection.reconnectForModeChange(isCurrent: isCurrent);
+            final stopped = await connection.reconnectForModeChange(canRestart: () => ref.mounted);
             if (stopped == false &&
-                isCurrent() &&
+                isCurrentMode() &&
                 ref.read(serviceRunningProvider) &&
                 ref.read(ConfigOptions.serviceMode) == mode &&
                 !ref.read(ConfigOptions.killSwitch)) {

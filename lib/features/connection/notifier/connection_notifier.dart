@@ -280,13 +280,13 @@ class ConnectionNotifier extends _$ConnectionNotifier with AppLogger {
     }
   }
 
-  /// Stops and restarts a running connection when the routing mode changes. False means
-  /// this stop failed; null means that a newer intent superseded the mode change.
-  Future<bool?> reconnectForModeChange({required bool Function() isCurrent}) async {
+  /// Stops and restarts a running connection with the options selected when it starts again.
+  /// False means this stop failed. Null means the restart ceased to be applicable.
+  Future<bool?> reconnectForModeChange({required bool Function() canRestart}) async {
     if (state.value?.isRunning != true) return null;
     final epoch = _connectEpoch + 1;
     final stopped = await _disconnect();
-    if (epoch != _connectEpoch || !isCurrent()) return null;
+    if (epoch != _connectEpoch || !canRestart()) return null;
     if (!stopped) return false;
     if (state.value is Disconnected && !_singleStart.isRunning) await _connect();
     return true;
