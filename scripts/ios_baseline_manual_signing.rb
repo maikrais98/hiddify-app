@@ -668,7 +668,7 @@ module IOSBaselineManualSigning
   end
 
   class SignedArtifactVerifier
-    APP_PRODUCTS = %w[Runner.app Hiddify.app].freeze
+    APP_PRODUCTS = %w[Runner.app Hiddify.app Luma.app].freeze
 
     def initialize(project_root:, pinned_certificate_sha256:, runner: CommandRunner.new)
       @project_root = File.expand_path(project_root)

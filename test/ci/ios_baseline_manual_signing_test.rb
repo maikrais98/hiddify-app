@@ -647,7 +647,7 @@ class IOSBaselineManualSigningTest < Minitest::Test
   def test_signed_artifact_verifier_pins_archive_and_exported_ipa_certificates
     certificate = distribution_certificate
     digest = Digest::SHA256.hexdigest(certificate.to_der)
-    %w[Runner.app Hiddify.app].each do |app_name|
+    %w[Runner.app Hiddify.app Luma.app].each do |app_name|
       runner = SignedArtifactFixtureRunner.new(app: certificate.to_der, extension: certificate.to_der,
         app_name: app_name)
       Dir.mktmpdir("signed-artifact") do |root|
@@ -670,7 +670,7 @@ class IOSBaselineManualSigningTest < Minitest::Test
     runner = SignedArtifactFixtureRunner.new(app: bytes, extension: bytes)
     Dir.mktmpdir("signed-artifact") do |root|
       products = File.join(root, "build/ios/archive/Runner.xcarchive/Products/Applications")
-      FileUtils.mkdir_p(File.join(products, "Hiddify.app/PlugIns/HiddifyPacketTunnel.appex"))
+      FileUtils.mkdir_p(File.join(products, "Luma.app/PlugIns/HiddifyPacketTunnel.appex"))
       FileUtils.mkdir_p(File.join(root, "build/ios/ipa"))
       File.binwrite(File.join(root, "build/ios/ipa/candidate.ipa"), "fixture")
       verifier = implementation::SignedArtifactVerifier.new(
@@ -689,9 +689,10 @@ class IOSBaselineManualSigningTest < Minitest::Test
   def test_signed_artifact_verifier_rejects_any_unpinned_nested_signer
     certificate = distribution_certificate
     other = distribution_certificate(private_key: OpenSSL::PKey::RSA.new(2048))
-    runner = SignedArtifactFixtureRunner.new(app: certificate.to_der, extension: other.to_der)
+    runner = SignedArtifactFixtureRunner.new(app: certificate.to_der, extension: other.to_der,
+      app_name: "Luma.app")
     Dir.mktmpdir("signed-artifact") do |root|
-      archive_app = File.join(root, "build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app")
+      archive_app = File.join(root, "build/ios/archive/Runner.xcarchive/Products/Applications/Luma.app")
       FileUtils.mkdir_p(File.join(archive_app, "PlugIns/HiddifyPacketTunnel.appex"))
       FileUtils.mkdir_p(File.join(root, "build/ios/ipa"))
       File.binwrite(File.join(root, "build/ios/ipa/Runner.ipa"), "fixture")
