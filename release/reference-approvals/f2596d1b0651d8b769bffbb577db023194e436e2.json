@@ -1,0 +1,20 @@
+{
+  "schema": "blizzard-release-reference-approval/v1",
+  "decision": "publish-testflight",
+  "approval_label": "explicit OWNER APPROVAL",
+  "source_sha": "f2596d1b0651d8b769bffbb577db023194e436e2",
+  "marketing_version": "0.1.0",
+  "minimum_build_number": 55,
+  "approver": {
+    "identity": "maikrais98",
+    "role": "owner",
+    "approval": "explicit",
+    "created_at": "2026-12-21T17:34:39.050Z"
+  },
+  "visual_acceptance": {
+    "status": "waived-by-owner",
+    "design_parity_claimed": false,
+    "reason": "The owner approved internal TestFlight delivery of Luma 0.1.0 build 55. Physical visual acceptance and VPN verification are pending TestFlight installation. evidence-sha256=292fce1d93ea93c01835448d974bb556bfa8df25c50161b50033bc3e5f984492."
+  },
+  "reference_scope": "Internal TestFlight delivery of Luma 0.1.0 build 55 only, source f2596d1b0651d8b769bffbb577db023194e436e2, tree 8949b3e5f6ed71f22668ddfb2fb9ae7a368d83ad. Requires the live App Store Connect collision check, release verification, and protected signing and upload. App Store submission is excluded."
+}
