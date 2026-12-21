@@ -37,10 +37,19 @@ hiddify-sing-box.
   `OutboundInfoFlag.flagCountries` chooses the countries and `proxyCountryFlag` draws them, on the
   proxies page, the home card and the proxy dialog.
 
+## Simple location list
+
+On compact iOS, `simple_choices.dart` searches the active profile’s locations by name,
+city or country. Favorites are local to the profile. Offline browsing reads the saved list
+and cannot issue a server switch. `SimpleLatency` shows the last URL test, with three bars
+below 300 ms, two below 800 ms and one thereafter. The delay changes from green to orange
+at 800 ms and red at 1500 ms. An unmeasured delay and a timeout are separate states.
+
 ## Actions
 
-- **Select:** `ProxiesOverviewNotifier.changeProxy(group, outbound)` → `SelectOutbound`; the state
-  is patched locally until the next list arrives.
+- **Select:** `ProxiesOverviewNotifier.changeProxy(group, outbound)` → `SelectOutbound`. It returns
+  whether the core accepted the request and patches the latest visible list if it still shows
+  that group and contains the selected proxy.
 - **Auto mode:** `DefaultProxy` (`lowest`, `stable`, …) is sent as the `default-proxy` option.
   `chooseAutoMode` also selects the `lowest` or `balance` group on the next list
   (`_applyPendingAutoMode`), because the core keeps the last manual selection across restarts.

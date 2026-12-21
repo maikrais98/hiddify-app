@@ -421,11 +421,14 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
   //   }
   // }
 
-  Future<void> changeProxy(String groupTag, String outboundTag) async {
+  /// Returns whether the core accepted the selection.
+  Future<bool> changeProxy(String groupTag, String outboundTag) async {
     loggy.debug("changing proxy, group: [$groupTag] - outbound: [$outboundTag]");
-    if (!state.hasValue) return;
-    final outbounds = state.value!;
+    final visible = state.value;
+    if (visible == null || visible.tag != groupTag) return false;
+    final tappedRow = visible.items.indexWhere((item) => item.tag == outboundTag);
     await ref.read(hapticServiceProvider.notifier).lightImpact();
+    if (!ref.mounted) return false;
     final selected = await ref
         .read(proxyRepositoryProvider)
         .selectProxy(groupTag, outboundTag)
@@ -433,20 +436,33 @@ class ProxiesOverviewNotifier extends _$ProxiesOverviewNotifier with AppLogger {
         .getOrElse((err) {
           loggy.warning("error selecting outbound", err);
           // thrown from a tap, the error reached no one and the tap seemed ignored
-          final t = ref.read(translationsProvider).requireValue;
-          ref.read(inAppNotificationControllerProvider).showErrorToast(t.pages.proxies.switchFailed);
+          if (ref.mounted) {
+            final t = ref.read(translationsProvider).requireValue;
+            ref.read(inAppNotificationControllerProvider).showErrorToast(t.pages.proxies.switchFailed);
+          }
           return false;
         })
         .run();
-    if (!selected) return;
+    if (!selected) return false;
+    if (!ref.mounted) return true;
+    // The stream can replace the group while the request is in flight.
+    final outbounds = state.value;
+    if (outbounds == null || outbounds.tag != groupTag) return true;
     final row = outbounds.items.indexWhere((e) => e.tag == outboundTag);
-    if (row != -1) _pinned = (tag: outboundTag, index: row);
-    final newselected = outbounds.items.where((e) => e.tag == outboundTag).firstOrNull;
-    if (newselected != null) {
-      newselected.isSelected = true;
-      outbounds.selected = newselected.tag;
-      state = AsyncValue.data(outbounds);
+    if (row < 0) return true;
+    final item = outbounds.items[row];
+    if (tappedRow >= 0) {
+      _pinned = (tag: outboundTag, index: tappedRow);
+      final pinnedRow = min(tappedRow, outbounds.items.length - 1);
+      if (row != pinnedRow) {
+        outbounds.items.removeAt(row);
+        outbounds.items.insert(pinnedRow, item);
+      }
     }
+    item.isSelected = true;
+    outbounds.selected = outboundTag;
+    state = AsyncValue.data(outbounds);
+    return true;
   }
 
   /// Tests the upload speed of [tag], a proxy, or each proxy of a group, sending the megabytes the

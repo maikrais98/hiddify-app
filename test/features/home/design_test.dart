@@ -1,16 +1,25 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/fallback_localizations.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
-import 'package:hiddify/core/router/adaptive_layout/design_dock.dart';
+import 'package:hiddify/core/router/adaptive_layout/blizzard_dock.dart';
+import 'package:hiddify/core/router/adaptive_layout/shell_route_action.dart';
+import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/app_theme.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_native_tab_bar.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/connection/data/connection_data_providers.dart';
+import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/orbit/design_scene.dart';
@@ -19,9 +28,11 @@ import 'package:hiddify/features/home/widget/home_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
+import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
 import 'package:hiddify/features/settings/widget/design_picker.dart';
+import 'package:hiddify/features/simple/simple_latency.dart';
 import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart' show IpInfo, OutboundInfo, SystemInfo;
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
@@ -36,6 +47,7 @@ final server = OutboundInfo(
   type: 'VLESS',
   ipinfo: IpInfo(countryCode: 'FI', city: 'Helsinki'),
 );
+final localProfile = ProfileEntity.local(id: 'test', active: true, name: 'Luma', lastUpdate: DateTime(2026));
 
 class _Card extends ActiveProxyCard {
   @override
@@ -53,27 +65,69 @@ class _Card extends ActiveProxyCard {
 }
 
 class _Proxy extends ActiveProxyNotifier {
+  int tests = 0;
+
   @override
   AsyncValue<OutboundInfo> build() => AsyncData(server);
+
+  @override
+  Future<void> urlTest(String? groupTag) async => tests++;
 }
 
 class _Profile extends ActiveProfile {
+  _Profile(this.profile);
+  final ProfileEntity profile;
+
   @override
-  Stream<ProfileEntity?> build() =>
-      Stream.value(ProfileEntity.local(id: 'test', active: true, name: 'Luma', lastUpdate: DateTime(2026)));
+  Stream<ProfileEntity?> build() => Stream.value(profile);
 }
 
 class _Profiles extends ProfilesNotifier {
+  _Profiles(this.profile);
+  final ProfileEntity profile;
+
   @override
-  Stream<List<ProfileEntity>> build() => Stream.value([]);
+  Stream<List<ProfileEntity>> build() => Stream.value([profile]);
+
+  @override
+  Future<String> rawConfig(ProfileEntity profile) async => '{"outbounds": []}';
 }
 
 class _Connected extends ConnectionNotifier {
+  _Connected(this.initialStatus);
+  final ConnectionStatus initialStatus;
   int toggles = 0;
+
   @override
-  Stream<ConnectionStatus> build() => Stream.value(const Connected());
+  Stream<ConnectionStatus> build() => Stream.value(initialStatus);
+
   @override
   Future<void> toggleConnection() async => toggles++;
+}
+
+class _Sheets extends BottomSheetsNotifier {
+  int imports = 0;
+  int profiles = 0;
+  int quick = 0;
+
+  @override
+  Future<void> showAddProfile({String? url, bool triggeredByDeepLink = false, bool paste = false}) async => imports++;
+
+  @override
+  Future<void> showProfilesOverview() async => profiles++;
+
+  @override
+  Future<void> showQuickSettings() async => quick++;
+}
+
+class _Dialogs extends DialogNotifier {
+  ({String type, String? message})? lastError;
+
+  @override
+  Future<bool> showExperimentalFeatureNotice() async => true;
+
+  @override
+  Future<void> showCustomAlertFromErr(({String type, String? message}) err) async => lastError = err;
 }
 
 class _Stats extends StatsNotifier {
@@ -81,13 +135,20 @@ class _Stats extends StatsNotifier {
   Stream<SystemInfo> build() => Stream.value(SystemInfo(trafficAvailable: true));
 }
 
-Future<ProviderContainer> setup(WidgetTester tester, Translations t, double width) async {
+Future<ProviderContainer> setup(
+  WidgetTester tester,
+  Translations t,
+  double width, {
+  double height = 844,
+  ConnectionStatus status = const Connected(),
+  ProfileEntity? profile,
+}) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
-  tester.view.physicalSize = Size(width, 844);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({'luma_simple_interface': false});
   final container = ProviderContainer(
     overrides: [
       translationsProvider.overrideWith((ref) => t),
@@ -96,9 +157,11 @@ Future<ProviderContainer> setup(WidgetTester tester, Translations t, double widt
       activeProxyCardProvider.overrideWith(_Card.new),
       activeProxyNotifierProvider.overrideWith(_Proxy.new),
       connectionHealthProvider.overrideWith((ref) => null),
-      connectionNotifierProvider.overrideWith(_Connected.new),
-      activeProfileProvider.overrideWith(_Profile.new),
-      profilesNotifierProvider.overrideWith(_Profiles.new),
+      connectionNotifierProvider.overrideWith(() => _Connected(status)),
+      activeProfileProvider.overrideWith(() => _Profile(profile ?? localProfile)),
+      profilesNotifierProvider.overrideWith(() => _Profiles(profile ?? localProfile)),
+      bottomSheetsNotifierProvider.overrideWith(_Sheets.new),
+      dialogNotifierProvider.overrideWith(_Dialogs.new),
       hasAnyProfileProvider.overrideWith((ref) => Stream.value(true)),
       statsNotifierProvider.overrideWith(_Stats.new),
     ],
@@ -108,23 +171,37 @@ Future<ProviderContainer> setup(WidgetTester tester, Translations t, double widt
   return container;
 }
 
-Widget screen(ProviderContainer container, Translations t, double scale, {bool settings = false}) =>
+Widget screen(ProviderContainer container, Translations t, double scale, {bool settings = false, GoRouter? router}) =>
     UncontrolledProviderScope(
       container: container,
       child: Consumer(
         builder: (context, ref, child) {
           final design = ref.watch(Preferences.design);
+          final theme = AppTheme(AppThemeMode.dark, null, design: design).darkTheme(null);
+          Widget builder(BuildContext context, Widget? child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale), highContrast: scale == 2, disableAnimations: true),
+            child: BlizzardPresentation(child: child!),
+          );
+          if (router != null) {
+            return MaterialApp.router(
+              routerConfig: router,
+              locale: const Locale('ru'),
+              supportedLocales: const [Locale('ru')],
+              localizationsDelegates: appLocalizationsDelegates,
+              theme: theme,
+              themeAnimationDuration: Duration.zero,
+              builder: builder,
+            );
+          }
           return MaterialApp(
-            debugShowCheckedModeBanner: false,
             locale: const Locale('ru'),
             supportedLocales: const [Locale('ru')],
             localizationsDelegates: appLocalizationsDelegates,
+            theme: theme,
             themeAnimationDuration: Duration.zero,
-            theme: AppTheme(AppThemeMode.dark, null, design: design).darkTheme(null),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale), highContrast: true),
-              child: BlizzardPresentation(child: child!),
-            ),
+            builder: builder,
             home: Scaffold(
               body: settings
                   ? ListView(
@@ -134,9 +211,16 @@ Widget screen(ProviderContainer container, Translations t, double scale, {bool s
                       ],
                     )
                   : const HomePage(),
-              bottomNavigationBar: design == LumaDesign.aurora
+              bottomNavigationBar: settings
                   ? null
-                  : DesignDock(design: design, labels: t, path: '/home', switchBranch: (_) {}),
+                  : BlizzardDock(
+                      actions: [
+                        ShellRouteAction(Icons.home_outlined, t.pages.home.title),
+                        ShellRouteAction(Icons.settings_outlined, t.pages.settings.title),
+                      ],
+                      selectedIndex: 0,
+                      onDestinationSelected: (_) {},
+                    ),
             ),
           );
         },
@@ -212,22 +296,190 @@ void main() {
     for (final width in [320.0, 390.0, 440.0]) {
       testWidgets('${design.name} connected, RU width $width, quick settings remain reachable', (tester) async {
         final t = (await tester.runAsync(AppLocale.ru.build))!;
-        final container = await setup(tester, t, width);
+        final shortOrbit = design == LumaDesign.orbit && width == 390;
+        final container = await setup(tester, t, width, height: shortOrbit ? 740 : 844);
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform_views, (_) async => null);
+        addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform_views, null));
         await container.read(Preferences.design.notifier).update(design);
         await tester.pumpWidget(screen(container, t, width == 320 ? 2 : 1));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
-        expect(find.byKey(const ValueKey('home_quick_settings')).hitTestable(), findsOneWidget);
-        if (design != LumaDesign.aurora) {
-          for (var i = 0; i < 4; i++) {
-            expect(find.byKey(ValueKey('design_tab_$i')).hitTestable(), findsOneWidget);
+        if (width == 320) {
+          for (var i = 0; i < 2; i++) {
+            expect(find.byKey(ValueKey('blizzard_bottom_dock_tab_$i')).hitTestable(), findsOneWidget);
           }
-          expect(find.byType(DesignScene), findsOneWidget);
+          expect(find.byKey(const ValueKey('blizzard_bottom_dock_tab_2')), findsNothing);
+        } else {
+          final dock = tester.widget<BlizzardNativeTabBar>(find.byType(BlizzardNativeTabBar));
+          expect(dock.titles, [t.pages.home.title, t.pages.settings.title]);
+          expect(dock.tint, design.accent);
         }
-        if (design == LumaDesign.orbit) expect(find.text('Москва → Хельсинки'), findsOneWidget);
+        expect(find.byType(DesignScene), design != LumaDesign.aurora && width != 320 ? findsOneWidget : findsNothing);
+        if (design == LumaDesign.orbit && width != 320) {
+          final sceneFinder = find.byType(DesignScene);
+          final scene = tester.widget<DesignScene>(sceneFinder);
+          final exit = scene.destination!;
+          final power = find.byKey(const ValueKey('home_connection_button'));
+          void expectArcAbovePower() {
+            final sky = tester.getRect(sceneFinder);
+            final powerTop = tester.getTopLeft(power).dy;
+            for (final phase in [0.0, math.pi / 2, 3 * math.pi / 2]) {
+              final camera = GlobeCamera(sky.size, scene.origin, exit, phase);
+              expect(sky.top + camera.project(scene.origin).dy + 10, lessThan(powerTop));
+              expect(sky.top + camera.project(exit).dy + 10, lessThan(powerTop));
+            }
+          }
+
+          expectArcAbovePower();
+          if (shortOrbit) {
+            final originalTop = tester.getTopLeft(power).dy;
+            await tester.drag(find.byType(CustomScrollView), const Offset(0, -72));
+            await tester.pumpAndSettle();
+            expect(tester.getTopLeft(power).dy, lessThan(originalTop));
+            expectArcAbovePower();
+          }
+        }
+        expect(find.text('Москва → Хельсинки'), findsOneWidget);
+        expect(find.text(t.pages.settings.general.interfaceMode.vpnConnected), findsOneWidget);
+        expect(find.textContaining(RegExp(r'32\s*мс')), findsOneWidget);
+        final quick = find.byKey(const ValueKey('home_quick_settings'));
+        if (width != 320) {
+          await tester.scrollUntilVisible(quick, 96);
+          await tester.pumpAndSettle();
+        }
+        expect(quick.hitTestable(), findsOneWidget);
+        await tester.tap(quick);
+        expect((container.read(bottomSheetsNotifierProvider.notifier) as _Sheets).quick, 1);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       });
     }
   }
+
+  testWidgets('Server destination pushes over Home and can return before testing latency', (tester) async {
+    final t = (await tester.runAsync(AppLocale.ru.build))!;
+    final container = await setup(tester, t, 390);
+    final router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        GoRoute(
+          name: 'home',
+          path: '/home',
+          builder: (_, _) => const HomePage(),
+          routes: [
+            GoRoute(
+              name: 'proxies',
+              path: 'proxies',
+              builder: (_, _) => Scaffold(appBar: AppBar(), body: const Text('Server route fixture')),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(screen(container, t, 1, router: router));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('advanced_servers')));
+    await tester.pumpAndSettle();
+    expect(find.text('Server route fixture'), findsOneWidget);
+    expect(router.canPop(), isTrue);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    final latency = find.byKey(const ValueKey('advanced_latency'));
+    await tester.ensureVisible(latency);
+    await tester.tap(latency);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('advanced_latency_sheet')), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(ActiveProxyDelayIndicator), matching: find.byType(InkWell)));
+    await tester.pumpAndSettle();
+    expect((container.read(activeProxyNotifierProvider.notifier) as _Proxy).tests, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  final cabinetProfiles = [
+    localProfile,
+    ProfileEntity.remote(
+      id: 'remote-fixture',
+      active: true,
+      name: 'Test subscription',
+      url: 'https://example.com/sub',
+      lastUpdate: DateTime(2026),
+    ),
+  ];
+  for (final profile in cabinetProfiles) {
+    testWidgets('Profile ${profile.id} opens the read-only cabinet and retains management', (tester) async {
+      final t = (await tester.runAsync(AppLocale.ru.build))!;
+      final container = await setup(tester, t, 390, profile: profile);
+      await tester.pumpWidget(screen(container, t, 1));
+      await tester.pumpAndSettle();
+
+      final row = find.byKey(const ValueKey('advanced_subscription'));
+      expect(find.descendant(of: row, matching: find.text(profile.name)), findsOneWidget);
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      final cabinet = find.byKey(const ValueKey('simple_subscription_scroll'));
+      expect(cabinet, findsOneWidget);
+      expect(find.byKey(ValueKey(profile.id)), findsOneWidget);
+      final sheets = container.read(bottomSheetsNotifierProvider.notifier) as _Sheets;
+      expect(sheets.profiles, 0);
+      Navigator.of(tester.element(cabinet)).pop();
+      await tester.pumpAndSettle();
+
+      final manage = find.widgetWithText(TextButton, t.pages.profiles.openProfiles);
+      await tester.scrollUntilVisible(manage, 96);
+      await tester.pumpAndSettle();
+      await tester.tap(manage);
+      expect(sheets.profiles, 1);
+    });
+  }
+
+  testWidgets('Failed start leaves error details, retry and import reachable at 200%', (tester) async {
+    final t = (await tester.runAsync(AppLocale.ru.build))!;
+    const failure = ConnectionFailure.invalidConfig('Fixture failure');
+    final container = await setup(tester, t, 320, height: 568, status: const Disconnected(failure));
+    await tester.pumpWidget(screen(container, t, 2));
+    await tester.pumpAndSettle();
+    expect(find.text(t.pages.settings.general.interfaceMode.connectionFailed), findsOneWidget);
+    expect(find.text('Москва → Хельсинки'), findsNothing);
+
+    final details = find.widgetWithText(TextButton, t.connection.errorDetails);
+    await tester.scrollUntilVisible(details, 80);
+    await tester.pumpAndSettle();
+    expect(details.hitTestable(), findsOneWidget);
+    await tester.tap(details);
+    expect((container.read(dialogNotifierProvider.notifier) as _Dialogs).lastError, failure.present(t));
+
+    final retry = find.byKey(const ValueKey('home_connection_button'));
+    await tester.scrollUntilVisible(retry, 80);
+    await tester.pumpAndSettle();
+    expect(retry.hitTestable(), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect((container.read(connectionNotifierProvider.notifier) as _Connected).toggles, 1);
+
+    final add = find.descendant(
+      of: find.byKey(const ValueKey('profile_add_button')),
+      matching: find.byType(IconButton),
+    );
+    await tester.tap(add);
+    expect((container.read(bottomSheetsNotifierProvider.notifier) as _Sheets).imports, 1);
+    await tester.tap(find.byKey(const ValueKey('home_interface_modes')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pick_advanced')), findsOneWidget);
+    Navigator.of(tester.element(find.byKey(const ValueKey('pick_advanced')))).pop();
+    await tester.pumpAndSettle();
+
+    final latency = find.byKey(const ValueKey('advanced_latency'));
+    await tester.scrollUntilVisible(latency, 96);
+    await tester.pumpAndSettle();
+    expect(latency.hitTestable(), findsOneWidget);
+    expect(tester.widget<SimpleLatency>(find.byType(SimpleLatency)).delayMs, isNull);
+    await tester.tap(latency);
+    await tester.pumpAndSettle();
+    expect(find.text(t.dialogs.keepTags.offline), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

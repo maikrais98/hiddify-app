@@ -10,6 +10,7 @@ import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/blizzard/design_banner.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
@@ -103,6 +104,9 @@ class ProfilesPage extends HookConsumerWidget {
                           ? labels.activeProfile
                           : ProfileSubscriptionInfo(info).remainingText(t, Theme.of(context)).$1,
                       title: current.name,
+                      onTap: current is RemoteProfileEntity && hasCompactSubscriptionCabinet(context)
+                          ? () => showSubscriptionCabinet(context, profile: current)
+                          : null,
                     ),
                   )
                 : null,

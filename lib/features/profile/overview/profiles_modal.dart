@@ -6,6 +6,8 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
+import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
@@ -22,6 +24,8 @@ class ProfilesModal extends HookConsumerWidget {
     final asyncProfiles = ref.watch(profilesNotifierProvider);
 
     final aurora = BlizzardPresentation.isActive(context);
+    final cabinetEnabled = hasCompactSubscriptionCabinet(context);
+    final hasSubscriptions = cabinetEnabled && (asyncProfiles.value?.any((p) => p is RemoteProfileEntity) ?? false);
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
     final initialSize = aurora
         ? (largeText ? .78 : .50)
@@ -89,7 +93,15 @@ class ProfilesModal extends HookConsumerWidget {
                           label: Text(t.pages.profiles.add, textAlign: TextAlign.center),
                         );
                       }
-                      if (index == data.length) {
+                      if (hasSubscriptions && index == 0) {
+                        return OutlinedButton.icon(
+                          onPressed: () => showSubscriptionCabinet(context),
+                          icon: const Icon(Icons.receipt_long_rounded),
+                          label: Text(t.pages.profiles.cabinet.title, textAlign: TextAlign.center),
+                        );
+                      }
+                      final profileIndex = !hasSubscriptions ? index : index - 1;
+                      if (profileIndex == data.length) {
                         return FilledButton.tonal(
                           onPressed: () => startProfilesUpdate(ref),
                           style: FilledButton.styleFrom(
@@ -101,9 +113,9 @@ class ProfilesModal extends HookConsumerWidget {
                           child: Text(t.pages.profiles.updateSubscriptions, textAlign: TextAlign.center),
                         );
                       }
-                      return ProfileTile(key: ValueKey(data[index].id), profile: data[index]);
+                      return ProfileTile(key: ValueKey(data[profileIndex].id), profile: data[profileIndex]);
                     },
-                    itemCount: data.isEmpty ? 1 : data.length + (aurora ? 1 : 0),
+                    itemCount: data.isEmpty ? 1 : data.length + (aurora ? 1 : 0) + (!hasSubscriptions ? 0 : 1),
                   ),
                 ),
                 if (!aurora && data.isNotEmpty)

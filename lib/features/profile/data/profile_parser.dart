@@ -392,26 +392,24 @@ class ProfileParser with InfraLogger {
     return headers;
   }
 
-  /// Parse a `subscription-userinfo` header, e.g.
-  /// `upload=0; download=1024; total=10240; expire=1704054600`.
-  ///
-  /// Tolerant of real-world noise: a segment without a `key=value` pair (a
-  /// stray `;;`, a trailing `;`, or a malformed token) is skipped instead of
-  /// throwing and failing the whole profile parse. Values may be decimals and
-  /// are truncated to int. `upload` and `download` are required; a missing,
-  /// `0` or unreadable `total`/`expire` is treated as "unlimited", and so is an
-  /// `expire` past [infiniteTimeThreshold] or below [minimumExpireTimestamp].
-  static SubscriptionInfo? _parseSubscriptionInfo(String subInfoStr) {
-    final map = <String, int?>{};
+  /// Reads the numeric fields before the profile applies defaults to missing or unreadable data.
+  static Map<String, num?> subscriptionUserInfoFields(String subInfoStr) {
+    final map = <String, num?>{};
     for (final segment in subInfoStr.split(';')) {
       final parts = segment.split('=');
       if (parts.length < 2) continue;
       final key = parts.first.trim();
       if (key.isEmpty) continue;
-      // NaN, infinity and negatives count as unreadable: toInt() throws on the first two.
       final value = num.tryParse(parts[1].trim());
-      map[key] = (value == null || !value.isFinite || value < 0) ? null : value.toInt();
+      map[key] = (value == null || !value.isFinite || value < 0) ? null : value;
     }
+    return map;
+  }
+
+  /// Parse `subscription-userinfo` into the saved profile summary with legacy unlimited defaults.
+  /// A missing, zero, unreadable or out-of-range expiry does not yield a displayable date.
+  static SubscriptionInfo? _parseSubscriptionInfo(String subInfoStr) {
+    final map = subscriptionUserInfoFields(subInfoStr).map((key, value) => MapEntry(key, value?.toInt()));
     if (map case {"upload": final upload?, "download": final download?, "total": final total, "expire": var expire}) {
       final total1 = (total == null || total == 0) ? infiniteTrafficThreshold + 1 : total;
       // An expiry past the threshold is no expiry; it may also be beyond what DateTime holds.
@@ -461,7 +459,6 @@ class ProfileParser with InfraLogger {
   /// Accepts the value without `=` padding, which some servers send. Returns ''
   /// when it is not valid base64 or not UTF-8, so the name falls through to the
   /// next source instead of failing the whole profile parse.
-  @visibleForTesting
   static String decodeBase64Title(String value) {
     try {
       return utf8.decode(base64.decode(base64.normalize(value.trim()))).trim();

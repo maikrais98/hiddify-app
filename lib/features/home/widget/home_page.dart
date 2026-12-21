@@ -14,6 +14,7 @@ import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/connection/data/connection_data_providers.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/home/widget/advanced_home.dart';
 import 'package:hiddify/features/home/widget/connection_button.dart';
 import 'package:hiddify/features/home/widget/local_proxy_hint.dart';
 import 'package:hiddify/features/home/widget/switch_profile_hint.dart';
@@ -22,6 +23,9 @@ import 'package:hiddify/features/profile/widget/profile_tile.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_card.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/design_picker.dart';
+import 'package:hiddify/features/simple/interface_mode.dart';
+import 'package:hiddify/features/simple/simple_home.dart';
 import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -33,6 +37,8 @@ class HomePage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (simpleHomeEnabled(context, ref)) return const SimpleHome();
+    if (DesignPicker.supported(context)) return const AdvancedHome();
     final theme = Theme.of(context);
     final t = ref.watch(translationsProvider).requireValue;
     final aurora = BlizzardPresentation.isActive(context);

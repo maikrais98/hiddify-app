@@ -87,12 +87,12 @@ read its settings. The foreground core still handles profile imports. Home shows
 offers **Check again**, which reads the system state without starting or stopping a tunnel.
 `HiddifyCoreService.start` requires a confirmed VPN status before a start can proceed.
 
-On compact iOS with Aurora, Home puts the connection status and active profile around the glass
-connection control. All three compact iOS designs keep Quick Settings and Add together in the
-`HomePage` toolbar. Without profiles Home also offers Add Subscription. With profiles,
-`_AuroraShortcuts` offers Leak Test and, in proxy mode, Manual instructions.
-`DesignConnection` uses the same connection actions, hold-to-stop protection and errors in
-Spectrum and Orbit. The shader in `assets/orbit/scene.frag` animates the wave or projects a
+On compact iOS, `HomePage` chooses between `SimpleHome` and `AdvancedHome`.
+Both use `ConnectionButton` for the status, primary action and protected stop control.
+Simple exposes subscription statistics separately from the explicit VPN profile chooser.
+An unavailable VPN status offers a status check. Advanced keeps Quick Settings, diagnostics
+and access to the profile manager. All three designs share these actions.
+The shader in `assets/orbit/scene.frag` animates the wave or projects a
 spherical map. Reduce Motion, low power and the local motion setting pause animation.
 The map is an illustration of the endpoints, not evidence that a site is reachable.
 When the proxy is on, `ConnectionButton` identifies that mode and points users who want to

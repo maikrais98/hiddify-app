@@ -64,7 +64,8 @@ class OrbitCity {
 }
 
 class OrbitOriginTile extends ConsumerWidget {
-  const OrbitOriginTile({super.key});
+  const OrbitOriginTile({this.compact = false, super.key});
+  final bool compact;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final labels = ref.watch(translationsProvider).requireValue.pages.settings.general.design;
@@ -72,8 +73,10 @@ class OrbitOriginTile extends ConsumerWidget {
     final cities = ref.watch(orbitCitiesProvider).value;
     return ListTile(
       leading: const Icon(Icons.trip_origin_rounded),
-      title: Text(labels.origin),
-      subtitle: Text(origin.label(context)),
+      title: compact ? Text('${labels.origin} · ${origin.label(context)}') : Text(labels.origin),
+      subtitle: compact ? null : Text(origin.label(context)),
+      dense: compact ? true : null,
+      minTileHeight: compact ? 48 : null,
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: cities == null
           ? null

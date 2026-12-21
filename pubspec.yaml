@@ -174,7 +174,11 @@ flutter:
     # - assets/core/geosite.db
     - assets/images/logo.svg
     - assets/images/luma_mark.svg
+    - assets/images/luma_azimuth.svg
+    - assets/images/luma_moon.svg
+    - assets/images/luma_tunnel.svg
     - assets/images/luma_spectrum.png
+    - assets/images/luma_spectrum_expiry.png
     - assets/images/luma_orbit.png
     - assets/images/blizzard_wave_envelope.png
     - assets/images/luma_aurora_glow.png

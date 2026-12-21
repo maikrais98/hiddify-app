@@ -14,6 +14,7 @@ import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/kill_switch/widget/kill_switch_page.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/notifier/config_option/config_option_notifier.dart';
@@ -21,6 +22,7 @@ import 'package:hiddify/features/settings/notifier/reset_tunnel/reset_tunnel_not
 import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/features/settings/widget/blizzard_settings_leading.dart';
 import 'package:hiddify/features/settings/widget/design_picker.dart';
+import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -75,12 +77,20 @@ class SettingsPage extends HookConsumerWidget {
     final aurora = BlizzardPresentation.isActive(context);
     final compact = Breakpoint(context).isMobile();
     final appRows = <Widget>[
-      if (!aurora && DesignPicker.supported(context)) const DesignPicker(),
+      if (DesignPicker.supported(context)) const InterfaceModeTile(),
+      if (!aurora && DesignPicker.supported(context)) DesignPicker(onOpen: () => showInterfaceModes(context, ref)),
       SettingsSection(
         title: t.pages.settings.general.title,
         icon: Icons.layers_rounded,
         namedLocation: context.namedLocation('general'),
       ),
+      if (hasCompactSubscriptionCabinet(context))
+        SettingsSection(
+          key: const ValueKey('settings_cabinet'),
+          title: t.pages.profiles.cabinet.title,
+          icon: Icons.pie_chart_outline_rounded,
+          onTap: () => showSubscriptionCabinet(context),
+        ),
       SettingsSection(
         title: t.pages.settings.subscription.title,
         icon: Icons.badge_rounded,
@@ -275,7 +285,7 @@ class SettingsPage extends HookConsumerWidget {
           : ListView(
               padding: const EdgeInsets.all(BlizzardMetrics.screenMargin),
               children: [
-                const DesignPicker(featured: true),
+                DesignPicker(featured: true, onOpen: () => showInterfaceModes(context, ref)),
                 const Gap(16),
                 BlizzardSettingsGroup(
                   groupKey: const ValueKey('settings_app'),

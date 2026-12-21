@@ -12,8 +12,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DesignPicker extends ConsumerWidget {
-  const DesignPicker({super.key, this.featured = false});
+  const DesignPicker({super.key, this.featured = false, this.onOpen});
   final bool featured;
+  final VoidCallback? onOpen;
 
   static bool supported(BuildContext context) =>
       blizzardVisuals && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && Breakpoint(context).isMobile();
@@ -110,14 +111,16 @@ class DesignPicker extends ConsumerWidget {
     }
 
     const key = ValueKey('design_picker');
-    if (featured && dark) return DesignBanner(key: key, caption: labels.title, title: name(current), onTap: choose);
+    if (featured && dark) {
+      return DesignBanner(key: key, caption: labels.title, title: name(current), onTap: onOpen ?? choose);
+    }
     return ListTile(
       key: key,
       leading: _Art(design: current, width: 44),
       title: Text(labels.title),
       subtitle: Text(dark ? name(current) : mode.present(t)),
       trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: choose,
+      onTap: onOpen ?? choose,
     );
   }
 }

@@ -11,6 +11,7 @@ connected.
 | `lib/features/profile/notifier/profile_notifier.dart` | `AddProfileNotifier` (`addClipboard`, `addFiles`, `addManual`, `addConfig`), `UpdateProfileNotifier` |
 | `lib/features/profile/notifier/profiles_update_notifier.dart` | `ForegroundProfilesUpdateNotifier`: automatic updates |
 | `lib/features/profile/notifier/active_profile_notifier.dart` | `activeProfileProvider` |
+| `lib/features/profile/cabinet/subscription_cabinet.dart` | `showSubscriptionCabinet`: the subscription overview on compact iOS |
 | `lib/features/profile/data/profile_repository.dart` | `ProfileRepositoryImpl`: `upsertRemote`, `addLocal`, `offlineUpdate`, `validateConfig`, `generateConfig` |
 | `lib/features/profile/data/profile_parser.dart` | `ProfileParser`: download, headers, name, update interval, usage info, `profileOverride` |
 | `lib/features/profile/data/profile_data_source.dart` | `ProfileDao` (drift) |
@@ -172,6 +173,44 @@ deletion dialog labels its confirmation button Delete.
   it is merged into the settings by `ConfigOptionRepository.fullOptionsOverrided`
   ([settings.md](settings.md)).
 - The schema and its migrations: [lib/core/db/README.md](../lib/core/db/README.md).
+
+## Subscription cabinet on iPhone
+
+The cabinet opens on the active remote profile or on a specific remote profile from the profile
+actions menu. It follows the stored profile by ID when it opens from the list. Viewing another
+profile's subscription keeps the VPN's current profile selected.
+
+The Home subscription row opens `SimpleSubscriptionPage` through
+`showSubscriptionCabinet(simple: true)`. The read-only page accepts local and remote profiles.
+Its searchable list groups service labels and distinguishes keys by profile ID. Browsing
+only changes the ID held by the page. Dismissing it restores the original screen and VPN.
+The expiry artwork follows the design. Server counts come from the selected profile's
+stored configuration when available. No placeholder quota, server count or expiry is invented.
+
+The management cabinet opened through Settings and profile actions also offers refresh
+and provider actions. The close button returns to the opening screen.
+
+The profile name, expiry, usage and last successful refresh come from the stored profile.
+`SubscriptionCabinetData` reads the saved `subscription-userinfo` to distinguish an explicit
+unlimited quota or expiry from missing data. Older profiles may have only the parsed summary.
+A finite quota with known usage has a remaining balance and a usage bar. Traffic uses binary
+units and the app language's decimal separator. Missing expiry and traffic values are omitted.
+Expiry and exhausted traffic get separate notices. A failed manual
+refresh adds a notice to the last saved details. Refresh uses
+`UpdateProfileNotifier.updateProfile`, including credential prompts and reconnect when applicable.
+The refresh action appears when the profile has a download URL.
+
+Provider website and support are optional HTTPS links from subscription headers. The cabinet
+shows an action and its domain for each accepted link and asks before opening it. The download
+link, embedded credentials, and URL parameters are excluded from cabinet actions. The regular
+cabinet's This Device row opens the existing settings for this app's identifier and subscription
+requests. Simple mode omits that row.
+
+The management cabinet switcher shows every remote service, including when a local configuration is active.
+It defaults to the requested ID, then the active remote ID or the first remote one. Browsing
+does not activate a profile. Separate subscriptions retain their own update state, site,
+support, expiry and counters. Duplicate display labels receive stable numbers within the list.
+An external removal shows an explicit message until another service is chosen.
 
 On iOS, Luma registers both the luma:// and hiddify:// profile links. Both use the same import confirmation and source handling.
 The first-run redirect in `RoutingConfigNotifier` carries the complete import link through

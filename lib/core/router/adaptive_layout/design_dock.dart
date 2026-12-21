@@ -1,121 +1,102 @@
-import 'package:go_router/go_router.dart';
-import 'package:hiddify/core/localization/translations.dart';
-import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'dart:ui' show lerpDouble;
+
 import 'package:material_ui/material_ui.dart';
 
-/// Two extra compact destinations reuse the existing Home navigator. No
-/// navigator replacement (and no lost form state) when the design changes.
-class DesignDock extends StatelessWidget {
-  const DesignDock({
+/// Paints one capsule under the live tab buttons. On a new selection, its
+/// leading edge moves sooner than its trailing edge to stretch across the gap.
+class DockSelectionMotion extends StatefulWidget {
+  const DockSelectionMotion({
     super.key,
-    required this.design,
-    required this.labels,
-    required this.path,
-    required this.switchBranch,
+    required this.selectedIndex,
+    required this.tabRects,
+    required this.color,
+    required this.radius,
+    required this.reduceMotion,
+    required this.tabBuilder,
   });
-  final LumaDesign design;
-  final Translations labels;
-  final String path;
-  final ValueChanged<int> switchBranch;
+
+  final int selectedIndex;
+  final List<Rect> tabRects;
+  final Color color;
+  final double radius;
+  final bool reduceMotion;
+  final Widget Function(BuildContext, int, Rect, Rect) tabBuilder;
 
   @override
-  Widget build(BuildContext context) {
-    final tabs = [
-      (labels.pages.home.title, Icons.home_outlined),
-      (labels.pages.settings.general.design.servers, Icons.language_rounded),
-      (labels.pages.profiles.title, Icons.layers_outlined),
-      (labels.pages.settings.title, Icons.settings_outlined),
-    ];
-    final selected = path.startsWith('/settings')
-        ? 3
-        : path.startsWith('/home/proxies')
-        ? 1
-        : path.startsWith('/home/profiles') || path.startsWith('/home/profile-details')
-        ? 2
-        : 0;
-    final showTitle = MediaQuery.textScalerOf(context).scale(14) <= 20;
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Material(
-            color: design.panel,
-            shape: const StadiumBorder(side: BorderSide(color: BlizzardPalette.separator)),
-            child: Padding(
-              padding: const EdgeInsets.all(5),
-              child: Row(
-                children: [
-                  for (final (i, tab) in tabs.indexed)
-                    Expanded(
-                      flex: showTitle && i == selected ? 3 : 1,
-                      child: Semantics(
-                        selected: i == selected,
-                        button: true,
-                        label: tab.$1,
-                        child: Tooltip(
-                          message: tab.$1,
-                          excludeFromSemantics: true,
-                          child: Material(
-                            color: i == selected ? design.accent : Colors.transparent,
-                            shape: const StadiumBorder(),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              key: ValueKey('design_tab_$i'),
-                              onTap: () {
-                                switch (i) {
-                                  case 0:
-                                    context.goNamed('home');
-                                  case 1:
-                                    context.goNamed('proxies');
-                                  case 2:
-                                    context.goNamed('mobileProfiles');
-                                  case 3:
-                                    switchBranch(1);
-                                }
-                              },
-                              child: ExcludeSemantics(
-                                child: SizedBox(
-                                  height: 52,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        tab.$2,
-                                        size: 22,
-                                        color: i == selected ? design.background : BlizzardPalette.secondary,
-                                      ),
-                                      if (i == selected && showTitle) ...[
-                                        const SizedBox(width: 5),
-                                        Flexible(
-                                          child: Text(
-                                            tab.$1,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                              color: design.background,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+  State<DockSelectionMotion> createState() => _DockSelectionMotionState();
+}
+
+class _DockSelectionMotionState extends State<DockSelectionMotion> with SingleTickerProviderStateMixin {
+  static const _duration = Duration(milliseconds: 360);
+  static const _leadingCurve = Cubic(0.18, 0.63, 0.35, 1);
+  static const _trailingCurve = Interval(0.14, 1, curve: Curves.easeInOutCubic);
+
+  late final _animation = AnimationController(vsync: this, duration: _duration, value: 1);
+  late Rect _fromIndicator = widget.tabRects[widget.selectedIndex];
+  late List<Rect> _fromTabs = widget.tabRects;
+
+  @override
+  void didUpdateWidget(DockSelectionMotion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reduceMotion || oldWidget.tabRects.length != widget.tabRects.length) {
+      if (_animation.value != 1) _animation.value = 1;
+    } else if (oldWidget.selectedIndex != widget.selectedIndex) {
+      // Retarget from the current geometry, including the stretched shape.
+      _fromIndicator = _indicatorFor(oldWidget, _animation.value);
+      _fromTabs = _tabsFor(oldWidget, _animation.value);
+      _animation.forward(from: 0);
+    }
+  }
+
+  Rect _indicatorFor(DockSelectionMotion dock, double progress) {
+    final target = dock.tabRects[dock.selectedIndex];
+    if (progress == 1) return target;
+    final leading = _leadingCurve.transform(progress);
+    final trailing = _trailingCurve.transform(progress);
+    final movesRight = target.center.dx >= _fromIndicator.center.dx;
+    return Rect.fromLTRB(
+      lerpDouble(_fromIndicator.left, target.left, movesRight ? trailing : leading)!,
+      target.top,
+      lerpDouble(_fromIndicator.right, target.right, movesRight ? leading : trailing)!,
+      target.bottom,
+    );
+  }
+
+  List<Rect> _tabsFor(DockSelectionMotion dock, double progress) => progress == 1
+      ? dock.tabRects
+      : List.generate(
+          dock.tabRects.length,
+          (index) => Rect.lerp(_fromTabs[index], dock.tabRects[index], Curves.easeInOutCubic.transform(progress))!,
+        );
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _animation,
+    builder: (context, _) {
+      final indicator = _indicatorFor(widget, _animation.value);
+      final tabs = _tabsFor(widget, _animation.value);
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fromRect(
+            rect: indicator,
+            child: IgnorePointer(
+              key: const ValueKey('dock_selection_indicator'),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: widget.color, borderRadius: BorderRadius.circular(widget.radius)),
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
+          for (final (index, rect) in tabs.indexed)
+            Positioned.fromRect(rect: rect, child: widget.tabBuilder(context, index, rect, indicator)),
+        ],
+      );
+    },
+  );
 }

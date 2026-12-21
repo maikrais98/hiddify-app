@@ -180,12 +180,13 @@ control and symbol bindings alongside Hiddify's platform handlers. The
 `app.blizzard/environment` method channel supplies the initial Reduce Transparency and Low Power
 Mode values, and its `/changes` event channel updates them while the engine is running.
 
-`BlizzardDock` uses `BlizzardNativeTabBar` on compact Aurora and sends the selected destination,
+`BlizzardDock` uses `BlizzardNativeTabBar` across all three compact iOS designs and sends the selected destination,
 text size, motion preference and layout direction to `BlizzardNativeTabBarControl`. The UIKit
-buttons have independent tap targets and the active destination shows a mint capsule with its
-label. One indicator animates between the destinations. The selected button and route update
-immediately, and Reduce Motion switches the capsule without an animation. Increase Contrast or
-Reduce Transparency uses the opaque Flutter dock.
+buttons have independent tap targets and the active destination shows a theme-colored capsule with its
+label. One indicator stretches between destinations while the icons travel with it. An interrupted
+transition starts from the capsule and icons currently on screen. The selected button and route
+update immediately. Increase Contrast or Reduce Transparency uses the opaque Flutter dock, which
+animates a single indicator as well.
 
 ### Luma iOS baseline delivery
 
@@ -207,7 +208,19 @@ bundle and tunnel identifiers still identify the same app and extension.
 
 ## Spectrum and Orbit on iOS
 
-On compact iOS, Spectrum and Orbit use `DesignDock` to navigate between Home, Servers,
-Profiles and Settings through the existing shell. The read-only `vpn_connected_since`
+In Advanced mode all three designs share the Home and Settings shell. Servers and
+subscription statistics open directly from Home. The separate Profiles action still opens
+the profile manager. `DockSelectionMotion` in `design_dock.dart` handles interrupted
+transitions in the Flutter fallback. It follows text direction and respects Reduce Motion.
+
+### Alternate Home Screen icons
+
+Runner includes AppIconAzimuth, AppIconMoon and AppIconTunnel in Debug, Profile and
+Release. `AppIconChannel` handles `luma/app_icon` on the main thread. `getIcon` reads
+the system selection, and `setIcon` returns the actual selection after UIKit responds.
+Classic maps to the primary icon via a nil alternate name. The picker is hidden on
+unsupported hosts. Changing the design or mode never calls `setIcon`.
+
+The read-only `vpn_connected_since`
 channel method supplies the owned connected NetworkExtension session start in milliseconds.
 When iOS has no date the session clock shows a dash.

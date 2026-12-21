@@ -421,12 +421,12 @@ class UpdateProfileNotifier extends _$UpdateProfileNotifier with AppLogger {
     }
   });
 
-  Future<void> updateProfile(RemoteProfileEntity profile, {bool isBulk = false}) async {
+  Future<void> updateProfile(RemoteProfileEntity profile, {bool isBulk = false, bool reportResult = true}) async {
     if (state.isLoading) return;
     _resetTimer?.cancel();
     state = const AsyncLoading();
-    if (!isBulk) await ref.read(hapticServiceProvider.notifier).lightImpact();
     state = await AsyncValue.guard(() async {
+      if (!isBulk) await ref.read(hapticServiceProvider.notifier).lightImpact();
       return await _update(profile, isBulk: isBulk)
           .match(
             (err) {
@@ -448,9 +448,9 @@ class UpdateProfileNotifier extends _$UpdateProfileNotifier with AppLogger {
     });
 
     // A single update the user started reports its result: a failure in a dialog, a success in a
-    // toast, as the button's flash is easy to miss (on the home card it is the only sign). A bulk
-    // run stays silent here: its own dialog shows each profile's result.
-    if (!isBulk) {
+    // toast, as the button's flash is easy to miss. Bulk runs and the subscription cabinet show
+    // the provider's result in their own UI. The cabinet still uses the manual credentials flow.
+    if (!isBulk && reportResult) {
       final t = ref.read(translationsProvider).requireValue;
       if (state case AsyncError(:final error)) {
         showProfileFailure(ref, t, error, action: t.pages.profiles.msg.update.failure);

@@ -23,6 +23,7 @@ import 'package:hiddify/features/profile/config_editor/pages/manual_profile_page
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
+import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -254,6 +255,7 @@ class AddProfileManual extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final t = ref.watch(translationsProvider).requireValue;
+    final simple = simpleHomeEnabled(context, ref);
     final formKey = useMemoized(() => GlobalKey<FormState>());
     final formScroll = useScrollController();
     final nameTextController = useTextEditingController();
@@ -300,20 +302,21 @@ class AddProfileManual extends HookConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      child: _BuildProfileCard(
-                        title: t.pages.configEditor.manual.entry,
-                        subtitle: t.pages.configEditor.manual.entryHint,
-                        onTap: () {
-                          // the sheet closes and the editor opens as a page of its own
-                          Navigator.of(context).pop();
-                          rootNavKey.currentState?.push(
-                            MaterialPageRoute<void>(builder: (_) => const ManualProfilePage()),
-                          );
-                        },
+                    if (!simple)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: _BuildProfileCard(
+                          title: t.pages.configEditor.manual.entry,
+                          subtitle: t.pages.configEditor.manual.entryHint,
+                          onTap: () {
+                            // the sheet closes and the editor opens as a page of its own
+                            Navigator.of(context).pop();
+                            rootNavKey.currentState?.push(
+                              MaterialPageRoute<void>(builder: (_) => const ManualProfilePage()),
+                            );
+                          },
+                        ),
                       ),
-                    ),
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
                       child: Align(

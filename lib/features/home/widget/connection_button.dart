@@ -81,8 +81,32 @@ _Look _lookOf(AsyncValue<ConnectionStatus> status) => switch (status) {
   _ => _Look.loading,
 };
 
+typedef AdvancedConnectionBuilder =
+    Widget Function({
+      required String status,
+      required String action,
+      required bool connected,
+      required bool checkStatus,
+      required bool warning,
+      required VoidCallback? onTap,
+      required Widget? holdControl,
+      required List<Widget> details,
+    });
+
 class ConnectionButton extends HookConsumerWidget {
-  const ConnectionButton({super.key});
+  const ConnectionButton({super.key, this.compactBuilder, this.advancedBuilder});
+
+  /// Another presentation of the same state, actions and protected stop control.
+  final Widget Function({
+    required String status,
+    required String action,
+    required bool connected,
+    required VoidCallback? onTap,
+    required Widget? holdControl,
+  })?
+  compactBuilder;
+
+  final AdvancedConnectionBuilder? advancedBuilder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -155,7 +179,7 @@ class ConnectionButton extends HookConsumerWidget {
       if (previous != next) holdStatusChanges.value++;
     });
 
-    if (BlizzardPresentation.isActive(context)) {
+    if (compactBuilder != null || advancedBuilder != null || BlizzardPresentation.isActive(context)) {
       final ServiceMode mode = ref.watch(appliedServiceModeProvider) ?? ref.watch(ConfigOptions.serviceMode);
       final proxyRunning = mode == ServiceMode.proxy && look == _Look.connected && !degraded && !hopPending;
       final statusLabel = switch (look) {
@@ -201,6 +225,56 @@ class ConnectionButton extends HookConsumerWidget {
                 }
               },
       );
+      if (compactBuilder case final builder?) {
+        return builder(
+          status: statusLabel,
+          action: holdToStop ? t.pages.killSwitch.holdToStop : action,
+          connected: look == _Look.connected && !degraded && !hopPending,
+          onTap: onTap,
+          holdControl: holdToStop ? lens : null,
+        );
+      }
+      if (advancedBuilder case final builder?) {
+        final labels = t.pages.settings.general.interfaceMode;
+        final connected = look == _Look.connected && !degraded && !hopPending;
+        final reportedFailure = switch (status) {
+          AsyncError(:final error, :final stackTrace) => ConnectionFailure.fromError(error, stackTrace),
+          _ => null,
+        };
+        final description = (failure ?? reportedFailure)?.present(t);
+        final title = switch (look) {
+          _Look.failed => labels.connectionFailed,
+          _Look.connected when connected && mode == ServiceMode.tun => labels.vpnConnected,
+          _Look.disconnected when mode == ServiceMode.tun => labels.vpnDisconnected,
+          _ => statusLabel,
+        };
+        return builder(
+          status: title,
+          action: holdToStop ? t.pages.killSwitch.holdRoundButton : action,
+          connected: connected,
+          checkStatus: look == _Look.vpnStatusUnavailable,
+          warning: look == _Look.failed || look == _Look.noProxies || degraded,
+          onTap: onTap,
+          holdControl: holdToStop ? lens : null,
+          details: [
+            if (proxyRunning)
+              Text(t.connection.proxyModeHint, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            if (description != null) ...[
+              if (look != _Look.vpnStatusUnavailable && description.type != title)
+                Text(description.type, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+              TextButton(
+                onPressed: () => ref.read(dialogNotifierProvider.notifier).showCustomAlertFromErr(description),
+                child: Text(t.connection.errorDetails, textAlign: TextAlign.center),
+              ),
+            ],
+            if (degraded || hopPending || look == _Look.noProxies)
+              TextButton(
+                onPressed: showHealth,
+                child: Text(h.title, textAlign: TextAlign.center),
+              ),
+          ],
+        );
+      }
       final details = <Widget>[
         if (proxyRunning)
           Text(t.connection.proxyModeHint, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),

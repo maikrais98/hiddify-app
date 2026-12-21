@@ -52,7 +52,9 @@ void main() {
       final general = find.text(t.pages.settings.general.title);
       expect(general.hitTestable(), findsOneWidget);
       await tester.tap(general);
-      await tester.pumpAndSettle();
+      // Only wait for the route. Theme previews can keep scheduling frames.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       final appearance = find.byKey(const ValueKey('general_appearance'));
       expect(appearance, findsOneWidget);
       final theme = find.descendant(
@@ -63,7 +65,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       expect(theme.hitTestable(), findsOneWidget);
       await tester.tap(find.byType(BackButton));
-      await tester.pumpAndSettle();
+      for (var frame = 0; frame < 20 && appearance.evaluate().isNotEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(appearance, findsNothing);
       final journal = find.text(t.pages.logs.title);
       await tester.scrollUntilVisible(journal, 250);
       await tester.ensureVisible(journal);
@@ -72,6 +77,22 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Settings opens the subscription cabinet, including the empty state', (tester) async {
+    final t = AppLocale.ru.buildSync();
+    await _show(tester, SettingsPage(), locale: AppLocale.ru);
+    final entry = find.byKey(const ValueKey('settings_cabinet'));
+    await tester.ensureVisible(entry);
+    // The Settings theme previews keep animating while the sheet opens.
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(entry.hitTestable(), findsOneWidget);
+    await tester.tap(entry);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.text(t.pages.profiles.cabinet.noSubscription), findsOneWidget);
+    expect(find.text(t.pages.home.addSubscription), findsOneWidget);
+  });
 
   testWidgets('opening an empty profile list keeps Add profile available until the sheet is dismissed', (tester) async {
     final t = AppLocale.en.buildSync();

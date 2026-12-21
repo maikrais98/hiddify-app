@@ -151,7 +151,7 @@ Changing the Psiphon region drops the remembered server (the tunnel core's rule)
 The default theme mode is Dark. Existing choices still support Light, System and Black.
 `BlizzardPresentation` applies the saved design to the compact iOS dark theme.
 `DesignPicker` in Settings and General stores `Preferences.design` locally. Aurora is the
-default. Spectrum and Orbit have their own accents, cards, Home scenes and four destinations.
+default. Spectrum and Orbit have their own accents, cards and Home scenes.
 Selecting a design from light or black appearance enables dark mode. System retains automatic
 switching when already dark. Orbit adds a local route origin search in General. Changing the
 origin or design sends no configuration changes to the core. `QuickSettingsModal` keeps Customize available even when
@@ -172,3 +172,45 @@ separately from the Hiddify core version, with source links for both projects.
 On iOS and macOS, `SettingsPage` offers Reset VPN profile when the system has one.
 Only confirming the warning calls `ResetTunnelNotifier.run`. Cancel and dismissal keep the profile.
 The manual proxy dialog stacks its device selector and action buttons when space is limited.
+
+## Simple interface on iPhone
+
+On compact iOS, Settings → Interface → Simple opens a single Home screen. The gear on
+Home opens the same sheet with design previews, alternate iOS icons when supported,
+and the two modes. A theme or icon takes effect independently. Closing the sheet applies
+the selected interface mode. Advanced restores the Home and Settings tabs. New installations and upgrades without a saved choice start in Simple. The local preference `luma_simple_interface` survives a restart. It is
+independent of VPN versus proxy mode, Kill Switch, the design and the selected profile.
+The simple interface is a presentation preference. Deep links and import confirmations
+continue through their original routes.
+
+### Integrating a Hiddify update
+
+Keep the simple interface in `lib/features/simple/`. Recheck these integration points
+after updating the upstream UI.
+
+| Entry | Contract |
+| --- | --- |
+| `SettingsPage` | `InterfaceModeTile` in the app settings group |
+| `HomePage` | `simpleHomeEnabled` selects `SimpleHome` before building the full Home |
+| `MyAdaptiveLayout` | Hide the dock only at the simple mobile home path. Keep the existing navigation shell mounted |
+| `ConnectionButton` | `compactBuilder` receives the existing status, action and protected stop control. Preserve the same retry, cancel and hold behavior |
+| `AddProfileManual` | In Simple mode keep the subscription form and hide the individual proxy editor. Use the existing import flow |
+
+The two sheets in `simple_choices.dart` call `ProfilesNotifier.selectActiveProfile` and
+`ProxiesOverviewNotifier.changeProxy`. The location sheet uses the result of the core request.
+A location is a selection in the live main group.
+Check the main group even when the last advanced list showed a routing rule. While disconnected the list supports browsing and favorites from the saved profile.
+Only a running core accepts a manual selection. An offline tap never queues a change.
+Home shows exit data only from the active connection.
+City names and simplified provider labels only affect display. Original tags and profile
+IDs go to Hiddify unchanged. The two sheets share the same selection and error behavior.
+
+After an upstream update, regenerate translations, then run
+`flutter test test/features/home/simple_home_test.dart` and the existing home, dock and
+settings suites. Verify on device that both modes show the same selected subscription,
+that switching modes leaves an active VPN untouched, and that holding to stop and
+opening an import confirmation still work. Check all three designs at large text sizes.
+
+The subscription row on Home opens read-only statistics for the current profile.
+When there are multiple profiles the separate VPN selector asks for confirmation
+before it changes the active ID. The profile manager remains available in Advanced.

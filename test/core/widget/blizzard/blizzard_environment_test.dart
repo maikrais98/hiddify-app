@@ -19,7 +19,9 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
     final reduceMotion = ValueNotifier(false);
+    final selected = ValueNotifier(0);
     addTearDown(reduceMotion.dispose);
+    addTearDown(selected.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: ValueListenableBuilder(
@@ -33,10 +35,16 @@ void main() {
                   const Positioned.fill(child: BlizzardScene()),
                   Align(
                     alignment: Alignment.bottomCenter,
-                    child: BlizzardDock(
-                      actions: [ShellRouteAction(Icons.home_outlined, 'Home')],
-                      selectedIndex: 0,
-                      onDestinationSelected: (_) {},
+                    child: ValueListenableBuilder(
+                      valueListenable: selected,
+                      builder: (context, index, _) => BlizzardDock(
+                        actions: [
+                          ShellRouteAction(Icons.home_outlined, 'Home'),
+                          ShellRouteAction(Icons.settings_outlined, 'Settings'),
+                        ],
+                        selectedIndex: index,
+                        onDestinationSelected: (index) => selected.value = index,
+                      ),
                     ),
                   ),
                 ],
@@ -55,29 +63,42 @@ void main() {
     await tester.pump();
     final transform = find.byKey(const ValueKey('blizzard_aurora_glow_transform'));
     Matrix4 matrix() => tester.widget<Transform>(transform).transform;
-    Duration dockDuration() => tester
-        .widget<AnimatedContainer>(
-          find.descendant(of: find.byType(BlizzardDock), matching: find.byType(AnimatedContainer)),
-        )
-        .duration;
+    final indicator = find.byKey(const ValueKey('dock_selection_indicator'));
+    final home = find.byKey(const ValueKey('blizzard_bottom_dock_tab_0'));
+    final settings = find.byKey(const ValueKey('blizzard_bottom_dock_tab_1'));
+    final homeRect = tester.getRect(home);
+    final settingsRect = tester.getRect(settings);
 
     final initial = matrix();
     await tester.pump(const Duration(seconds: 1));
     expect(matrix(), isNot(initial));
-    expect(dockDuration(), const Duration(milliseconds: 250));
+    expect(tester.getRect(indicator), homeRect);
+    await tester.tap(settings);
+    await tester.pump();
+    expect(tester.getRect(indicator), homeRect);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getRect(indicator).width, greaterThan(homeRect.width));
 
     reduceMotion.value = true;
     await tester.pump();
+    expect(tester.getRect(indicator), settingsRect);
     final frozen = matrix();
+    await tester.tap(home);
+    await tester.pump();
+    expect(tester.getRect(indicator), homeRect);
     await tester.pump(const Duration(seconds: 1));
     expect(matrix(), frozen);
-    expect(dockDuration(), Duration.zero);
 
     reduceMotion.value = false;
     await tester.pump();
+    await tester.tap(settings);
+    await tester.pump();
+    expect(tester.getRect(indicator), homeRect);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getRect(indicator).width, greaterThan(homeRect.width));
     await tester.pump(const Duration(seconds: 1));
     expect(matrix(), isNot(frozen));
-    expect(dockDuration(), const Duration(milliseconds: 250));
+    expect(tester.getRect(indicator), settingsRect);
   });
 
   testWidgets('a missing iOS plugin leaves glass on and low power mode off', (tester) async {

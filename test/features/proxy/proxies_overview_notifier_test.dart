@@ -31,14 +31,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _Repository implements ProxyRepository {
   final updates = StreamController<Either<ProxyFailure, OutboundGroupList>>.broadcast();
   bool selectFails = false;
+  final selectionStarted = Completer<void>();
+  Completer<Either<ProxyFailure, Unit>>? pendingSelection;
   final tested = <String>[];
 
   @override
   Stream<Either<ProxyFailure, OutboundGroupList>> watchProxies() => updates.stream;
 
   @override
-  TaskEither<ProxyFailure, Unit> selectProxy(String groupTag, String outboundTag) =>
-      selectFails ? TaskEither.left(const ProxyFailure.unexpected()) : TaskEither.right(unit);
+  TaskEither<ProxyFailure, Unit> selectProxy(String groupTag, String outboundTag) {
+    if (pendingSelection case final pending?) {
+      return TaskEither(() {
+        selectionStarted.complete();
+        return pending.future;
+      });
+    }
+    return selectFails ? TaskEither.left(const ProxyFailure.unexpected()) : TaskEither.right(unit);
+  }
 
   bool testFails = false;
 
@@ -176,9 +185,30 @@ void main() {
     await open(tester);
     await stream(tester, [proxy('a', 300), proxy('b', 100)]);
     repository.selectFails = true;
-    await notifier().changeProxy('select', 'b');
+    expect(await notifier().changeProxy('select', 'b'), isFalse);
     expect(notifications.errors, [container.read(translationsProvider).requireValue.pages.proxies.switchFailed]);
     expect(container.read(proxiesOverviewNotifierProvider).requireValue!.selected, 'a');
+  });
+
+  testWidgets('a successful selection keeps the group streamed during the request', (tester) async {
+    await open(tester);
+    await stream(tester, [proxy('a', 100), proxy('b', 200)]);
+    final oldGroup = notifier().mainGroup!;
+    final pending = repository.pendingSelection = Completer<Either<ProxyFailure, Unit>>();
+    final selection = notifier().changeProxy('select', 'b');
+    await repository.selectionStarted.future;
+
+    expect(await stream(tester, [proxy('a', 100), proxy('b', 400), proxy('c', 300)]), ['a', 'c', 'b']);
+    final replacement = notifier().mainGroup!;
+    expect(replacement, isNot(same(oldGroup)));
+    expect(replacement.selected, 'a');
+    pending.complete(right(unit));
+
+    expect(await selection, isTrue);
+    expect(container.read(proxiesOverviewNotifierProvider).requireValue, same(replacement));
+    expect(replacement.selected, 'b');
+    expect(rows(), ['a', 'b', 'c']);
+    expect(notifications.errors, isEmpty);
   });
 
   // #2838: the failure was rethrown from a tap nothing awaits and ended as an uncaught error

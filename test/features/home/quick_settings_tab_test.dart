@@ -32,7 +32,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       final russian = await tester.runAsync(AppLocale.ru.build);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'luma_simple_interface': false});
       var sheetsOpened = 0;
       var quickOpened = 0;
       var profilesOpened = 0;
@@ -102,7 +102,12 @@ void main() {
         final name = find.text(profile.name);
         await tester.ensureVisible(name);
         await tester.pump();
-        await tester.tap(name);
+        expect(name, findsOneWidget);
+        final manage = find.text(russian.pages.profiles.openProfiles);
+        await tester.scrollUntilVisible(manage, 150, scrollable: find.byType(Scrollable).first);
+        await tester.pump();
+        expect(manage.hitTestable(), findsOneWidget);
+        await tester.tap(manage);
         expect(profilesOpened, 1);
       }
       expect(tester.takeException(), isNull);

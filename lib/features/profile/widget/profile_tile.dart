@@ -16,6 +16,7 @@ import 'package:hiddify/core/widget/adaptive_icon.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
 import 'package:hiddify/features/profile/details/profile_details_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_protection.dart';
@@ -416,6 +417,12 @@ class ProfileActionsMenu extends HookConsumerWidget {
     final lock = ref.watch(profileLockProvider(profile)).value ?? ProfileLock.open;
 
     final menuItems = [
+      if (profile case final RemoteProfileEntity remote when hasCompactSubscriptionCabinet(context))
+        AdaptiveMenuItem(
+          title: t.pages.profiles.cabinet.title,
+          leadingIcon: const Icon(Icons.receipt_long_rounded),
+          onTap: () => showSubscriptionCabinet(context, profile: remote),
+        ),
       AdaptiveMenuItem(
         title: profile.pinned ? t.common.unpin : t.common.pin,
         leadingIcon: Icon(profile.pinned ? Icons.push_pin : Icons.push_pin_outlined),

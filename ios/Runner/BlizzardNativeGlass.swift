@@ -573,8 +573,13 @@ final class BlizzardNativeTabBarControl: UIView {
 
     func apply(state: BlizzardNativeTabBarState) {
         let selectionChanged = state.selectedIndex != self.state.selectedIndex
+        let geometryChanged = state.fontSize != self.state.fontSize
+            || state.rightToLeft != self.state.rightToLeft
+            || state.titles != self.state.titles
         let reduceMotion = state.reduceMotion || UIAccessibility.isReduceMotionEnabled
         let previousIndicator = indicator.layer.presentation()?.frame ?? indicator.frame
+        let previousRingCenter = inactiveRing.layer.presentation()?.position.x ?? inactiveRing.center.x
+        let previousIconCenters = buttons.map(\.visibleIconCenterX)
         self.state = state
         overrideUserInterfaceStyle = state.dark ? .dark : .light
 
@@ -590,15 +595,25 @@ final class BlizzardNativeTabBarControl: UIView {
             setNeedsLayout()
             layoutIfNeeded()
         }
-        guard selectionChanged || reduceMotion else { return }
+        guard selectionChanged || reduceMotion || geometryChanged else { return }
         indicator.layer.removeAnimation(forKey: BlizzardNativeDockMotion.key)
+        inactiveRing.layer.removeAnimation(forKey: BlizzardNativeDockMotion.key)
         buttons.forEach { $0.stopMotion() }
-        guard !reduceMotion, window != nil,
+        guard selectionChanged, !reduceMotion, !geometryChanged, window != nil,
               let motion = BlizzardNativeDockMotion(from: previousIndicator, to: indicator.frame, within: bounds)
         else { return }
         let start = CACurrentMediaTime()
         motion.animate(indicator.layer, start: start)
-        buttons.forEach { $0.animateInk(motion, start: start) }
+        motion.slide(inactiveRing.layer, from: previousRingCenter, start: start)
+        for (index, button) in buttons.enumerated() {
+            button.animateInk(motion, fromIconCenter: previousIconCenters[index], start: start)
+        }
+        let selected = state.selectedIndex
+        let neighbor = 1 - selected
+        buttons[selected].revealTitle(
+            motion, fromIconCenter: previousIconCenters[selected], beside: buttons[neighbor],
+            fromNeighborCenter: previousIconCenters[neighbor], start: start
+        )
     }
 
     @objc private func selectDestination(_ button: UIButton) {
@@ -622,9 +637,13 @@ private final class BlizzardNativeDockIndicator: UIView {
 
 private struct BlizzardNativeDockMotion {
     static let key = "dockSelection"
+    static let titleSlideKey = "dockTitlePosition"
     private static let duration: CFTimeInterval = 0.36
     private static let stretchedAt = 0.32
     private static let settleOvershoot: CGFloat = 3
+    private static let firstSlideControlX: Float = 0.42
+    private static let secondSlideControlX: Float = 0.58
+    private static let titleClearance: CGFloat = 8
 
     private let frames: [CGRect]
 
@@ -644,16 +663,75 @@ private struct BlizzardNativeDockMotion {
         transition.animations = [position, width]
         transition.duration = Self.duration
         transition.beginTime = layer.convertTime(start, from: nil)
+        transition.fillMode = .backwards
         layer.add(transition, forKey: Self.key)
     }
 
-    func revealTitle(_ layer: CALayer, start: CFTimeInterval) {
+    func revealTitle(
+        _ layer: CALayer, iconOffset: CGFloat, neighbor: CGRect, neighborOffset: CGFloat, start: CFTimeInterval
+    ) {
+        slide(layer, from: layer.position.x + iconOffset, start: start, key: Self.titleSlideKey)
+        let title = layer.frame
+        let endGap: CGFloat
+        let startGap: CGFloat
+        if neighbor.midX > title.midX {
+            endGap = neighbor.minX - title.maxX
+            startGap = endGap + neighborOffset - iconOffset
+        } else {
+            endGap = title.minX - neighbor.maxX
+            startGap = endGap + iconOffset - neighborOffset
+        }
+        // Both icons and the title travel on the same curve. Keep the title
+        // transparent until the space between the moving edges is wide enough.
+        let revealAt = max(Self.stretchedAt, Self.clearanceTime(from: startGap, to: endGap))
+        let opaqueAt = max(0.94, revealAt + (1 - revealAt) * 0.75)
         let fade = CAKeyframeAnimation(keyPath: "opacity")
         fade.values = [0, 0, 1, 1]
-        fade.keyTimes = [0, NSNumber(value: Self.stretchedAt), 0.58, 1]
+        fade.keyTimes = [0, NSNumber(value: revealAt), NSNumber(value: opaqueAt), 1]
+        fade.timingFunctions = [
+            CAMediaTimingFunction(name: .linear),
+            CAMediaTimingFunction(name: .easeIn),
+            CAMediaTimingFunction(name: .linear),
+        ]
         fade.duration = Self.duration
         fade.beginTime = layer.convertTime(start, from: nil)
+        fade.fillMode = .backwards
         layer.add(fade, forKey: Self.key)
+    }
+
+    private static func clearanceTime(from startGap: CGFloat, to endGap: CGFloat) -> Double {
+        guard startGap < titleClearance, endGap > startGap else { return 0 }
+        let travelFraction = min(1, Double((titleClearance - startGap) / (endGap - startGap)))
+        // Invert the y component of the slide's cubic Bézier, then use x
+        // to convert the required travel fraction to elapsed time.
+        var lower = 0.0
+        var upper = 1.0
+        for _ in 0..<24 {
+            let t = (lower + upper) / 2
+            if t * t * (3 - 2 * t) < travelFraction {
+                lower = t
+            } else {
+                upper = t
+            }
+        }
+        let t = upper
+        let inverse = 1 - t
+        return 3 * inverse * inverse * t * Double(firstSlideControlX)
+            + 3 * inverse * t * t * Double(secondSlideControlX) + t * t * t
+    }
+
+    func slide(_ layer: CALayer, from previous: CGFloat, start: CFTimeInterval, key: String = Self.key) {
+        guard previous != layer.position.x else { return }
+        let animation = CABasicAnimation(keyPath: "position.x")
+        animation.fromValue = previous
+        animation.toValue = layer.position.x
+        animation.timingFunction = CAMediaTimingFunction(
+            controlPoints: Self.firstSlideControlX, 0, Self.secondSlideControlX, 1
+        )
+        animation.duration = Self.duration
+        animation.beginTime = layer.convertTime(start, from: nil)
+        animation.fillMode = .backwards
+        layer.add(animation, forKey: key)
     }
 
     private func keyframes(_ property: String, values: [CGFloat]) -> CAKeyframeAnimation {
@@ -686,6 +764,13 @@ private final class BlizzardNativeTabButton: UIButton {
         ceil(label.intrinsicContentSize.width) + Self.iconSize + Self.spacing + 2 * Self.horizontalPadding
     }
 
+    var visibleIconCenterX: CGFloat {
+        if let layer = icon.layer.presentation(), let dock = layer.superlayer?.superlayer {
+            return layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: dock).x
+        }
+        return frame.minX + icon.center.x
+    }
+
     init(symbol: String) {
         super.init(frame: .zero)
         isAccessibilityElement = true
@@ -713,12 +798,19 @@ private final class BlizzardNativeTabButton: UIButton {
 
     required init?(coder: NSCoder) { return nil }
 
+    private var hasConfiguredFont = false
+
     func update(title: String, fontSize: CGFloat, selected: Bool, rightToLeft: Bool) {
-        label.text = title
-        label.font = .systemFont(ofSize: fontSize, weight: .medium)
+        if label.text != title {
+            label.text = title
+            accessibilityLabel = title
+        }
+        if label.font.pointSize != fontSize || !hasConfiguredFont {
+            label.font = .systemFont(ofSize: fontSize, weight: .medium)
+            hasConfiguredFont = true
+        }
         self.rightToLeft = rightToLeft
         isSelected = selected
-        accessibilityLabel = title
         accessibilityTraits = selected ? [.button, .selected] : .button
         label.isHidden = !selected
     }
@@ -731,16 +823,31 @@ private final class BlizzardNativeTabButton: UIButton {
         CATransaction.commit()
     }
 
-    func animateInk(_ motion: BlizzardNativeDockMotion, start: CFTimeInterval) {
+    func animateInk(_ motion: BlizzardNativeDockMotion, fromIconCenter: CGFloat, start: CFTimeInterval) {
         motion.animate(inkMask, start: start, originX: frame.minX)
-        if isSelected {
-            motion.revealTitle(label.layer, start: start)
-        }
+        let startingIconX = fromIconCenter - frame.minX
+        motion.slide(icon.layer, from: startingIconX, start: start)
+        motion.slide(darkIcon.layer, from: startingIconX, start: start)
+    }
+
+    func revealTitle(
+        _ motion: BlizzardNativeDockMotion, fromIconCenter: CGFloat, beside neighbor: BlizzardNativeTabButton,
+        fromNeighborCenter: CGFloat, start: CFTimeInterval
+    ) {
+        let neighborIcon = neighbor.icon.frame.offsetBy(dx: neighbor.frame.minX - frame.minX, dy: 0)
+        motion.revealTitle(
+            label.layer, iconOffset: fromIconCenter - (frame.minX + icon.center.x),
+            neighbor: neighborIcon, neighborOffset: fromNeighborCenter - (neighbor.frame.minX + neighbor.icon.center.x),
+            start: start
+        )
     }
 
     func stopMotion() {
         inkMask.removeAnimation(forKey: BlizzardNativeDockMotion.key)
+        icon.layer.removeAnimation(forKey: BlizzardNativeDockMotion.key)
+        darkIcon.layer.removeAnimation(forKey: BlizzardNativeDockMotion.key)
         label.layer.removeAnimation(forKey: BlizzardNativeDockMotion.key)
+        label.layer.removeAnimation(forKey: BlizzardNativeDockMotion.titleSlideKey)
     }
 
     override var isHighlighted: Bool {
