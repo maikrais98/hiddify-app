@@ -188,7 +188,23 @@ final class BlizzardNativeDockTests: XCTestCase {
       }
       let label = try title(in: target)
       let fade = try XCTUnwrap(label.layer.animation(forKey: "dockSelection") as? CAKeyframeAnimation)
-      XCTAssertEqual(fade.keyTimes?[1], width.keyTimes?[1])
+      let stretch = try XCTUnwrap(width.keyTimes?[1].doubleValue)
+      let reveal = try XCTUnwrap(fade.keyTimes?[1].doubleValue)
+      XCTAssertEqual(stretch, 0.32, accuracy: 0.0001)
+      XCTAssertGreaterThanOrEqual(reveal, stretch)
+      XCTAssertLessThan(reveal, try XCTUnwrap(fade.keyTimes?[2].doubleValue))
+      // Wide labels may have to wait beyond the stretch. Sample the installed
+      // animations at first reveal, using the dock as the common coordinate space.
+      let neighbor = try XCTUnwrap(buttons.first { $0 !== target })
+      let icon = try XCTUnwrap(neighbor.subviews.compactMap { $0 as? UIImageView }.first)
+      let textX = try centerX(label, key: "dockTitlePosition", at: reveal, in: dock)
+      let iconX = try centerX(icon, key: "dockSelection", at: reveal, in: dock)
+      let gap = (selectedIndex == 1 ? textX - iconX : iconX - textX)
+        - Double(label.bounds.width + icon.bounds.width) / 2
+      XCTAssertGreaterThanOrEqual(gap, 8 - 0.01)
+      if reveal > stretch {
+        XCTAssertEqual(gap, 8, accuracy: 0.01, "Reveal as soon as the neighboring icon clears the title")
+      }
       XCTAssertEqual(fade.values?.compactMap { ($0 as? NSNumber)?.doubleValue }, [0, 0, 1, 1])
       XCTAssertTrue(buttons.allSatisfy { $0.layer.animationKeys()?.isEmpty ?? true })
       XCTAssertTrue(dock.hitTest(target.center, with: nil) === target)
@@ -206,6 +222,29 @@ final class BlizzardNativeDockTests: XCTestCase {
       XCTAssertNil(try title(in: button).layer.animation(forKey: "dockSelection"))
     }
     XCTAssertEqual(indicator.frame, buttons.first { $0.tag == 0 }?.frame)
+  }
+
+  private func centerX(_ view: UIView, key: String, at time: Double, in dock: UIView) throws -> Double {
+    let slide = try XCTUnwrap(view.layer.animation(forKey: key) as? CABasicAnimation)
+    let start = try XCTUnwrap(slide.fromValue as? NSNumber).doubleValue
+    let end = try XCTUnwrap(slide.toValue as? NSNumber).doubleValue
+    let curve = try XCTUnwrap(slide.timingFunction)
+    var first = [Float](repeating: 0, count: 2)
+    var second = first
+    curve.getControlPoint(at: 1, values: &first)
+    curve.getControlPoint(at: 2, values: &second)
+    func coordinate(_ axis: Int, _ t: Double) -> Double {
+      let u = 1 - t
+      return 3 * u * u * t * Double(first[axis]) + 3 * u * t * t * Double(second[axis]) + t * t * t
+    }
+    var low = 0.0
+    var high = 1.0
+    for _ in 0..<24 {
+      let mid = (low + high) / 2
+      if coordinate(0, mid) < time { low = mid } else { high = mid }
+    }
+    let origin = try XCTUnwrap(view.superview).convert(.zero as CGPoint, to: dock).x
+    return Double(origin) + start + (end - start) * coordinate(1, high)
   }
 
   private func indicator(in dock: UIView) throws -> UIView {
