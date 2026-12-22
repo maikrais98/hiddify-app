@@ -188,6 +188,38 @@ class _ScenePainter extends CustomPainter {
       canvas.drawCircle(p, 2.4, Paint()..color = BlizzardPalette.primary);
     }
     pin(end, design.accent);
+    if (size.width < 200 || size.height < 74) return;
+    final leftToRight = start.dx <= end.dx;
+    // Mark both ends outside the arc; avoid pretending we know a city from a flag.
+    void caption(Offset point, String code, bool left, Color color) {
+      if (!RegExp(r'^[A-Z]{2}$').hasMatch(code)) return;
+      final text = TextPainter(
+        text: TextSpan(
+          text: code,
+          style: TextStyle(
+            color: color,
+            fontFamily: '.SF Pro Text',
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            letterSpacing: .6,
+            height: 1.1,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = (point.dx + (left ? -text.width - 16 : 16)).clamp(8.0, size.width - text.width - 8);
+      final y = (point.dy - text.height - 5).clamp(4.0, size.height - text.height - 6);
+      final box = Rect.fromLTWH(x - 6, y - 4, text.width + 12, text.height + 8);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(box, const Radius.circular(7)),
+        Paint()..color = const Color(0xE603121A),
+      );
+      text.paint(canvas, Offset(x, y));
+      text.dispose();
+    }
+
+    caption(start, origin.country, leftToRight, BlizzardPalette.primary);
+    caption(end, destination!.country, !leftToRight, design.accent);
   }
 
   @override

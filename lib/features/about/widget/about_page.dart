@@ -17,8 +17,8 @@ import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/about/widget/build_versions.dart';
 import 'package:hiddify/features/app_update/notifier/app_update_notifier.dart';
 import 'package:hiddify/features/app_update/notifier/app_update_state.dart';
+import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
 import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
-import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -74,7 +74,7 @@ class AboutPage extends HookConsumerWidget {
           value: ref.watch(Preferences.autoCheckUpdates),
           onChanged: ref.read(Preferences.autoCheckUpdates.notifier).update,
         ),
-      if (PlatformUtils.isDesktop)
+      if (PlatformUtils.isDesktop && !PlatformUtils.usesIOSLayout)
         ListTile(
           title: Text(t.pages.about.openWorkingDir),
           trailing: const Icon(Icons.folder_open_rounded),
@@ -164,7 +164,7 @@ class AboutPage extends HookConsumerWidget {
             child: Row(
               mainAxisAlignment: aurora ? MainAxisAlignment.start : MainAxisAlignment.center,
               children: [
-                Assets.images.lumaMark.svg(width: aurora ? 36 : 64, height: aurora ? 36 : 64),
+                LumaMark(size: aurora ? 36 : 64),
                 const Gap(16),
                 Flexible(
                   child: Column(

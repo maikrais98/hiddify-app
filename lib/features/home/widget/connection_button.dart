@@ -514,7 +514,6 @@ class ConnectionButton extends HookConsumerWidget {
     final dialogs = ref.read(dialogNotifierProvider.notifier);
     if (ref.read(activeProfileProvider).value == null) {
       await dialogs.showNoActiveProfile();
-      ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile();
       return;
     }
     if (await dialogs.showExperimentalFeatureNotice()) {

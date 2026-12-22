@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
@@ -71,12 +72,27 @@ class OrbitOriginTile extends ConsumerWidget {
     final labels = ref.watch(translationsProvider).requireValue.pages.settings.general.design;
     final origin = ref.watch(orbitOriginProvider);
     final cities = ref.watch(orbitCitiesProvider).value;
+    final cityName = origin.label(context);
     return ListTile(
-      leading: const Icon(Icons.trip_origin_rounded),
-      title: compact ? Text('${labels.origin} · ${origin.label(context)}') : Text(labels.origin),
-      subtitle: compact ? null : Text(origin.label(context)),
+      leading: compact ? null : const Icon(Icons.trip_origin_rounded),
+      title: Text(
+        compact ? '${labels.origin} · $cityName' : labels.origin,
+        style: compact ? const TextStyle(fontSize: 15, fontWeight: FontWeight.w600) : null,
+      ),
+      subtitle: compact
+          ? Text(
+              labels.originHint,
+              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(cityName), Text(labels.originHint)],
+            ),
       dense: compact ? true : null,
       minTileHeight: compact ? 48 : null,
+      minVerticalPadding: compact ? 8 : null,
+      contentPadding: compact ? const EdgeInsetsDirectional.fromSTEB(12, 0, 8, 0) : null,
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: cities == null
           ? null
@@ -125,7 +141,10 @@ class OrbitOriginTile extends ConsumerWidget {
                   },
                 ),
               );
-              if (city != null && context.mounted) await ref.read(Preferences.orbitOrigin.notifier).update(city.id);
+              if (city != null && city.id != origin.id && context.mounted) {
+                await ref.read(Preferences.orbitOrigin.notifier).update(city.id);
+                if (context.mounted) ref.read(hapticServiceProvider.notifier).selectionClick();
+              }
             },
     );
   }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 class ProfilePathResolver {
   const ProfilePathResolver(this._workingDir);
@@ -15,7 +16,12 @@ class ProfilePathResolver {
 
   File tempFile(String fileName) => file("$fileName.tmp");
 
-  /// Where an update's new config is made ready before it takes the place of [file]; it ends in
-  /// `.tmp.json`, so the salvage of a broken database does not take it for a profile.
   File stagedFile(String fileName) => file("$fileName.new.tmp");
+
+  /// A download and a manual edit of the same profile may overlap. Each run
+  /// owns both files until cleanup. Database recovery skips both .tmp.json files.
+  (File input, File staged) updateFiles() {
+    final operation = const Uuid().v4();
+    return (tempFile(operation), stagedFile(operation));
+  }
 }

@@ -5,6 +5,7 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/data/profile_repository.dart';
@@ -106,10 +107,11 @@ class ProfileDetailsNotifier extends _$ProfileDetailsNotifier with AppLogger {
             final config = value.config.value ?? await _config;
             return (await _profilesRepo.offlineUpdate(value.profile, config.text).run()).match(
               (l) async {
+                final name = profileDisplayName(value.profile, fallback: t.common.profile);
                 await ref
                     .read(dialogNotifierProvider.notifier)
                     .showCustomAlertFromErr(
-                      t.presentError(l, action: t.pages.profiles.msg.update.failureNamed(name: value.profile.name)),
+                      t.presentError(l, action: t.pages.profiles.msg.update.failureNamed(name: name)),
                     );
                 return false;
               },

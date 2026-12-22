@@ -30,6 +30,7 @@ class ChainOptionsPage extends HookConsumerWidget {
     return BlizzardPage(
       appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(t.pages.settings.chain.title)),
       body: ListView(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 16),
         children: [
           const ChainTimeline(level: ChainTimelineLevel.app),
           ChainTimeline(
@@ -64,7 +65,7 @@ class ChainOptionsPage extends HookConsumerWidget {
                         icon: Icons.dns_rounded,
                         presentValue: (value) => value.isEmpty ? t.common.auto : value,
                       ),
-                      const PsiphonKeepServerTile(),
+                      const PsiphonKeepServerTile(descriptionBelow: true),
                     ],
                     ChainMode.warp => [WarpHopOptions(ConfigOptions.extraSecurityWarp)],
                     ChainMode.profile => [
@@ -100,7 +101,7 @@ class ChainOptionsPage extends HookConsumerWidget {
               ),
               // for a Psiphon of the profile: shown here while no chain hop is Psiphon, which
               // shows it in its own options
-              if (!psiphonHop) const PsiphonKeepServerTile(),
+              if (!psiphonHop) const PsiphonKeepServerTile(descriptionBelow: true),
             ],
           ),
           ChainTimeline(
@@ -151,7 +152,7 @@ class ChainOptionsPage extends HookConsumerWidget {
                         value: ref.watch(ConfigOptions.unblockerPsiphonBeastMode),
                         onChanged: ref.read(ConfigOptions.unblockerPsiphonBeastMode.notifier).update,
                       ),
-                      const PsiphonKeepServerTile(),
+                      const PsiphonKeepServerTile(descriptionBelow: true),
                     ],
                     ChainMode.warp => [WarpHopOptions(ConfigOptions.unblockerWarp)],
                     ChainMode.profile => [

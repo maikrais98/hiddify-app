@@ -1,6 +1,7 @@
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
@@ -8,6 +9,7 @@ import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_system_symbol.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
@@ -51,34 +53,10 @@ class SettingsPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final resettingTunnel = ref.watch(resetTunnelNotifierProvider).isLoading;
-    // final scrollController = useScrollController();
-
-    // useMemoized(
-    //   () {
-    //     if (section != null) {
-    //       WidgetsBinding.instance.addPostFrameCallback(
-    //         (_) {
-    //           final box = section!.key.currentContext?.findRenderObject() as RenderBox?;
-
-    //           final offset = box?.localToGlobal(Offset.zero);
-    //           if (offset == null) return;
-    //           final height = scrollController.offset + offset.dy - MediaQueryData.fromView(View.of(context)).padding.top - kToolbarHeight;
-    //           scrollController.animateTo(
-    //             height,
-    //             duration: const Duration(milliseconds: 500),
-    //             curve: Curves.decelerate,
-    //           );
-    //         },
-    //       );
-    //     }
-    //   },
-    // );
-
     final aurora = BlizzardPresentation.isActive(context);
     final compact = Breakpoint(context).isMobile();
     final appRows = <Widget>[
       if (DesignPicker.supported(context)) const InterfaceModeTile(),
-      if (!aurora && DesignPicker.supported(context)) DesignPicker(onOpen: () => showInterfaceModes(context, ref)),
       SettingsSection(
         title: t.pages.settings.general.title,
         icon: Icons.layers_rounded,
@@ -105,14 +83,14 @@ class SettingsPage extends HookConsumerWidget {
         ),
     ];
     final connectionRows = <Widget>[
-      const ChainSection(),
-      const KillSwitchSection(),
       SettingsSection(
         title: t.pages.settings.autoSelect.title,
         icon: Icons.auto_awesome_rounded,
         subtitle: Text(ref.watch(ConfigOptions.defaultProxy).present(t)),
         namedLocation: context.namedLocation('autoSelect'),
       ),
+      const ChainSection(),
+      const KillSwitchSection(),
       SettingsSection(
         title: t.pages.settings.routing.title,
         icon: Icons.route_rounded,
@@ -197,65 +175,8 @@ class SettingsPage extends HookConsumerWidget {
           ...blizzardToolbarActions(context, [
             BlizzardMenuAnchor(
               menuChildren: <Widget>[
-                SubmenuButton(
-                  menuChildren: <Widget>[
-                    MenuItemButton(
-                      onPressed: () async => await ref
-                          .read(dialogNotifierProvider.notifier)
-                          .showConfirmation(
-                            title: t.common.msg.import.confirm,
-                            message: t.dialogs.confirmation.settings.import.msg,
-                          )
-                          .then((shouldImport) async {
-                            if (shouldImport) {
-                              await ref.read(configOptionNotifierProvider.notifier).importFromClipboard();
-                            }
-                          }),
-                      child: Text(t.pages.settings.options.import.clipboard),
-                    ),
-                    MenuItemButton(
-                      onPressed: () async => await ref
-                          .read(dialogNotifierProvider.notifier)
-                          .showConfirmation(
-                            title: t.common.msg.import.confirm,
-                            message: t.dialogs.confirmation.settings.import.msg,
-                          )
-                          .then((shouldImport) async {
-                            if (shouldImport) {
-                              await ref.read(configOptionNotifierProvider.notifier).importFromJsonFile();
-                            }
-                          }),
-                      child: Text(t.pages.settings.options.import.file),
-                    ),
-                  ],
-                  child: Text(t.common.import),
-                ),
-                SubmenuButton(
-                  menuChildren: <Widget>[
-                    MenuItemButton(
-                      onPressed: () async =>
-                          await ref.read(configOptionNotifierProvider.notifier).exportJsonClipboard(),
-                      child: Text(t.pages.settings.options.export.anonymousToClipboard),
-                    ),
-                    MenuItemButton(
-                      onPressed: () async => await ref.read(configOptionNotifierProvider.notifier).exportJsonFile(),
-                      child: Text(t.pages.settings.options.export.anonymousToFile),
-                    ),
-                    const PopupMenuDivider(),
-                    MenuItemButton(
-                      onPressed: () async => await ref
-                          .read(configOptionNotifierProvider.notifier)
-                          .exportJsonClipboard(excludePrivate: false),
-                      child: Text(t.pages.settings.options.export.allToClipboard),
-                    ),
-                    MenuItemButton(
-                      onPressed: () async =>
-                          await ref.read(configOptionNotifierProvider.notifier).exportJsonFile(excludePrivate: false),
-                      child: Text(t.pages.settings.options.export.allToFile),
-                    ),
-                  ],
-                  child: Text(t.common.export),
-                ),
+                MenuItemButton(onPressed: () => _showImportOptions(context, ref, t), child: Text(t.common.import)),
+                MenuItemButton(onPressed: () => _showExportOptions(context, ref, t), child: Text(t.common.export)),
                 const PopupMenuDivider(),
                 MenuItemButton(
                   child: Text(t.pages.settings.options.reset),
@@ -285,20 +206,18 @@ class SettingsPage extends HookConsumerWidget {
           : ListView(
               padding: const EdgeInsets.all(BlizzardMetrics.screenMargin),
               children: [
-                DesignPicker(featured: true, onOpen: () => showInterfaceModes(context, ref)),
-                const Gap(16),
                 BlizzardSettingsGroup(
                   groupKey: const ValueKey('settings_app'),
                   title: t.pages.settings.groups.app,
                   children: appRows,
                 ),
-                const Gap(16),
+                const Gap(24),
                 BlizzardSettingsGroup(
                   groupKey: const ValueKey('settings_connection'),
                   title: t.pages.settings.groups.connection,
                   children: connectionRows,
                 ),
-                const Gap(16),
+                const Gap(24),
                 BlizzardSettingsGroup(
                   groupKey: const ValueKey('settings_diagnostics'),
                   title: t.pages.settings.groups.diagnostics,
@@ -314,7 +233,95 @@ class SettingsPage extends HookConsumerWidget {
             ),
     );
   }
+
+  Future<void> _showImportOptions(BuildContext context, WidgetRef ref, Translations t) async {
+    final labels = t.pages.settings.options.import;
+    final selected = await _showOptions(
+      context,
+      title: t.common.import,
+      options: [
+        (label: labels.clipboard, icon: Icons.content_paste_rounded, value: _ImportSource.clipboard),
+        (label: labels.file, icon: Icons.file_open_outlined, value: _ImportSource.file),
+      ],
+    );
+    if (selected == null || !context.mounted) return;
+    final confirmed = await ref
+        .read(dialogNotifierProvider.notifier)
+        .showConfirmation(title: t.common.msg.import.confirm, message: t.dialogs.confirmation.settings.import.msg);
+    if (!confirmed || !context.mounted) return;
+    final notifier = ref.read(configOptionNotifierProvider.notifier);
+    switch (selected) {
+      case _ImportSource.clipboard:
+        await notifier.importFromClipboard();
+      case _ImportSource.file:
+        await notifier.importFromJsonFile();
+    }
+  }
+
+  Future<void> _showExportOptions(BuildContext context, WidgetRef ref, Translations t) async {
+    final labels = t.pages.settings.options.export;
+    final selected = await _showOptions(
+      context,
+      title: t.common.export,
+      dividerBefore: 2,
+      options: [
+        (
+          label: labels.anonymousToClipboard,
+          icon: Icons.content_copy_rounded,
+          value: (file: false, excludePrivate: true),
+        ),
+        (label: labels.anonymousToFile, icon: Icons.file_download_outlined, value: (file: true, excludePrivate: true)),
+        (label: labels.allToClipboard, icon: Icons.content_copy_rounded, value: (file: false, excludePrivate: false)),
+        (label: labels.allToFile, icon: Icons.file_download_outlined, value: (file: true, excludePrivate: false)),
+      ],
+    );
+    if (selected == null || !context.mounted) return;
+    final notifier = ref.read(configOptionNotifierProvider.notifier);
+    if (selected.file) {
+      await notifier.exportJsonFile(excludePrivate: selected.excludePrivate);
+    } else {
+      await notifier.exportJsonClipboard(excludePrivate: selected.excludePrivate);
+    }
+  }
+
+  Future<T?> _showOptions<T>(
+    BuildContext context, {
+    required String title,
+    required List<({String label, IconData icon, T value})> options,
+    int? dividerBefore,
+  }) => showBlizzardSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    constraints: BottomSheetConst.boxConstraints,
+    builder: (sheetContext) => SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: BlizzardSpacing.s8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Semantics(header: true, child: Text(title, style: Theme.of(sheetContext).textTheme.titleLarge)),
+              trailing: const CloseButton(),
+            ),
+            for (final (index, option) in options.indexed) ...[
+              if (index == dividerBefore) const Divider(),
+              ListTile(
+                leading: Icon(option.icon),
+                title: Text(option.label),
+                onTap: () => Navigator.of(sheetContext).pop(option.value),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }
+
+enum _ImportSource { clipboard, file }
 
 /// The Chain entry. Chain wraps the main profile, so its page stays closed until there is one
 /// (see the redirect in routing_config_notifier.dart). The entry is listed anyway, so a new
@@ -368,7 +375,7 @@ class SettingsSection extends HookConsumerWidget {
       leading: BlizzardSystemSymbol(icon: icon),
       title: Text(title),
       subtitle: subtitle,
-      trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
+      trailing: trailing ?? Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
       onTap: onTap ?? () => context.go(namedLocation!),
     );
   }

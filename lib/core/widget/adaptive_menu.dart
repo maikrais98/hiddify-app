@@ -5,6 +5,8 @@ import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -121,6 +123,7 @@ class AdaptiveMenuItem<T> {
     this.leadingIcon,
     this.trailingIcon,
     this.divider = false,
+    this.destructive = false,
     this.onTap,
     this.isSelected,
     this.subItems,
@@ -133,12 +136,13 @@ class AdaptiveMenuItem<T> {
   final Widget? leadingIcon;
   final Widget? trailingIcon;
   final bool divider;
+  final bool destructive;
   final T Function()? onTap;
   final bool? isSelected;
   final List<AdaptiveMenuItem>? subItems;
 
-  (String, String?, Widget?, Widget?, bool, T Function()?, bool?, List<AdaptiveMenuItem<dynamic>>?) _equality() =>
-      (title, subtitle, leadingIcon, trailingIcon, divider, onTap, isSelected, subItems);
+  (String, String?, Widget?, Widget?, bool, bool, T Function()?, bool?, List<AdaptiveMenuItem<dynamic>>?) _equality() =>
+      (title, subtitle, leadingIcon, trailingIcon, divider, destructive, onTap, isSelected, subItems);
 
   @override
   bool operator ==(covariant AdaptiveMenuItem other) {
@@ -151,9 +155,73 @@ class AdaptiveMenuItem<T> {
 }
 
 class AdaptiveMenu extends HookConsumerWidget {
-  const AdaptiveMenu({super.key, required this.items, required this.builder, required this.child});
+  const AdaptiveMenu({super.key, required this.items, required this.builder, required this.child, this.sheetTitle});
 
   final Iterable<AdaptiveMenuItem> items;
+
+  /// Opts flat menus into a full-width action sheet on compact iOS.
+  final String? sheetTitle;
+
+  Future<void> _showActions(BuildContext owner, String title) async {
+    final actions = items.toList(growable: false);
+    ModalRoute<Object?>? route;
+    final selected = await showBlizzardSheet<int>(
+      context: owner,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        route = ModalRoute.of(context);
+        final theme = Theme.of(context);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(header: true, child: Text(title, style: theme.textTheme.titleLarge)),
+                  ),
+                  const BlizzardSheetCloseButton(),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Material(
+                color: theme.colorScheme.surfaceContainer,
+                clipBehavior: Clip.antiAlias,
+                borderRadius: BorderRadius.circular(18),
+                child: Column(
+                  children: [
+                    for (final (i, item) in actions.indexed) ...[
+                      if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+                      ListTile(
+                        textColor: item.destructive ? theme.colorScheme.error : null,
+                        iconColor: item.destructive ? theme.colorScheme.error : null,
+                        leading: item.leadingIcon,
+                        title: Text(item.title),
+                        subtitle: item.subtitle == null ? null : Text(item.subtitle!),
+                        trailing: item.isSelected == true ? const Icon(Icons.check_rounded) : item.trailingIcon,
+                        selected: item.isSelected == true,
+                        enabled: item.onTap != null,
+                        onTap: item.onTap == null ? null : () => Navigator.of(context).pop(i),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (selected == null) return;
+    // Let the outgoing sheet leave the overlay before the next route opens.
+    await route?.completed;
+    if (owner.mounted) actions[selected].onTap?.call();
+  }
+
   final AdaptiveMenuBuilder builder;
   final Widget? child;
 
@@ -224,6 +292,9 @@ class AdaptiveMenu extends HookConsumerWidget {
     // the menu opens, once it has been laid out.
     final systemBars = useState(const <DisplayFeature>[]);
 
+    if (surfaced && sheetTitle != null && items.every((item) => item.subItems == null)) {
+      return builder(context, () => _showActions(context, sheetTitle!), child);
+    }
     final menuItems = buildMenuItems(items);
     final menu = BlizzardMenuAnchor(
       builder: (context, controller, child) => builder(context, () {

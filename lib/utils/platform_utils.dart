@@ -20,6 +20,10 @@ abstract class PlatformUtils {
 
   static bool get isIOS => !kIsWeb && Platform.isIOS;
 
+  /// Platform for presentation only. Keep service and permission checks on
+  /// the actual operating system even when Flutter previews another layout.
+  static bool get usesIOSLayout => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
   static bool get isAndroid => !kIsWeb && Platform.isAndroid;
 
   /// The phone opens into a tablet: its unfolded screen is still one hand holds, so the

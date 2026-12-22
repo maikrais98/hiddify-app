@@ -1,10 +1,16 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hiddify/core/localization/fallback_localizations.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/widget/adaptive_menu.dart';
+import 'package:hiddify/features/connection/model/connection_status.dart';
+import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/data/profile_parser.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/proxy/keep_top/keep_tags_dialog.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top_widgets.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
@@ -14,6 +20,7 @@ import 'package:hiddify/hiddifycore/generated/google/protobuf/timestamp.pb.dart'
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _override({Map<String, dynamic>? headers, UserOverride? userOverride}) =>
     jsonDecode(ProfileParser.profileOverride(populatedHeaders: headers, userOverride: userOverride))
@@ -48,6 +55,31 @@ class _Proxies extends ProxiesOverviewNotifier {
     tested.add(tags);
     return true;
   }
+}
+
+class _KeepTopRecorder extends KeepTopNotifier {
+  final choices = <(String, int)>[];
+
+  @override
+  Future<void> choose(ProfileEntity profile, int count, {KeepTopStep initialStep = KeepTopStep.overview}) {
+    choices.add((profile.id, count));
+    return Future.value();
+  }
+}
+
+class _PickerSession extends ConnectionNotifier {
+  @override
+  Stream<ConnectionStatus> build() => Stream.value(const Connected());
+}
+
+class _PickerProxies extends ProxiesOverviewNotifier {
+  @override
+  Stream<OutboundGroup?> build() => Stream.value(
+    OutboundGroup(
+      tag: 'select',
+      items: [OutboundInfo(tag: 'berlin', tagDisplay: 'Берлин', type: 'VLESS', urlTestDelay: 30, isSecure: true)],
+    ),
+  );
 }
 
 void main() {
@@ -406,6 +438,120 @@ void main() {
     expect(fasterOutsideRegions(proxies, []), 0);
     expect(fasterOutsideRegions([proxy('de1', country: 'DE'), ...proxies.skip(2)], ['de']), 0);
   });
+
+  testWidgets('the server menu opens keep top after the menu item is unmounted', (tester) async {
+    final t = AppLocale.en.buildSync();
+    final recorder = _KeepTopRecorder();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          translationsProvider.overrideWith((ref) => t),
+          activeProfileProvider.overrideWith(() => _Profile(_profile())),
+          profileProxyCountProvider('id').overrideWith((ref) => Future.value(60)),
+          keepTopNotifierProvider.overrideWith(() => recorder),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: BlizzardMenuAnchor(
+              menuChildren: const [KeepTopAction(inMenu: true)],
+              builder: (_, controller, _) => TextButton(onPressed: controller.open, child: const Text('Open menu')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.dialogs.keepTop.howMany));
+    await tester.pumpAndSettle();
+
+    expect(find.text(t.dialogs.keepTop.howMany), findsNothing);
+    expect(recorder.choices, [('id', 60)]);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (width, scale) in [(390.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('the Russian manual picker selects and confirms at $width pt and $scale×', (tester) async {
+      tester.view.physicalSize = Size(width, width == 320 ? 568 : 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final t = (await tester.runAsync(AppLocale.ru.build))!;
+      final profile = _profile();
+      final container = ProviderContainer(
+        overrides: [
+          translationsProvider.overrideWith((ref) => t),
+          activeProfileProvider.overrideWith(() => _Profile(profile)),
+          connectionNotifierProvider.overrideWith(_PickerSession.new),
+          proxiesOverviewNotifierProvider.overrideWith(_PickerProxies.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(sharedPreferencesProvider.future);
+      List<String>? picked;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('ru'),
+            supportedLocales: const [Locale('ru')],
+            localizationsDelegates: appLocalizationsDelegates,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    picked = await showDialog<List<String>>(
+                      context: context,
+                      builder: (_) => KeepTagsDialog(
+                        profile: profile,
+                        proxies: const [(tag: 'berlin', type: 'vless', transport: 'tcp')],
+                      ),
+                    );
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final search = find.byType(TextField);
+      final scroll = find.descendant(
+        of: find.byKey(const ValueKey('keep_tags_scroll')),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tester.scrollUntilVisible(search, 100, scrollable: scroll);
+      await tester.enterText(search, 'berlin');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('berlin'));
+      await tester.scrollUntilVisible(row.hitTestable(), 64, scrollable: scroll);
+      await tester.pumpAndSettle();
+      expect(row.hitTestable(), findsOneWidget);
+      await tester.tap(row.hitTestable());
+      await tester.pumpAndSettle();
+      tester.state<ScrollableState>(scroll).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(search, 100, scrollable: scroll);
+      expect(tester.widget<TextField>(search).controller!.text, 'berlin');
+      final confirm = find.text(t.dialogs.keepTags.run(n: 1));
+      expect(confirm.hitTestable(), findsOneWidget);
+      await tester.tap(confirm.hitTestable());
+      await tester.pumpAndSettle();
+      expect(picked, ['berlin']);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('with protocols and transports kept, the footer counts only the proxies of them', (tester) async {
     await tester.pumpWidget(

@@ -6,6 +6,9 @@ TLS from a captive Wi-Fi from a network where only DNS gets out. It is reached f
 page (`LeakTestPage`, the "Check the network" card shown while disconnected), route `networkCheck`
 (`/home/network-check`).
 
+The introduction appears before the first report. The start action stays above the results,
+and the VPN must be disconnected before the test can run.
+
 ## Files
 
 | File | What it holds |

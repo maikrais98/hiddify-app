@@ -335,7 +335,6 @@ class LogFilterBar extends ConsumerWidget {
         allLabel: t.common.all,
         onSelected: onCategory,
       ),
-      const SizedBox(width: 6),
       _DropdownChip<Level>(
         label: t.pages.logs.level,
         value: minLevel,
@@ -345,7 +344,7 @@ class LogFilterBar extends ConsumerWidget {
         // already selects everything.
         onSelected: (value) => onLevel(value!),
       ),
-      if (showCoreLevel) ...[const SizedBox(width: 6), const _CoreLevelChip()],
+      if (showCoreLevel) const _CoreLevelChip(),
     ];
 
     // A window narrower than the breakpoint reaches this size a frame before
@@ -357,13 +356,20 @@ class LogFilterBar extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: search == null
-          ? Row(children: chips)
+          ? Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final chip in chips)
+                  if (chip is! SizedBox) chip,
+              ],
+            )
           : oneRow
           ? Row(
+              spacing: 6,
               children: [
                 Expanded(child: _search(theme, t)),
-                const SizedBox(width: 8),
-                if (action case final action?) ...[action, const SizedBox(width: 8)],
+                if (action case final action?) action,
                 ...chips,
               ],
             )
@@ -374,13 +380,11 @@ class LogFilterBar extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
                   runSpacing: 6,
                   children: [
-                    if (action case final action?) ...[action, const SizedBox(width: 6)],
-                    if (showCoreLevel && BlizzardPresentation.isActive(context)) ...[
-                      const _BufferChip(),
-                      const SizedBox(width: 6),
-                    ],
+                    if (action case final action?) action,
+                    if (showCoreLevel && BlizzardPresentation.isActive(context)) const _BufferChip(),
                     ...chips,
                   ],
                 ),

@@ -9,9 +9,9 @@ class ChainTimelineArrow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 12,
-      margin: const EdgeInsetsDirectional.only(start: 8.5),
+      margin: const EdgeInsetsDirectional.only(start: 17),
       child: CustomPaint(
-        painter: _ChainTimeLineArrowPainter(showArrow: showArrow, color: Theme.of(context).colorScheme.onSurface),
+        painter: _ChainTimeLineArrowPainter(showArrow: showArrow, color: Theme.of(context).colorScheme.outline),
       ),
     );
   }
@@ -52,6 +52,6 @@ class _ChainTimeLineArrowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ChainTimeLineArrowPainter oldDelegate) {
-    return oldDelegate.showArrow != showArrow;
+    return oldDelegate.showArrow != showArrow || oldDelegate.color != color;
   }
 }

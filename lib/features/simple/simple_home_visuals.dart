@@ -104,6 +104,9 @@ class _HomeGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (look.showScene && !lens && !panel) {
+      return BlizzardGlass(active: true, radius: radius, child: child);
+    }
     final shape = BorderRadius.circular(radius);
     final blur = lens ? BlizzardGlassMetrics.connectionBlur : BlizzardGlassMetrics.blur;
     final border = lens && look.showScene ? Colors.white.withValues(alpha: .36) : look.edge;
@@ -192,7 +195,7 @@ class _HomeHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
       child: Row(
         children: [
-          ExcludeSemantics(child: Assets.images.lumaMark.svg(width: 26, height: 26)),
+          const ExcludeSemantics(child: LumaMark(size: 26)),
           const SizedBox(width: 7),
           Expanded(
             child: SimpleLabel(
@@ -221,7 +224,7 @@ class _HomeStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.headlineLarge?.copyWith(
-      fontSize: _fontSize,
+      fontSize: MediaQuery.textScalerOf(context).scale(16) > 21 ? 28 : _fontSize,
       fontWeight: FontWeight.w600,
       height: 1.08,
       letterSpacing: -1.5,
@@ -363,6 +366,7 @@ class _HomeRow extends StatelessWidget {
     required this.look,
     required this.icon,
     required this.caption,
+    required this.showCaption,
     required this.value,
     required this.onTap,
     this.accessory,
@@ -371,6 +375,7 @@ class _HomeRow extends StatelessWidget {
   final _HomeAppearance look;
   final Widget icon;
   final String caption;
+  final bool showCaption;
   final String value;
   final VoidCallback? onTap;
   final Widget? accessory;
@@ -383,48 +388,54 @@ class _HomeRow extends StatelessWidget {
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 21;
     final detail = accessory;
     return MergeSemantics(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(15, 16, 15, 16),
-          child: Row(
-            children: [
-              ExcludeSemantics(
-                child: SizedBox(
-                  width: 34,
-                  child: IconTheme.merge(
-                    data: IconThemeData(color: look.accent),
-                    child: icon,
+      child: Semantics(
+        label: showCaption ? null : caption,
+        button: onTap != null,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 15, vertical: showCaption ? 16 : 12),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: SizedBox(
+                      width: 34,
+                      child: IconTheme.merge(
+                        data: IconThemeData(color: look.accent),
+                        child: icon,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(caption, style: secondary),
-                    const SizedBox(height: 3),
-                    Text(value, style: primary),
-                    if (detail != null && largeText) ...[const SizedBox(height: 4), detail],
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (showCaption) ...[Text(caption, style: secondary), const SizedBox(height: 3)],
+                        if (showCaption) Text(value, style: primary) else SimpleLabel(value, style: primary),
+                        if (detail != null && largeText) ...[const SizedBox(height: 4), detail],
+                      ],
+                    ),
+                  ),
+                  if (detail != null && !largeText) ...[
+                    const SizedBox(width: 8),
+                    ConstrainedBox(constraints: const BoxConstraints(maxWidth: 100), child: detail),
                   ],
-                ),
+                  if (onTap != null) ...[
+                    const SizedBox(width: 6),
+                    Icon(
+                      Directionality.of(context) == TextDirection.ltr
+                          ? Icons.chevron_right_rounded
+                          : Icons.chevron_left_rounded,
+                      size: 19,
+                      color: look.muted,
+                    ),
+                  ],
+                ],
               ),
-              if (detail != null && !largeText) ...[
-                const SizedBox(width: 8),
-                ConstrainedBox(constraints: const BoxConstraints(maxWidth: 100), child: detail),
-              ],
-              if (onTap != null) ...[
-                const SizedBox(width: 6),
-                Icon(
-                  Directionality.of(context) == TextDirection.ltr
-                      ? Icons.chevron_right_rounded
-                      : Icons.chevron_left_rounded,
-                  size: 19,
-                  color: look.muted,
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -465,7 +476,7 @@ class _HomeMessage extends StatelessWidget {
 
   final String title;
   final String detail;
-  final IconData icon;
+  final IconData? icon;
   final _HomeAppearance look;
   final double gap;
   final Widget primary;
@@ -494,8 +505,18 @@ class _HomeMessage extends StatelessWidget {
           ExcludeSemantics(
             child: Center(
               child: DecoratedBox(
-                decoration: BoxDecoration(shape: BoxShape.circle, color: look.panel),
-                child: SizedBox.square(dimension: 104, child: Icon(icon, size: 48, color: look.accent)),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: look.edge),
+                  gradient: RadialGradient(colors: [look.panel, look.background.withValues(alpha: .84)]),
+                  boxShadow: [BoxShadow(color: look.accent.withValues(alpha: .22), blurRadius: 44)],
+                ),
+                child: SizedBox.square(
+                  dimension: 108,
+                  child: Center(
+                    child: icon == null ? const LumaMark(size: 60) : Icon(icon, size: 48, color: look.accent),
+                  ),
+                ),
               ),
             ),
           ),

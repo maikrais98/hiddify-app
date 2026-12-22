@@ -43,10 +43,20 @@ class FilternetReportPage extends ConsumerWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 32),
             children: [
               Text(fn.intro, style: theme.textTheme.bodyMedium),
-              const Gap(8),
-              Text(fn.checks, style: theme.textTheme.bodyMedium),
-              const Gap(8),
-              Text(fn.privacy, style: theme.textTheme.bodySmall),
+              const Gap(12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.lock_outline_rounded, color: theme.colorScheme.primary, size: 18),
+                  const Gap(8),
+                  Expanded(
+                    child: Text(
+                      fn.privacy,
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
               const Gap(12),
               if (!disconnected) ...[_Notice(icon: Icons.vpn_lock_rounded, text: fn.disconnectFirst), const Gap(12)],
               Wrap(
@@ -111,7 +121,19 @@ class FilternetReportPage extends ConsumerWidget {
                 ),
                 FilternetIdle() => const SizedBox.shrink(),
               },
-              const Gap(24),
+              const Gap(16),
+              Card.filled(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  shape: const Border(),
+                  title: Text(fn.details),
+                  leading: const Icon(Icons.fact_check_outlined),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  children: [Text(fn.checks, style: theme.textTheme.bodyMedium)],
+                ),
+              ),
+              const Gap(12),
               Card.outlined(
                 margin: EdgeInsets.zero,
                 child: ListTile(

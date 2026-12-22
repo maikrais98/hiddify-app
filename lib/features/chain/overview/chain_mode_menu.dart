@@ -59,6 +59,6 @@ class ChainModeMenu extends HookConsumerWidget {
         ),
     ];
 
-    return AdaptiveMenu(builder: builder, items: menuItems, child: child);
+    return AdaptiveMenu(sheetTitle: type.present(t), builder: builder, items: menuItems, child: child);
   }
 }

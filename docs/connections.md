@@ -7,6 +7,9 @@ route test tells where a connection to a site would go, without opening it. All 
 (`v2/hcore/connections.go`, `route_probe.go`) and hiddify-sing-box
 ([route probe](../hiddify-core/hiddify-sing-box/docs/hiddify/features/route-probe.en.md)).
 
+Closing all connections requires a separate confirmation with the total count, even when
+the list is filtered. Cancel leaves the connections open.
+
 ## Files
 
 | File | What it holds |
@@ -21,7 +24,7 @@ On a phone the page is the route `connections` under `/home`, and the home page 
 while connected. Wider (desktop, TV) it is a branch of the side menu, `/connections`, between
 Profiles and Settings, and the home page has no button for it.
 
-While the service is running, Settings also opens Connections. On compact iOS with Aurora, the
+While the service is running, Settings also opens Connections. On compact iOS, the
 connection list and its inline route test use the same page presentation as other diagnostics.
 
 ## The list
@@ -40,6 +43,8 @@ connection list and its inline route test use the same page presentation as othe
   error.
 
 ## Program names
+
+The iOS layout hides the live process lookup switch. This is distinct from the optional process input in the route test, which lets the user supply a hypothetical source.
 
 `find-process` (off by default, not on iOS, which cannot tell) makes the core's route look up the
 program of each connection: a path on Windows, Linux and macOS, a package name on Android. It costs

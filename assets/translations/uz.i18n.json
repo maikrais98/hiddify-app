@@ -1032,14 +1032,6 @@
       "msg": "Siz ulanish sifatiga ta’sir qilishi va kutilmagan xatolarga olib kelishi mumkin bo‘lgan ba’zi tajribaviy funksiyalarni yoqdingiz. Bu sozlamalarni istalgan vaqt Sozlamalarda o‘zgartirishingiz yoki asliga qaytarishingiz mumkin.",
       "disable": "Qayta ko‘rsatilmasin"
     },
-    "noActiveProfile": {
-      "title": "Profilni tanlang",
-      "msg": "Boshlaymiz. VPN server ma’lumotlari bilan ulanish profilini qo‘shing.\n\nServeringiz yo‘qmi? Muammo emas. Quyidagi qo‘llanma uni bepul qanday sozlashni ko‘rsatadi.",
-      "helpBtn": {
-        "label": "Qanday qilishni ko‘rsating",
-        "url": "https://hiddify.com/manager/"
-      }
-    },
     "unknownDomainsWarning": {
       "title": "Avval bu havolani tekshiring",
       "cannotVerify": "Bu havola tasdiqlanmagan",

@@ -2,61 +2,77 @@ import 'dart:convert';
 
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
-import 'package:hiddify/features/profile/data/profile_parser.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 
-typedef CabinetStatsEntry = ({ProfileEntity profile, String title, String? keyName});
+typedef CabinetStatsEntry = ({ProfileEntity profile, String title, String listTitle, String? term});
 
+/// Keep the same service name on Home, in locations and in the cabinet.
+/// The active-profile stream can deliver a new row before the full list.
+CabinetStatsEntry? cabinetEntryFor(ProfileEntity? profile, List<ProfileEntity>? profiles, Translations t) {
+  if (profile == null) return null;
+  final entries = cabinetStatsEntries(profiles ?? const [], t);
+  return entries.where((entry) => entry.profile.id == profile.id).firstOrNull ??
+      cabinetStatsEntries([profile], t).single;
+}
+
+/// Aliases remain available in profile management. Only indistinguishable rows
+/// need a number here. Assign it before filtering, using the stored ID order.
 List<CabinetStatsEntry> cabinetStatsEntries(List<ProfileEntity> profiles, Translations t) {
-  final stats = t.pages.profiles.cabinet.stats;
-  final names = {
-    for (final profile in profiles)
-      profile.id: switch (profile) {
-        RemoteProfileEntity() => cabinetProfileName(profile),
-        LocalProfileEntity() => cabinetLocalProfileName(profile),
-      },
-  };
+  final now = DateTime.now();
+  final names = {for (final profile in profiles) profile.id: cabinetProfileName(profile)};
   final remoteNames = profiles.whereType<RemoteProfileEntity>().map((p) => names[p.id]?.toLowerCase()).toSet();
   final titles = <String, String>{};
-  final keyNames = <String, String>{};
-  final groups = <String, List<ProfileEntity>>{};
+  final terms = <String, String?>{};
+  final groups = <(String, String?), List<String>>{};
   for (final profile in profiles) {
     final name = names[profile.id];
     final title = switch (profile) {
       RemoteProfileEntity() =>
-        _providerTitle(profile) ??
+        providerProfileDisplayName(profile) ??
             _withoutDuplicateSuffix(name, remoteNames) ??
             t.pages.settings.general.interfaceMode.subscription,
-      LocalProfileEntity() => name ?? stats.localKey,
+      LocalProfileEntity() => name ?? t.pages.profiles.cabinet.stats.localKey,
     };
+    final term = simpleSubscriptionTerm(profile, t, now);
     titles[profile.id] = title;
-    if (name != null && name.toLowerCase() != title.toLowerCase()) keyNames[profile.id] = name;
-    (groups[title.toLowerCase()] ??= []).add(profile);
+    terms[profile.id] = term;
+    (groups[(title.toLowerCase(), term)] ??= []).add(profile.id);
   }
-  for (final group in groups.values) {
-    if (group.length == 1) continue;
-    final keyGroups = <String?, List<ProfileEntity>>{};
-    for (final profile in group) {
-      (keyGroups[keyNames[profile.id]?.toLowerCase()] ??= []).add(profile);
-    }
-    group.sort((a, b) => a.id.compareTo(b.id));
-    for (final (index, profile) in group.indexed) {
-      final label = keyNames[profile.id];
-      if (label == null || keyGroups[label.toLowerCase()]!.length > 1) {
-        keyNames[profile.id] = stats.keyNumber(number: '${index + 1}');
-      }
+  final used = groups.keys.toSet();
+  final numbered = <String, String>{};
+  for (final ids in groups.values) {
+    if (ids.length < 2) continue;
+    var number = 1;
+    for (final id in ids..sort()) {
+      String label;
+      do {
+        label = '${titles[id]} · ${number++}';
+      } while (!used.add((label.toLowerCase(), terms[id])));
+      numbered[id] = label;
     }
   }
   return [
-    for (final profile in profiles) (profile: profile, title: titles[profile.id]!, keyName: keyNames[profile.id]),
+    for (final profile in profiles)
+      (
+        profile: profile,
+        title: titles[profile.id]!,
+        listTitle: numbered[profile.id] ?? titles[profile.id]!,
+        term: terms[profile.id],
+      ),
   ];
 }
 
-String? _providerTitle(RemoteProfileEntity profile) {
-  final header = profile.populatedHeaders?['profile-title'];
-  if (header is! String) return null;
-  final title = header.startsWith('base64:') ? ProfileParser.decodeBase64Title(header.substring(7)) : header;
-  return cabinetProfileName(profile.copyWith(name: title));
+String? simpleSubscriptionTerm(ProfileEntity profile, Translations t, DateTime now) {
+  final data = cabinetStatsData(profile);
+  final cabinet = t.pages.profiles.cabinet;
+  final days = cabinetDaysLeft(data.expires, now);
+  return switch (data.statusAt(now)) {
+    SubscriptionCabinetStatus.expired => cabinet.expired,
+    SubscriptionCabinetStatus.exhausted => cabinet.exhausted,
+    _ when days != null => t.common.interval.day(n: days),
+    _ when data.noExpiry => cabinet.stats.perpetual,
+    _ => null,
+  };
 }
 
 final _numberedName = RegExp(r' \(\d+\)$');

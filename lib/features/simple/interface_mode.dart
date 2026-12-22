@@ -1,11 +1,14 @@
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/theme/theme_preferences.dart';
 import 'package:hiddify/core/utils/preferences_utils.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/home/orbit/orbit_city.dart';
 import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
 import 'package:hiddify/features/settings/widget/design_picker.dart';
@@ -81,9 +84,11 @@ class _AppearanceSheet extends ConsumerWidget {
     final names = [labels.aurora, labels.spectrum, labels.orbit];
 
     Future<void> choose(LumaDesign selected) async {
+      if (dark && selected == design) return;
       final appearance = ref.read(themePreferencesProvider.notifier);
       await ref.read(Preferences.design.notifier).update(selected);
       if (!dark) await appearance.changeThemeMode(AppThemeMode.dark);
+      if (context.mounted) ref.read(hapticServiceProvider.notifier).selectionClick();
     }
 
     Widget heading(String label) => Padding(
@@ -113,16 +118,19 @@ class _AppearanceSheet extends ConsumerWidget {
                             style: const TextStyle(fontSize: 28, letterSpacing: -.8, fontWeight: FontWeight.w600),
                           ),
                         ),
-                        IconButton.outlined(
-                          tooltip: t.common.close,
-                          style: IconButton.styleFrom(
-                            shape: const CircleBorder(),
-                            minimumSize: const Size.square(44),
-                            side: BorderSide(color: subtle.withValues(alpha: .4)),
+                        if (BlizzardPresentation.isActive(context))
+                          const BlizzardSheetCloseButton()
+                        else
+                          IconButton.outlined(
+                            tooltip: t.common.close,
+                            style: IconButton.styleFrom(
+                              shape: const CircleBorder(),
+                              minimumSize: const Size.square(44),
+                              side: BorderSide(color: subtle.withValues(alpha: .4)),
+                            ),
+                            onPressed: close,
+                            icon: const Icon(Icons.close_rounded, size: 20),
                           ),
-                          onPressed: close,
-                          icon: const Icon(Icons.close_rounded, size: 20),
-                        ),
                       ],
                     ),
                   ),
@@ -136,6 +144,7 @@ class _AppearanceSheet extends ConsumerWidget {
                         Expanded(
                           child: _ThemeChoice(
                             design: item,
+                            compact: routeVisible && MediaQuery.sizeOf(context).height < 890,
                             name: names[item.index],
                             selected: dark && design == item,
                             onTap: () => choose(item),
@@ -143,6 +152,11 @@ class _AppearanceSheet extends ConsumerWidget {
                         ),
                     ],
                   ),
+                  if (routeVisible)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 10),
+                      child: Material(type: MaterialType.transparency, child: OrbitOriginTile(compact: true)),
+                    ),
                   AppIconPicker(accent: accent),
                   heading(text.title),
                   for (final value in [true, false])
@@ -158,7 +172,11 @@ class _AppearanceSheet extends ConsumerWidget {
                         child: InkWell(
                           key: ValueKey(value ? 'pick_simple' : 'pick_advanced'),
                           borderRadius: BorderRadius.circular(20),
-                          onTap: () => onMode(value),
+                          onTap: () {
+                            if (simple == value) return;
+                            onMode(value);
+                            ref.read(hapticServiceProvider.notifier).selectionClick();
+                          },
                           child: Padding(
                             padding: EdgeInsets.symmetric(vertical: routeVisible ? 8 : 12, horizontal: 14),
                             child: Row(
@@ -186,8 +204,6 @@ class _AppearanceSheet extends ConsumerWidget {
                         ),
                       ),
                     ),
-                  if (routeVisible)
-                    const Material(type: MaterialType.transparency, child: OrbitOriginTile(compact: true)),
                 ],
               ),
             ),
@@ -217,8 +233,15 @@ class _AppearanceSheet extends ConsumerWidget {
 }
 
 class _ThemeChoice extends StatelessWidget {
-  const _ThemeChoice({required this.design, required this.name, required this.selected, required this.onTap});
+  const _ThemeChoice({
+    required this.design,
+    required this.compact,
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
   final LumaDesign design;
+  final bool compact;
   final String name;
   final bool selected;
   final VoidCallback onTap;
@@ -238,7 +261,7 @@ class _ThemeChoice extends StatelessWidget {
             ExcludeSemantics(
               child: Container(
                 width: 85,
-                height: 142,
+                height: compact ? 112 : 142,
                 clipBehavior: Clip.antiAlias,
                 foregroundDecoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(15),
@@ -250,7 +273,7 @@ class _ThemeChoice extends StatelessWidget {
                   children: [
                     Positioned.fill(child: Image.asset(design.art, cacheWidth: 256, fit: BoxFit.cover)),
                     Positioned(
-                      top: 16,
+                      top: compact ? 10 : 16,
                       child: Column(
                         children: [_Line(24, accent), const SizedBox(height: 4), const _Line(40, Colors.white)],
                       ),
@@ -267,7 +290,7 @@ class _ThemeChoice extends StatelessWidget {
                       ),
                     ),
                     Positioned(
-                      bottom: 10,
+                      bottom: compact ? 6 : 10,
                       left: 7,
                       right: 7,
                       child: Container(

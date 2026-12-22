@@ -21,7 +21,7 @@ class BlizzardBackdrop extends StatelessWidget {
             ? const SizedBox.shrink()
             : BlizzardEligibility.designOf(context) == LumaDesign.aurora
             ? BlizzardScene(preset: preset)
-            : ColoredBox(color: BlizzardEligibility.designOf(context).background),
+            : _ThemeBackdrop(design: BlizzardEligibility.designOf(context)),
       ),
       if (BlizzardPresentation.isActive(context) && BlizzardEligibility.designOf(context) == LumaDesign.aurora)
         Positioned.fill(
@@ -71,6 +71,48 @@ class _BlizzardDim extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _ThemeBackdrop extends StatelessWidget {
+  const _ThemeBackdrop({required this.design});
+  final LumaDesign design;
+  @override
+  Widget build(BuildContext context) {
+    if (BlizzardEnvironment.opaqueOf(context)) return ColoredBox(color: design.background);
+    // Paint the legibility layer on top of the art, even when shaders are disabled.
+    return ExcludeSemantics(
+      child: ColoredBox(
+        color: design.background,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            height: 330,
+            width: double.infinity,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    design.background.withValues(alpha: .68),
+                    design.background.withValues(alpha: .86),
+                    design.background,
+                  ],
+                  stops: const [0, .54, 1],
+                ),
+              ),
+              child: Image.asset(
+                design.art,
+                fit: BoxFit.cover,
+                alignment: design == LumaDesign.spectrum ? Alignment.center : Alignment.topCenter,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

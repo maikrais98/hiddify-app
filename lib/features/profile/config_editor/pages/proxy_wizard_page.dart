@@ -2,13 +2,19 @@ import 'dart:convert';
 
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
 import 'package:hiddify/features/profile/config_editor/model/field_docs.dart';
+import 'package:hiddify/features/profile/config_editor/widgets/editor_heading.dart';
 import 'package:hiddify/features/profile/config_editor/widgets/protocol_avatar.dart';
 import 'package:hiddify/features/profile/config_editor/widgets/schema_fields.dart';
 import 'package:hiddify/features/proxy/widget/insecure_proxy.dart';
@@ -87,6 +93,8 @@ class ProxyWizardPage extends HookConsumerWidget {
       _Step.review,
     ];
     final index = useState(0);
+    final form = useMemoized(GlobalKey<FormState>.new, [index.value]);
+    final warning = useMemoized(() => GlobalKey(), [index.value]);
     final step = steps[index.value.clamp(0, steps.length - 1)];
 
     final security = switch (draft['tls']) {
@@ -109,8 +117,18 @@ class ProxyWizardPage extends HookConsumerWidget {
     };
 
     void next() {
-      if (!stepValid()) {
+      final invalidFields = switch (step) {
+        _Step.basics || _Step.credentials => form.currentState?.validateGranularly(),
+        _ => null,
+      };
+      if (!stepValid() || (invalidFields?.isNotEmpty ?? false)) {
         showErrors.value = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final target = invalidFields?.firstOrNull?.context ?? warning.currentContext;
+          if (target != null && target.mounted) {
+            Scrollable.ensureVisible(target, alignment: 0.35);
+          }
+        });
         return;
       }
       showErrors.value = false;
@@ -123,6 +141,7 @@ class ProxyWizardPage extends HookConsumerWidget {
 
     List<PathSegment> at(List<String> names) => [for (final n in names) (name: n, variant: null)];
     final theme = Theme.of(context);
+    final aurora = BlizzardPresentation.isActive(context);
     final still = BlizzardEnvironment.reduceDecorationOf(context);
     final (title, subtitle) = switch (step) {
       _Step.basics => (w.basicsTitle, w.basicsSubtitle),
@@ -132,6 +151,7 @@ class ProxyWizardPage extends HookConsumerWidget {
       _Step.review => (w.reviewTitle, w.reviewSubtitle),
     };
 
+    final groupFields = aurora && (step == _Step.basics || step == _Step.credentials);
     final content = <Widget>[
       if (step == _Step.basics) ...[
         if (properties['tag'] case final tagNode?)
@@ -280,12 +300,8 @@ class ProxyWizardPage extends HookConsumerWidget {
 
     return BlizzardPage(
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(s.newItem(protocol: info.displayName)),
+        leading: blizzardToolbarLeading(context) ?? CloseButton(onPressed: () => Navigator.of(context).pop()),
+        title: aurora ? Text(info.displayName) : Text(s.newItem(protocol: info.displayName)),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(4),
           child: TweenAnimationBuilder<double>(
@@ -314,60 +330,96 @@ class ProxyWizardPage extends HookConsumerWidget {
                             child: child,
                           ),
                         ),
-                  child: ListView(
-                    key: ValueKey(step),
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                    children: [
-                      Row(
+                  child: Form(
+                    key: form,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ProtocolAvatar(type: type, label: info.displayName, size: 32),
-                          const Gap(10),
-                          Text(
-                            w.step(n: index.value + 1, total: steps.length),
-                            style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
+                          Row(
+                            children: [
+                              ProtocolAvatar(type: type, label: info.displayName, size: 32),
+                              const Gap(10),
+                              Flexible(
+                                child: Text(
+                                  w.step(n: index.value + 1, total: steps.length),
+                                  style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
+                                ),
+                              ),
+                            ],
                           ),
+                          const Gap(16),
+                          if (aurora)
+                            EditorHeading(title, subtitle: subtitle)
+                          else ...[
+                            Text(title, style: theme.textTheme.headlineSmall),
+                            const Gap(6),
+                            Text(
+                              subtitle,
+                              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                            ),
+                            const Gap(20),
+                          ],
+                          if (groupFields)
+                            SectionCard(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: BlizzardSpacing.s16,
+                                vertical: BlizzardSpacing.s8,
+                              ),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: content),
+                            )
+                          else
+                            ...content,
+                          if (showErrors.value && !stepValid()) ...[
+                            const Gap(12),
+                            Text(
+                              w.missing,
+                              key: warning,
+                              style: TextStyle(color: theme.colorScheme.error),
+                            ),
+                          ],
                         ],
                       ),
-                      const Gap(16),
-                      Text(title, style: theme.textTheme.headlineSmall),
-                      const Gap(6),
-                      Text(
-                        subtitle,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                      const Gap(20),
-                      ...content,
-                      if (showErrors.value && !stepValid()) ...[
-                        const Gap(12),
-                        Text(w.missing, style: TextStyle(color: theme.colorScheme.error)),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          Material(
-            color: theme.colorScheme.surfaceContainer,
-            child: SafeArea(
-              top: false,
+          SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: BlizzardGlass(
+              active: BlizzardPresentation.isActive(context),
+              radius: BlizzardRadii.sheet,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                child: Row(
-                  children: [
-                    if (index.value > 0)
-                      TextButton.icon(
-                        onPressed: () => index.value--,
-                        icon: const Icon(Icons.arrow_back_rounded),
-                        label: Text(w.back),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: index.value > 0 ? WrapAlignment.spaceBetween : WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (index.value > 0)
+                        TextButton.icon(
+                          onPressed: () {
+                            showErrors.value = false;
+                            index.value--;
+                          },
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          label: Text(w.back),
+                        ),
+                      FilledButton.icon(
+                        onPressed: next,
+                        icon: Icon(step == _Step.review ? Icons.check_rounded : Icons.arrow_forward_rounded),
+                        label: Text(step == _Step.review ? w.createDraft : w.next),
                       ),
-                    const Spacer(),
-                    FilledButton.icon(
-                      onPressed: next,
-                      icon: Icon(step == _Step.review ? Icons.check_rounded : Icons.arrow_forward_rounded),
-                      label: Text(step == _Step.review ? w.createDraft : w.next),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -436,7 +488,7 @@ List<Widget> _tlsFields(FormScope scope, Map<String, dynamic> tls, SchemaNode tl
 }
 
 /// A large option with an icon, a title and what it means, picked like a radio button.
-class _ChoiceCard extends StatelessWidget {
+class _ChoiceCard extends ConsumerWidget {
   const _ChoiceCard({
     required this.icon,
     required this.title,
@@ -452,7 +504,7 @@ class _ChoiceCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
@@ -471,7 +523,11 @@ class _ChoiceCard extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: onTap,
+            onTap: () async {
+              if (selected) return;
+              onTap();
+              await ref.read(hapticServiceProvider.notifier).selectionClick();
+            },
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Row(

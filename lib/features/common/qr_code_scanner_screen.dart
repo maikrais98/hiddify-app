@@ -3,7 +3,9 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -421,15 +423,38 @@ class QrCodeScannerDialog extends HookConsumerWidget {
       // folder, which Android 10+ does not let the app write, and a blurred copy reads QR codes worse.
       final picked = await FilePicker.pickFile(type: FileType.image);
       final path = picked?.path;
-      if (path == null) return;
+      if (path == null || !context.mounted) return;
       final capture = await controller.analyzeImage(path).catchError((_) => null);
       final rawData = capture?.barcodes.firstOrNull?.rawValue;
-      if (!context.mounted) return;
+      if (!context.mounted || ModalRoute.isCurrentOf(context) != true) return;
       if (rawData != null) {
         context.pop(rawData);
       } else {
         ref.read(inAppNotificationControllerProvider).showErrorToast(t.dialogs.qrScanner.notFound);
       }
+    }
+
+    Widget control(AlignmentDirectional alignment, String label, IconData icon, VoidCallback action) {
+      return Align(
+        alignment: alignment,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: BlizzardGlass(
+            active: BlizzardPresentation.isActive(context),
+            radius: 24,
+            child: Material(
+              color: const Color(0x99000000),
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: label,
+                style: IconButton.styleFrom(fixedSize: const Size.square(48)),
+                onPressed: action,
+                icon: Icon(icon, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
     return BlizzardPage(
@@ -450,19 +475,10 @@ class QrCodeScannerDialog extends HookConsumerWidget {
               ),
               errorBuilder: (context, error) => Center(child: Text(t.common.msg.permission.denied)),
               onDetect: (barcodes) {
-                final rawData = barcodes.barcodes.first.rawValue;
-                if (rawData != null) context.pop(rawData);
-                // loggy.debug('captured raw: [$rawData]');
-                // if (rawData != null) {
-                //   context.pop(rawData);
-                //   final uri = Uri.tryParse(rawData);
-                //   if (context.mounted && uri != null) {
-                //     // loggy.debug('captured url: [$uri]');
-                //     context.pop(uri.toString());
-                //   }
-                // } else {
-                //   // loggy.warning("unable to capture");
-                // }
+                final rawData = barcodes.barcodes.firstOrNull?.rawValue;
+                if (rawData != null && context.mounted && ModalRoute.isCurrentOf(context) == true) {
+                  context.pop(rawData);
+                }
               },
             ),
             if (hint case final hint?)
@@ -484,36 +500,13 @@ class QrCodeScannerDialog extends HookConsumerWidget {
                   ),
                 ),
               ),
-            Align(
-              alignment: AlignmentDirectional.topStart,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(1000),
-                ),
-                margin: const EdgeInsets.all(8),
-                child: IconButton(
-                  onPressed: () => context.pop(),
-                  icon: Icon(Icons.close, color: Theme.of(context).colorScheme.onPrimaryContainer),
-                  splashRadius: 24,
-                ),
-              ),
+            control(
+              AlignmentDirectional.topStart,
+              MaterialLocalizations.of(context).closeButtonTooltip,
+              Icons.close,
+              () => context.pop(),
             ),
-            Align(
-              alignment: AlignmentDirectional.topEnd,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(1000),
-                ),
-                margin: const EdgeInsets.all(8),
-                child: IconButton(
-                  onPressed: scanImage,
-                  icon: Icon(Icons.image_outlined, color: Theme.of(context).colorScheme.onPrimaryContainer),
-                  splashRadius: 24,
-                ),
-              ),
-            ),
+            control(AlignmentDirectional.topEnd, t.dialogs.qrScanner.chooseImage, Icons.image_outlined, scanImage),
           ],
         ),
       ),

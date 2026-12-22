@@ -1,5 +1,6 @@
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/features/simple/simple_label.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,8 +30,8 @@ class FixBtn extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (asRow) {
       return ListTile(
-        leading: Icon(icon),
-        title: Text(title),
+        leading: Icon(icon,color: Theme.of(context).colorScheme.primary),
+        title: SimpleLabel(title),
         subtitle: subtitle == null ? null : Text(subtitle!),
         trailing: const Icon(Icons.chevron_right_rounded),
         minTileHeight: 52,

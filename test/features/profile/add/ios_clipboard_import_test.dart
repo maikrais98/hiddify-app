@@ -86,6 +86,9 @@ void main() {
         await tester.tap(paste);
         await tester.pumpAndSettle();
         expect(field, findsOneWidget);
+        final decoration = tester.widget<TextField>(field).decoration!;
+        expect(decoration.hintText, t.pages.profiles.addFrom.clipboardProfile);
+        expect(decoration.labelText, isNull);
         expect(tester.widget<TextButton>(add).onPressed, isNull);
         expect(notifier.inputs, isEmpty);
         await tester.enterText(field, syntheticText);

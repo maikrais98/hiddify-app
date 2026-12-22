@@ -1,5 +1,6 @@
 import 'package:hiddify/core/preferences/actions_at_closing.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
+import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/widgets/action_at_closing_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/admin_bg_service_dialogs.dart';
 import 'package:hiddify/core/router/dialog/widgets/chain_license_dialog.dart';
@@ -7,7 +8,6 @@ import 'package:hiddify/core/router/dialog/widgets/confirmation_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/custom_alert_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/deep_search_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/experimental_feature_notice.dart';
-import 'package:hiddify/core/router/dialog/widgets/free_profile_consent_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/new_version_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/no_active_profile_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/ok_dialog.dart';
@@ -25,6 +25,7 @@ import 'package:hiddify/core/router/dialog/widgets/unknown_domains_warning_dialo
 import 'package:hiddify/core/router/dialog/widgets/window_closing_dialog.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/features/app_update/model/remote_version_entity.dart';
 import 'package:hiddify/features/common/qr_code_dialog.dart';
 import 'package:hiddify/features/common/qr_code_scanner_screen.dart';
@@ -105,6 +106,22 @@ class DialogNotifier extends _$DialogNotifier {
     return agreed;
   }
 
+  Future<void> _share(ShareProfileDialog dialog) async {
+    final context = rootNavKey.currentContext;
+    if (context == null) return;
+    if (BlizzardPresentation.isActive(context) && !ShareProfileDialog.isWide(context)) {
+      await showBlizzardSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => dialog,
+      );
+      return;
+    }
+    await _show<void>(dialog);
+  }
+
   /// One proxy's configuration, [loadConfig], to copy, share, save or scan.
   Future<void> showShareProxy({
     required String name,
@@ -112,9 +129,7 @@ class DialogNotifier extends _$DialogNotifier {
     required String title,
     required String configHint,
   }) async {
-    return await _show<void>(
-      ShareProfileDialog(name: name, loadConfig: loadConfig, title: title, configHint: configHint),
-    );
+    return await _share(ShareProfileDialog(name: name, loadConfig: loadConfig, title: title, configHint: configHint));
   }
 
   /// Shows [link] as a QR code that the copy button also copies.
@@ -130,7 +145,7 @@ class DialogNotifier extends _$DialogNotifier {
     String? link,
     String? encryptedText,
   }) async {
-    return await _show<void>(
+    return await _share(
       ShareProfileDialog(name: name, link: link, loadConfig: loadConfig, encryptedText: encryptedText),
     );
   }
@@ -156,6 +171,7 @@ class DialogNotifier extends _$DialogNotifier {
     double max = 1,
     int? divisions,
     String Function(double value)? labelGen,
+    ValueChanged<double>? onChanged,
   }) async {
     return await _show<double?>(
       SettingsSliderDialog(
@@ -166,6 +182,7 @@ class DialogNotifier extends _$DialogNotifier {
         max: max,
         divisions: divisions,
         labelGen: labelGen,
+        onChanged: onChanged,
       ),
     );
   }
@@ -215,11 +232,10 @@ class DialogNotifier extends _$DialogNotifier {
   }
 
   Future<void> showNoActiveProfile() async {
-    return await _show<void>(const NoActiveProfileDialog());
-  }
-
-  Future<bool> showFreeProfileConsent({required String title, required String consent}) async {
-    return await _show<bool?>(FreeProfileConsentDialog(title: title, consent: consent)) ?? false;
+    final confirmed = await _show<bool>(const NoActiveProfileDialog());
+    if (confirmed == true && ref.mounted) {
+      await ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile();
+    }
   }
 
   Future<bool> showUnknownDomainsWarning({required String url}) async {

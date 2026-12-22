@@ -1,10 +1,13 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/widgets/config_editor.dart';
+import 'package:hiddify/features/profile/config_editor/widgets/editor_heading.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +24,7 @@ class ManualProfilePage extends HookConsumerWidget {
     final s = t.pages.configEditor;
     final name = useTextEditingController();
     final content = useRef(_empty);
+    final aurora = BlizzardPresentation.isActive(context);
     final adding = ref.watch(addProfileNotifierProvider).isLoading;
     ref.listen(addProfileNotifierProvider, (previous, next) {
       if (previous?.isLoading != true) return;
@@ -40,14 +44,27 @@ class ManualProfilePage extends HookConsumerWidget {
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
-        title: Text(s.manual.title),
+        centerTitle: false,
+        titleSpacing: 8,
+        title: aurora ? null : Text(s.manual.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         actions: [
-          FilledButton(
-            onPressed: adding ? null : save,
-            child: adding
-                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(t.common.save),
-          ),
+          if (aurora && MediaQuery.textScalerOf(context).scale(17) >= 25)
+            ...blizzardToolbarActions(context, [
+              IconButton(
+                tooltip: t.common.save,
+                onPressed: adding ? null : save,
+                icon: adding
+                    ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.check_rounded),
+              ),
+            ])
+          else
+            FilledButton(
+              onPressed: adding ? null : save,
+              child: adding
+                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(t.common.save),
+            ),
           const SizedBox(width: 12),
         ],
       ),
@@ -58,6 +75,16 @@ class ManualProfilePage extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (aurora)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    BlizzardMetrics.screenMargin,
+                    BlizzardSpacing.s12,
+                    BlizzardMetrics.screenMargin,
+                    0,
+                  ),
+                  child: EditorHeading(s.manual.title),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                 child: TextField(

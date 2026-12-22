@@ -285,33 +285,17 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
     final t = ref.watch(translationsProvider).requireValue;
     final sent = _upload == _Upload.sent;
     final traceUntil = ref.watch(traceSessionProvider);
-    final still = BlizzardEnvironment.reduceDecorationOf(context);
+    final content = _offer
+        ? KeyedSubtree(key: const ValueKey('trace'), child: _tracePage(t, traceUntil))
+        : _sending
+        ? KeyedSubtree(key: const ValueKey('send'), child: _sendPage(t))
+        : KeyedSubtree(key: const ValueKey('write'), child: _writePage(t, traceUntil));
     return BlizzardAlertDialog(
       scrollable: true,
       icon: Icon(widget.icon),
       title: Text(widget.title),
-      // one width for both pages and every destination: sized by its content, the dialog grew
-      // with the file name and jumped between pages. A narrow screen still narrows it.
-      content: SizedBox(
-        width: _dialogWidth,
-        child: AnimatedSize(
-          duration: still ? Duration.zero : _motion,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: AnimatedSwitcher(
-            duration: still ? Duration.zero : _motion,
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            layoutBuilder: _topStack,
-            transitionBuilder: still ? (child, _) => child : _fadeSlide,
-            child: _offer
-                ? KeyedSubtree(key: const ValueKey('trace'), child: _tracePage(t, traceUntil))
-                : _sending
-                ? KeyedSubtree(key: const ValueKey('send'), child: _sendPage(t))
-                : KeyedSubtree(key: const ValueKey('write'), child: _writePage(t, traceUntil)),
-          ),
-        ),
-      ),
+      // Keep the width stable as the dialog changes pages and destinations.
+      content: SizedBox(width: _dialogWidth, child: _switchContent(content, resize: true)),
       actions: _offer
           ? traceUntil == null
                 ? [
@@ -341,6 +325,22 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
               FilledButton(onPressed: () => context.pop(), child: Text(t.common.done)),
             ],
     );
+  }
+
+  Widget _switchContent(Widget child, {bool resize = false}) {
+    // A zero-duration AnimatedSize can restart its controller during layout.
+    if (BlizzardEnvironment.reduceDecorationOf(context)) return child;
+    final switched = AnimatedSwitcher(
+      duration: _motion,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: _topStack,
+      transitionBuilder: _fadeSlide,
+      child: child,
+    );
+    return resize
+        ? AnimatedSize(duration: _motion, curve: Curves.easeOutCubic, alignment: Alignment.topCenter, child: switched)
+        : switched;
   }
 
   Widget _tracePage(Translations t, DateTime? until) {
@@ -419,13 +419,8 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
           ],
         ),
         const SizedBox(height: 16),
-        AnimatedSwitcher(
-          duration: _motion,
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          layoutBuilder: _topStack,
-          transitionBuilder: _fadeSlide,
-          child: KeyedSubtree(
+        _switchContent(
+          KeyedSubtree(
             key: ValueKey(_channel),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -775,7 +770,9 @@ class _DestinationPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     // the dialog sizes its content by its intrinsic width, which a LayoutBuilder cannot give:
     // the screen decides instead
-    final perRow = MediaQuery.sizeOf(context).width >= 600 ? options.length : 3;
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final perRow = largeText ? 1 : (wide ? options.length : 2);
     const gap = 10.0;
     final rows = [for (var i = 0; i < options.length; i += perRow) options.sublist(i, min(i + perRow, options.length))];
     return Column(
@@ -822,95 +819,62 @@ class _DestinationTile extends StatelessWidget {
     final radius = BorderRadius.circular(18);
     final enabled = onTap != null || selected;
 
+    final motion = BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion;
     return Semantics(
       selected: selected,
       button: true,
       child: Opacity(
         opacity: enabled ? 1 : .45,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.topCenter,
-          children: [
-            AnimatedContainer(
-              duration: _motion,
-              curve: Curves.easeOutCubic,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                color: selected ? colors.primaryContainer : colors.surfaceContainerLow,
-                border: Border.all(color: selected ? colors.primary : colors.outlineVariant, width: selected ? 2 : 1),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: colors.primary.withValues(alpha: .22),
-                          blurRadius: 14,
-                          offset: const Offset(0, 4),
-                        ),
-                      ]
-                    : const [],
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: radius,
-                  onTap: onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 18, 8, 12),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AnimatedScale(
-                          scale: selected ? 1.12 : 1,
-                          duration: _motion,
-                          curve: Curves.easeOutBack,
-                          child: Icon(icon, size: 26, color: selected ? colors.primary : colors.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 8),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: selected ? colors.onPrimaryContainer : colors.onSurface,
-                              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
+        child: AnimatedContainer(
+          duration: motion,
+          curve: Curves.easeOutCubic,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: selected ? colors.primaryContainer : colors.surfaceContainerLow,
+            border: Border.all(color: selected ? colors.primary : colors.outlineVariant, width: selected ? 2 : 1),
+            boxShadow: selected
+                ? [BoxShadow(color: colors.primary.withValues(alpha: .22), blurRadius: 14, offset: const Offset(0, 4))]
+                : const [],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedScale(
+                      scale: selected ? 1.12 : 1,
+                      duration: motion,
+                      curve: Curves.easeOutBack,
+                      child: Icon(icon, size: 26, color: selected ? colors.primary : colors.onSurfaceVariant),
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: selected ? colors.onPrimaryContainer : colors.onSurface,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                    if (badge case final badge?) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        badge,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
-            if (badge case final badge?)
-              Positioned(
-                top: -10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(99),
-                    color: colors.primary,
-                    // a ring of the dialog's own color lifts the pill off the tile's border
-                    border: Border.all(color: colors.surfaceContainerHigh, width: 2),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.auto_awesome_rounded, size: 11, color: colors.onPrimary),
-                      const SizedBox(width: 4),
-                      Text(
-                        badge,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.onPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );
@@ -978,30 +942,35 @@ class _ScrubChecklistState extends State<_ScrubChecklist> {
   @override
   Widget build(BuildContext context) {
     final last = widget.steps.length - 1;
-    return AnimatedSize(
-      duration: _motion,
-      curve: Curves.easeOutCubic,
-      alignment: AlignmentDirectional.topStart,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (i, label) in widget.steps.indexed)
-              _ScrubStep(
-                label: i == last && i < _ticked && !widget.encrypted ? widget.notEncrypted : label,
-                state: i == last && i < _ticked && !widget.encrypted
-                    ? _StepState.failed
-                    : i < _ticked
-                    ? _StepState.done
-                    : i == _ticked
-                    ? _StepState.working
-                    : _StepState.waiting,
-              ),
-          ],
-        ),
+    final still = BlizzardEnvironment.reduceDecorationOf(context);
+    final ticked = still && widget.done ? widget.steps.length : _ticked;
+    final content = Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, label) in widget.steps.indexed)
+            _ScrubStep(
+              label: i == last && i < ticked && !widget.encrypted ? widget.notEncrypted : label,
+              state: i == last && i < ticked && !widget.encrypted
+                  ? _StepState.failed
+                  : i < ticked
+                  ? _StepState.done
+                  : i == ticked
+                  ? _StepState.working
+                  : _StepState.waiting,
+            ),
+        ],
       ),
     );
+    return still
+        ? content
+        : AnimatedSize(
+            duration: _motion,
+            curve: Curves.easeOutCubic,
+            alignment: AlignmentDirectional.topStart,
+            child: content,
+          );
   }
 }
 

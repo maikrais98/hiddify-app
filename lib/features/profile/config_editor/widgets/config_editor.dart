@@ -6,8 +6,12 @@ import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
@@ -17,9 +21,11 @@ import 'package:hiddify/features/profile/config_editor/model/field_docs.dart';
 import 'package:hiddify/features/profile/config_editor/pages/protocol_picker_page.dart';
 import 'package:hiddify/features/profile/config_editor/pages/proxy_editor_page.dart';
 import 'package:hiddify/features/profile/config_editor/pages/proxy_wizard_page.dart';
+import 'package:hiddify/features/profile/config_editor/widgets/editor_heading.dart';
 import 'package:hiddify/features/profile/config_editor/widgets/protocol_avatar.dart';
 import 'package:hiddify/features/profile/details/json_editor.dart';
 import 'package:hiddify/features/proxy/widget/insecure_proxy.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -147,7 +153,9 @@ class ConfigEditor extends HookConsumerWidget {
 
     Future<void> add() async {
       // isAndroidTelevision asks dart:io's Platform, which a web build does not have
-      final canScan = !PlatformUtils.isDesktop && !(PlatformUtils.isMobile && await isAndroidTelevision());
+      final canScan =
+          PlatformUtils.usesIOSLayout ||
+          (!PlatformUtils.isDesktop && !(PlatformUtils.isMobile && await isAndroidTelevision()));
       if (!context.mounted) return;
       final source = await showBlizzardSheet<_AddSource>(
         context: context,
@@ -204,56 +212,71 @@ class ConfigEditor extends HookConsumerWidget {
 
     final total = doc.count;
     final theme = Theme.of(context);
+    final aurora = BlizzardPresentation.isActive(context);
+    final compact = Breakpoint(context).isMobile() || MediaQuery.textScalerOf(context).scale(17) >= 25;
+    final searchField = TextField(
+      autofocus: true,
+      decoration: InputDecoration(
+        hintText: s.search,
+        isDense: true,
+        border: InputBorder.none,
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: IconButton(
+          tooltip: t.common.clear,
+          onPressed: () {
+            searching.value = false;
+            query.value = '';
+          },
+          icon: const Icon(Icons.close_rounded),
+        ),
+      ),
+      onChanged: (value) => query.value = value,
+    );
     return Padding(
       padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 4),
+            padding: aurora
+                ? const EdgeInsetsDirectional.fromSTEB(
+                    BlizzardMetrics.screenMargin,
+                    BlizzardSpacing.s4,
+                    BlizzardMetrics.screenMargin,
+                    BlizzardSpacing.s8,
+                  )
+                : const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 4),
             child: Row(
               children: [
                 Expanded(
-                  child: searching.value
-                      ? TextField(
-                          autofocus: true,
-                          decoration: InputDecoration(
-                            hintText: s.search,
-                            isDense: true,
-                            border: InputBorder.none,
-                            prefixIcon: const Icon(Icons.search_rounded),
+                  child: searching.value && !compact
+                      ? searchField
+                      : Semantics(
+                          header: true,
+                          child: Text(
+                            total == 0 ? s.proxies : '${s.proxies} $total',
+                            style: aurora ? theme.textTheme.titleLarge : theme.textTheme.titleMedium,
                           ),
-                          onChanged: (v) => query.value = v,
-                        )
-                      : Text.rich(
-                          TextSpan(
-                            text: s.proxies,
-                            children: [
-                              if (total > 0)
-                                TextSpan(
-                                  text: '  $total',
-                                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                                ),
-                            ],
-                          ),
-                          style: theme.textTheme.titleMedium,
                         ),
                 ),
-                if (total > 4)
+                if (total > 4 && !searching.value)
                   IconButton(
                     tooltip: s.search,
-                    icon: Icon(searching.value ? Icons.close_rounded : Icons.search_rounded),
-                    onPressed: () {
-                      searching.value = !searching.value;
-                      if (!searching.value) query.value = '';
-                    },
+                    icon: const Icon(Icons.search_rounded),
+                    onPressed: () => searching.value = true,
                   ),
                 IconButton(tooltip: s.editAsJson, icon: const Icon(Icons.data_object_rounded), onPressed: editJson),
-                const Gap(4),
-                FilledButton.tonalIcon(onPressed: add, icon: const Icon(Icons.add_rounded), label: Text(s.addProxy)),
+                if ((total > 0 || data.hasError) && compact)
+                  IconButton.filledTonal(tooltip: s.addProxy, onPressed: add, icon: const Icon(Icons.add_rounded))
+                else if (total > 0 || data.hasError) ...[
+                  const Gap(4),
+                  FilledButton.tonalIcon(onPressed: add, icon: const Icon(Icons.add_rounded), label: Text(s.addProxy)),
+                ],
               ],
             ),
           ),
+          if (searching.value && compact)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: searchField),
           Expanded(
             child: switch (data) {
               AsyncError(:final error) => Center(
@@ -264,16 +287,23 @@ class ConfigEditor extends HookConsumerWidget {
               ),
               _ when total == 0 => _EmptyState(onAdd: add, t: t),
               _ => ListView(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                padding: aurora
+                    ? const EdgeInsets.fromLTRB(
+                        BlizzardMetrics.screenMargin,
+                        BlizzardSpacing.s4,
+                        BlizzardMetrics.screenMargin,
+                        BlizzardSpacing.s24,
+                      )
+                    : const EdgeInsets.fromLTRB(12, 4, 12, 24),
                 children: [
                   for (final kind in ConfigItemKind.values)
                     if (doc.items(kind).isNotEmpty) ...[
-                      if (doc.items(ConfigItemKind.endpoint).isNotEmpty)
+                      if (doc.items(ConfigItemKind.endpoint).isNotEmpty && (!aurora || kind == ConfigItemKind.endpoint))
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(8, 12, 8, 6),
                           child: Text(
                             kind == ConfigItemKind.outbound ? s.proxies : s.endpoints,
-                            style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
+                            style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                           ),
                         ),
                       for (final (i, item) in doc.items(kind).indexed)
@@ -332,6 +362,65 @@ class _ItemCard extends StatelessWidget {
     final tag = item['tag'] as String?;
     final address = serverAddress(item);
     final reason = insecureReason(item);
+    final aurora = BlizzardPresentation.isActive(context);
+    final itemTitle = tag == null || tag.isEmpty ? info.displayName : tag;
+
+    Future<void> showActions() async {
+      Future<Object?>? closed;
+      final action = await showBlizzardSheet<VoidCallback>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (context) {
+          closed ??= ModalRoute.of(context)?.completed;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              BlizzardSpacing.s16,
+              BlizzardSpacing.s8,
+              BlizzardSpacing.s16,
+              BlizzardSpacing.s16,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(header: true, child: Text(itemTitle, style: theme.textTheme.headlineSmall)),
+                    ),
+                    const BlizzardSheetCloseButton(),
+                  ],
+                ),
+                const Gap(BlizzardSpacing.s12),
+                BlizzardSettingsPanel(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.edit_outlined),
+                      title: Text(t.common.edit),
+                      onTap: () => Navigator.of(context).pop(onTap),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.copy_rounded),
+                      title: Text(s.duplicate),
+                      onTap: () => Navigator.of(context).pop(onDuplicate),
+                    ),
+                    ListTile(
+                      leading: Icon(Icons.delete_outline_rounded, color: scheme.error),
+                      title: Text(s.remove, style: TextStyle(color: scheme.error)),
+                      onTap: () => Navigator.of(context).pop(onRemove),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      await closed;
+      if (context.mounted) action?.call();
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Dismissible(
@@ -347,12 +436,13 @@ class _ItemCard extends StatelessWidget {
         child: Material(
           color: scheme.surfaceContainerLow,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .5)),
+            borderRadius: BorderRadius.circular(aurora ? BlizzardRadii.card : 16),
+            side: BorderSide(color: scheme.outlineVariant.withValues(alpha: aurora ? .35 : .5)),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
+            onLongPress: aurora ? showActions : null,
             child: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 4, 10),
               child: Row(
@@ -364,8 +454,8 @@ class _ItemCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          tag == null || tag.isEmpty ? info.displayName : tag,
-                          maxLines: 1,
+                          itemTitle,
+                          maxLines: aurora ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,
                         ),
@@ -405,27 +495,34 @@ class _ItemCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  PopupMenuButton<VoidCallback>(
-                    icon: const Icon(Icons.more_vert_rounded),
-                    onSelected: (action) => action(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: onTap,
-                        child: ListTile(leading: const Icon(Icons.edit_outlined), title: Text(t.common.edit)),
-                      ),
-                      PopupMenuItem(
-                        value: onDuplicate,
-                        child: ListTile(leading: const Icon(Icons.copy_rounded), title: Text(s.duplicate)),
-                      ),
-                      PopupMenuItem(
-                        value: onRemove,
-                        child: ListTile(
-                          leading: Icon(Icons.delete_outline_rounded, color: scheme.error),
-                          title: Text(s.remove, style: TextStyle(color: scheme.error)),
+                  if (aurora)
+                    IconButton(
+                      tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onPressed: showActions,
+                    )
+                  else
+                    PopupMenuButton<VoidCallback>(
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onSelected: (action) => action(),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: onTap,
+                          child: ListTile(leading: const Icon(Icons.edit_outlined), title: Text(t.common.edit)),
                         ),
-                      ),
-                    ],
-                  ),
+                        PopupMenuItem(
+                          value: onDuplicate,
+                          child: ListTile(leading: const Icon(Icons.copy_rounded), title: Text(s.duplicate)),
+                        ),
+                        PopupMenuItem(
+                          value: onRemove,
+                          child: ListTile(
+                            leading: Icon(Icons.delete_outline_rounded, color: scheme.error),
+                            title: Text(s.remove, style: TextStyle(color: scheme.error)),
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -541,23 +638,57 @@ class _ConfigJsonPage extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final latest = useRef(json);
+    final aurora = BlizzardPresentation.isActive(context);
+    final title = t.pages.configEditor.jsonTitle;
+    final editor = JsonEditor(
+      json: json,
+      expandedObjects: const ['outbounds', 'endpoints'],
+      enableHorizontalScroll: true,
+      duration: Duration.zero,
+      onChanged: (value) {
+        if (value is Map) latest.value = const JsonEncoder.withIndent('  ').convert(value);
+      },
+    );
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
-        title: Text(t.pages.configEditor.jsonTitle),
+        centerTitle: false,
+        titleSpacing: 8,
+        title: aurora ? null : Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
         actions: [
-          FilledButton(onPressed: () => Navigator.of(context).pop(latest.value), child: Text(t.common.done)),
+          ...blizzardToolbarActions(context, [
+            IconButton(
+              tooltip: t.common.done,
+              onPressed: () => Navigator.of(context).pop(latest.value),
+              icon: const Icon(Icons.check_rounded),
+            ),
+          ]),
           const Gap(12),
         ],
       ),
-      body: JsonEditor(
-        json: json,
-        expandedObjects: const ['outbounds', 'endpoints'],
-        enableHorizontalScroll: true,
-        onChanged: (value) {
-          if (value is Map) latest.value = const JsonEncoder.withIndent('  ').convert(value);
-        },
-      ),
+      body: aurora
+          ? SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(
+                BlizzardMetrics.screenMargin,
+                BlizzardSpacing.s12,
+                BlizzardMetrics.screenMargin,
+                BlizzardSpacing.s16,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  EditorHeading(title),
+                  Expanded(
+                    child: BlizzardSurface(
+                      radius: BlizzardRadii.field,
+                      child: Material(type: MaterialType.transparency, child: editor),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : editor,
     );
   }
 }

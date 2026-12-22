@@ -7,6 +7,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:hiddify/core/db/db.dart';
 
 import 'package:hiddify/core/utils/exception_handler.dart';
+import 'package:hiddify/features/connection/data/system_vpn_selection.dart';
 import 'package:hiddify/features/profile/data/profile_credentials.dart';
 import 'package:hiddify/features/profile/data/profile_data_mapper.dart';
 import 'package:hiddify/features/profile/data/profile_data_source.dart';
@@ -81,6 +82,7 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
     required HiddifyCoreService singbox,
     required ConfigOptionRepository configOptionRepository,
     required ProfileParser profileParser,
+    this.systemVpn,
     String Function()? hwid,
   }) : _hwid = hwid,
        _profileParser = profileParser,
@@ -88,6 +90,10 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
        _singbox = singbox,
        _profilePathResolver = profilePathResolver,
        _profileDataSource = profileDataSource;
+
+  final SystemVpnSelection? systemVpn;
+
+  Future<T> _changing<T>(Future<T> Function() action) => systemVpn?.changing(action) ?? action();
 
   final ProfileDataSource _profileDataSource;
   final ProfilePathResolver _profilePathResolver;
@@ -122,7 +128,7 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
   @override
   TaskEither<ProfileFailure, Unit> setAsActive(String id) {
     return TaskEither.tryCatch(() async {
-      await _profileDataSource.edit(id, const ProfileEntriesCompanion(active: Value(true)));
+      await _changing(() => _profileDataSource.edit(id, const ProfileEntriesCompanion(active: Value(true))));
       return unit;
     }, ProfileUnexpectedFailure.new);
   }
@@ -146,7 +152,9 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
   @override
   TaskEither<ProfileFailure, Unit> setUserOverride(String id, UserOverride userOverride) {
     return TaskEither.tryCatch(() async {
-      await _profileDataSource.edit(id, ProfileEntriesCompanion(userOverride: Value(userOverride.toStr())));
+      await _changing(
+        () => _profileDataSource.edit(id, ProfileEntriesCompanion(userOverride: Value(userOverride.toStr()))),
+      );
       return unit;
     }, ProfileUnexpectedFailure.new);
   }
@@ -154,8 +162,10 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
   @override
   TaskEither<ProfileFailure, Unit> deleteById(String id, bool isActive) {
     return TaskEither.tryCatch(() async {
-      await _profileDataSource.deleteById(id, isActive);
-      await _profilePathResolver.file(id).delete();
+      await _changing(() async {
+        await _profileDataSource.deleteById(id, isActive);
+        await _profilePathResolver.file(id).delete();
+      });
       return unit;
     }, ProfileUnexpectedFailure.new);
   }
@@ -258,107 +268,97 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
         // adding a profile that is already there selects it, before the update, which may fail on a server that
         // is down: the profile is there either way
         if (activate && profEntity != null && !profEntity.active) {
-          await _profileDataSource.edit(profEntity.id, const ProfileEntriesCompanion(active: Value(true)));
+          final selectedId = profEntity.id;
+          await _changing(
+            () => _profileDataSource.edit(selectedId, const ProfileEntriesCompanion(active: Value(true))),
+          );
         }
         return (profEntity, takesLink);
         // a cancelled duplicate stays a cancelByUser, not an unexpected failure
-      }, (error, stackTrace) => error is ProfileFailure ? error : ProfileFailure.unexpected(error, stackTrace)).flatMap((
-        found,
-      ) {
-        final (profEntity, takesLink) = found;
-        // if profile is null, generate id
-        final id = profEntity?.id ?? const Uuid().v4();
-        final file = _profilePathResolver.file(id);
-        final tempFile = _profilePathResolver.tempFile(id);
-        final stagedFile = _profilePathResolver.stagedFile(id);
-        // what the server sent, for the details of a profile that can not be read
-        ReceivedSubscription? received;
-        final TaskEither<ProfileFailure, Unit> task;
-        if (profEntity != null && profEntity is RemoteProfileEntity) {
-          // Update
-          final remote = userOverride != null ? profEntity.copyWith(userOverride: userOverride) : profEntity;
-          task = _profileParser
-              .updateRemote(
-                rp: remote,
-                tempFilePath: tempFile.path,
-                cancelToken: cancelToken,
-                onRetry: onRetry,
-                onReceived: (r) => received = r,
-              )
-              .flatMap(
-                // what the user gave its OpenVPN servers is in the profile as stored now, not in what the
-                // server sends: it is read before the new one takes its place. The core writes the new
-                // config apart, the edits are carried into it, and only then it replaces the stored one,
-                // so a failure leaves the stored config and the profile's row as they were
-                (profEntity) => _storedConfig(file).flatMap(
-                  (before) =>
+      }, (error, stackTrace) => error is ProfileFailure ? error : ProfileFailure.unexpected(error, stackTrace)).flatMap(
+        (found) {
+          final (profEntity, takesLink) = found;
+          // if profile is null, generate id
+          final id = profEntity?.id ?? const Uuid().v4();
+          final file = _profilePathResolver.file(id);
+          final (tempFile, stagedFile) = _profilePathResolver.updateFiles();
+          // what the server sent, for the details of a profile that can not be read
+          ReceivedSubscription? received;
+          final TaskEither<ProfileFailure, Unit> task;
+          if (profEntity != null && profEntity is RemoteProfileEntity) {
+            // Update
+            final remote = userOverride != null ? profEntity.copyWith(userOverride: userOverride) : profEntity;
+            task = _profileParser
+                .updateRemote(
+                  rp: remote,
+                  tempFilePath: tempFile.path,
+                  cancelToken: cancelToken,
+                  onRetry: onRetry,
+                  onReceived: (r) => received = r,
+                )
+                .flatMap(
+                  // what the user gave its OpenVPN servers is in the profile as stored now, not in what the
+                  // server sends: it is read before the new one takes its place. The core writes the new
+                  // config apart, the edits are carried into it, and only then it replaces the stored one,
+                  // so a failure leaves the stored config and the profile's row as they were
+                  (profEntity) => _storedConfig(file).flatMap(
+                    (before) =>
+                        validateConfig(
+                              stagedFile.path,
+                              tempFile.path,
+                              ProfileParser.profileOverrideHelper(profile: profEntity),
+                              false,
+                            )
+                            .mapLeft((failure) => _withReceived(failure, received))
+                            .flatMap((_) => _keepOvpnUserEdits(stagedFile, before))
+                            .flatMap((_) => _markServerless(profEntity, stagedFile))
+                            .flatMap(
+                              (entry) =>
+                                  _replaceConfig(id, stagedFile, file, entry, newUrl: takesLink ? remote.url : null),
+                            ),
+                  ),
+                );
+          } else {
+            // Add
+            task = _profileParser
+                .addRemote(
+                  id: id,
+                  url: normalizeUrlHost(url),
+                  tempFilePath: tempFile.path,
+                  userOverride: userOverride,
+                  cancelToken: cancelToken,
+                  onRetry: onRetry,
+                  onReceived: (r) => received = r,
+                )
+                .flatMap(
+                  (profEntity) =>
                       validateConfig(
-                            stagedFile.path,
+                            file.path,
                             tempFile.path,
                             ProfileParser.profileOverrideHelper(profile: profEntity),
                             false,
                           )
                           .mapLeft((failure) => _withReceived(failure, received))
-                          .flatMap((_) => _keepOvpnUserEdits(stagedFile, before))
-                          .flatMap(
-                            (_) => TaskEither.tryCatch(() async {
-                              await stagedFile.rename(file.path);
-                              return unit;
-                            }, ProfileFailure.unexpected),
-                          )
                           .flatMap((_) => _markServerless(profEntity, file))
                           .flatMap(
                             (profEntity) => TaskEither.tryCatch(() async {
-                              // the download with the new link succeeded: the profile keeps it
-                              if (takesLink) {
-                                await _profileDataSource.edit(id, ProfileEntriesCompanion(url: Value(remote.url)));
-                              }
-                              await _profileDataSource.edit(id, profEntity);
+                              await _changing(() => _profileDataSource.insert(profEntity));
                               return unit;
                             }, ProfileFailure.unexpected),
                           ),
-                ),
-              );
-        } else {
-          // Add
-          task = _profileParser
-              .addRemote(
-                id: id,
-                url: normalizeUrlHost(url),
-                tempFilePath: tempFile.path,
-                userOverride: userOverride,
-                cancelToken: cancelToken,
-                onRetry: onRetry,
-                onReceived: (r) => received = r,
-              )
-              .flatMap(
-                (profEntity) =>
-                    validateConfig(
-                          file.path,
-                          tempFile.path,
-                          ProfileParser.profileOverrideHelper(profile: profEntity),
-                          false,
-                        )
-                        .mapLeft((failure) => _withReceived(failure, received))
-                        .flatMap((_) => _markServerless(profEntity, file))
-                        .flatMap(
-                          (profEntity) => TaskEither.tryCatch(() async {
-                            await _profileDataSource.insert(profEntity);
-                            return unit;
-                          }, ProfileFailure.unexpected),
-                        ),
-              );
-        }
-        // The task is lazy: run it inside the try, so finally runs after it, not before.
-        return TaskEither(() async {
-          try {
-            return await task.run();
-          } finally {
-            if (tempFile.existsSync()) tempFile.deleteSync();
-            if (stagedFile.existsSync()) stagedFile.deleteSync();
+                );
           }
-        });
-      });
+          // The task is lazy: run it inside the try, so finally runs after it, not before.
+          return TaskEither(() async {
+            try {
+              return await task.run();
+            } finally {
+              if (tempFile.existsSync()) tempFile.deleteSync();
+              if (stagedFile.existsSync()) stagedFile.deleteSync();
+            }
+          });
+        },
+      );
 
   @override
   TaskEither<ProfileFailure, String> addLocal(String content, {UserOverride? userOverride}) =>
@@ -382,7 +382,7 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
                         .flatMap((_) => _markServerless(profEntity, file))
                         .flatMap(
                           (profEntity) => TaskEither.tryCatch(() async {
-                            await _profileDataSource.insert(profEntity);
+                            await _changing(() => _profileDataSource.insert(profEntity));
                             return id;
                           }, ProfileFailure.unexpected),
                         ),
@@ -404,7 +404,7 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
         if (profile.userOverride == null) loggy.warning('Updaing profile content with "userOverride" == null');
         final id = oProfile.id;
         final file = _profilePathResolver.file(id);
-        final tempFile = _profilePathResolver.tempFile(id);
+        final (tempFile, output) = _profilePathResolver.updateFiles();
         final task = TaskEither.tryCatch(() async => await tempFile.writeAsString(nContent), ProfileFailure.unexpected)
             .flatMap(
               (_) =>
@@ -416,19 +416,14 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
                   ).flatMap(
                     (profEntity) =>
                         validateConfig(
-                              file.path,
+                              output.path,
                               tempFile.path,
                               ProfileParser.profileOverrideHelper(profile: profEntity),
                               false,
                             )
                             .mapLeft((failure) => _withReceived(failure, ReceivedSubscription.text(nContent)))
-                            .flatMap((_) => _markServerless(profEntity, file))
-                            .flatMap(
-                              (profEntity) => TaskEither.tryCatch(() async {
-                                await _profileDataSource.edit(id, profEntity);
-                                return unit;
-                              }, ProfileFailure.unexpected),
-                            ),
+                            .flatMap((_) => _markServerless(profEntity, output))
+                            .flatMap((entry) => _replaceConfig(id, output, file, entry)),
                   ),
             );
         // The task is lazy: run it inside the try, so finally runs after it, not before.
@@ -436,10 +431,49 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
           try {
             return await task.run();
           } finally {
+            if (output.existsSync()) output.deleteSync();
             if (tempFile.existsSync()) tempFile.deleteSync();
           }
         });
       });
+
+  // On iOS the system VPN lock already orders commits. Elsewhere keep the
+  // rename and row edit together, without serializing downloads or parsing.
+  Future<void> _lastReplacement = Future.value();
+
+  Future<Unit> _commitReplacement(Future<Unit> Function() commit) {
+    final selection = systemVpn;
+    if (selection != null) return selection.changing(commit);
+    final result = _lastReplacement.then((_) => commit());
+    _lastReplacement = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  TaskEither<ProfileFailure, Unit> _replaceConfig(
+    String id,
+    File staged,
+    File file,
+    ProfileEntriesCompanion entry, {
+    String? newUrl,
+  }) => TaskEither.tryCatch(
+    () => _commitReplacement(() async {
+      final before = await file.exists() ? await file.readAsBytes() : null;
+      await staged.rename(file.path);
+      try {
+        await _profileDataSource.edit(id, newUrl == null ? entry : entry.copyWith(url: Value(newUrl)));
+      } catch (_) {
+        if (before == null) {
+          await file.delete();
+        } else {
+          await staged.writeAsBytes(before, flush: true);
+          await staged.rename(file.path);
+        }
+        rethrow;
+      }
+      return unit;
+    }),
+    ProfileFailure.unexpected,
+  );
 
   /// The stored profile at [file] as it is now; null when there is none, or it can not be read: nothing
   /// is carried over from it then, and the update goes on.
@@ -453,19 +487,22 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
 
   /// [entry] marked serverless only, or not, from the config the core just stored for it at [file]
   /// ([ProfileParser.withServerless]); a stored config that can not be read marks nothing.
-  static TaskEither<ProfileFailure, ProfileEntriesCompanion> _markServerless(ProfileEntriesCompanion entry, File file) =>
-      _storedConfig(file).map((stored) => ProfileParser.withServerless(entry, stored ?? ''));
+  static TaskEither<ProfileFailure, ProfileEntriesCompanion> _markServerless(
+    ProfileEntriesCompanion entry,
+    File file,
+  ) => _storedConfig(file).map((stored) => ProfileParser.withServerless(entry, stored ?? ''));
 
   /// The stored profile at [file], just updated, with what the user gave its OpenVPN endpoints in
   /// [before], the profile as it was: their credentials and the server certificates they trusted,
   /// which the server does not send (see [ProfileCredentials.carryOvpnUserEdits]).
-  static TaskEither<ProfileFailure, Unit> _keepOvpnUserEdits(File file, String? before) => TaskEither.tryCatch(() async {
-    if (before == null || !ProfileCredentials.hasOvpnEndpoint(before)) return unit;
-    final now = await file.readAsString();
-    final kept = ProfileCredentials.carryOvpnUserEdits(before, now);
-    if (kept != now) await file.writeAsString(kept, flush: true);
-    return unit;
-  }, ProfileFailure.unexpected);
+  static TaskEither<ProfileFailure, Unit> _keepOvpnUserEdits(File file, String? before) =>
+      TaskEither.tryCatch(() async {
+        if (before == null || !ProfileCredentials.hasOvpnEndpoint(before)) return unit;
+        final now = await file.readAsString();
+        final kept = ProfileCredentials.carryOvpnUserEdits(before, now);
+        if (kept != now) await file.writeAsString(kept, flush: true);
+        return unit;
+      }, ProfileFailure.unexpected);
 
   /// A profile the core can not read carries what was read, for the user to see in the details.
   static ProfileFailure _withReceived(ProfileFailure failure, ReceivedSubscription? received) => switch (failure) {
@@ -476,19 +513,32 @@ class ProfileRepositoryImpl with ExceptionHandler, InfraLogger implements Profil
   };
 
   @override
-  TaskEither<ProfileFailure, Unit> validateConfig(String path, String tempPath, String? profileOverride, bool debug) =>
-      TaskEither.fromEither(_configOptionRepo.fullOptionsOverrided(profileOverride))
-          .mapLeft((configOptionFailure) => ProfileFailure.invalidConfig(null, configOptionFailure))
-          .flatMap(
-            (overridedOptions) => _singbox
-                .changeOptions(overridedOptions, forConnection: false)
-                .mapLeft(ProfileFailure.invalidConfig)
-                .flatMap(
-                  (_) => _singbox
-                      .validateConfigByPath(path, tempPath, debug, hwid: _hwid?.call() ?? '')
-                      .mapLeft(ProfileFailure.invalidConfig),
-                ),
-          );
+  TaskEither<ProfileFailure, Unit> validateConfig(String path, String tempPath, String? profileOverride, bool debug) {
+    final validation = TaskEither.fromEither(_configOptionRepo.fullOptionsOverrided(profileOverride))
+        .mapLeft((configOptionFailure) => ProfileFailure.invalidConfig(null, configOptionFailure))
+        .flatMap(
+          (overridedOptions) => _singbox
+              .changeOptions(overridedOptions, forConnection: false)
+              .mapLeft(ProfileFailure.invalidConfig)
+              .flatMap(
+                (_) => _singbox
+                    .validateConfigByPath(path, tempPath, debug, hwid: _hwid?.call() ?? '')
+                    .mapLeft(ProfileFailure.invalidConfig),
+              ),
+        );
+
+    // The core persists foreground settings even when validating an inactive
+    // profile. Restore the selected profile before allowing a system start.
+    final selection = systemVpn;
+    if (selection == null) return validation;
+    return TaskEither(() async {
+      try {
+        return await selection.changing(validation.run);
+      } catch (error, stack) {
+        return left(ProfileFailure.unexpected(error, stack));
+      }
+    });
+  }
 
   @override
   TaskEither<ProfileFailure, String> generateConfig(String id) => TaskEither.fromEither(

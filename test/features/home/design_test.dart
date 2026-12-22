@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -31,7 +32,9 @@ import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
+import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
 import 'package:hiddify/features/settings/widget/design_picker.dart';
+import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/features/simple/simple_latency.dart';
 import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart' show IpInfo, OutboundInfo, SystemInfo;
@@ -292,6 +295,65 @@ void main() {
     expect(container.read(sharedPreferencesProvider).requireValue.getString('orbit_origin'), helsinki.id);
     expect((container.read(connectionNotifierProvider.notifier) as _Connected).toggles, 0);
   });
+  for (final (width, height, scale) in [(320.0, 568.0, 2.0), (390.0, 844.0, 1.0)]) {
+    testWidgets('Orbit city sits under the themes with Done reachable at $width/$scale', (tester) async {
+      final t = (await tester.runAsync(AppLocale.ru.build))!;
+      final container = await setup(tester, t, width, height: height);
+      tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+      tester.view.viewPadding = const FakeViewPadding(top: 47, bottom: 34);
+      await container.read(Preferences.design.notifier).update(LumaDesign.orbit);
+      const iconChannel = MethodChannel('luma/app_icon');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        iconChannel,
+        (call) async => switch (call.method) {
+          'supportsAlternateIcons' => true,
+          'getIcon' => 'classic',
+          _ => null,
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(iconChannel, null));
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: InterfaceModeTile()),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(screen(container, t, scale, router: router));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('interface_mode')));
+      await tester.pumpAndSettle();
+
+      final orbit = find.byKey(const ValueKey('design_orbit'));
+      final city = find.byType(OrbitOriginTile);
+      final labels = t.pages.settings.general.design;
+      final hint = find.text(labels.originHint);
+      final done = find.byKey(const ValueKey('appearance_done'));
+      expect(find.text('${labels.origin} · Москва'), findsOneWidget);
+      expect(tester.getTopLeft(city).dy, greaterThanOrEqualTo(tester.getBottomLeft(orbit).dy));
+      expect(tester.getBottomLeft(city).dy, lessThanOrEqualTo(tester.getTopLeft(find.byType(AppIconPicker)).dy));
+      expect(done.hitTestable(), findsOneWidget);
+      await tester.ensureVisible(hint);
+      await tester.pumpAndSettle();
+      final body = find.ancestor(of: hint, matching: find.byType(SingleChildScrollView)).first;
+      if (scale == 1) {
+        final description = find.text(t.pages.settings.general.interfaceMode.full);
+        expect(tester.getBottomLeft(description).dy, lessThanOrEqualTo(tester.getBottomLeft(body).dy));
+      }
+      expect(tester.getTopLeft(hint).dy, greaterThanOrEqualTo(tester.getTopLeft(body).dy));
+      expect(tester.getBottomLeft(hint).dy, lessThanOrEqualTo(tester.getBottomLeft(body).dy));
+      expect(tester.renderObject<RenderParagraph>(hint).didExceedMaxLines, isFalse);
+      expect(done.hitTestable(), findsOneWidget);
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      expect(city, findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   for (final design in LumaDesign.values) {
     for (final width in [320.0, 390.0, 440.0]) {
       testWidgets('${design.name} connected, RU width $width, quick settings remain reachable', (tester) async {

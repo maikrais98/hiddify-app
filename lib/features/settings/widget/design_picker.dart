@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
@@ -108,6 +109,7 @@ class DesignPicker extends ConsumerWidget {
       final appearance = ref.read(themePreferencesProvider.notifier);
       await ref.read(Preferences.design.notifier).update(chosen);
       if (!dark) await appearance.changeThemeMode(AppThemeMode.dark);
+      if (context.mounted && (!dark || current != chosen)) ref.read(hapticServiceProvider.notifier).selectionClick();
     }
 
     const key = ValueKey('design_picker');

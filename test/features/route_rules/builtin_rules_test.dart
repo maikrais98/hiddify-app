@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/directories/directories_provider.dart';
@@ -9,6 +11,11 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/directories.dart';
 import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/router/dialog/widgets/confirmation_dialog.dart';
+import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
+import 'package:hiddify/core/theme/app_theme_mode.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/overview/sections/routing_options_page.dart';
@@ -471,13 +478,14 @@ void main() {
   });
 
   group('the routing page', () {
-    Future<ProviderContainer> show(WidgetTester tester) async {
+    Future<ProviderContainer> show(WidgetTester tester, {bool largeText = false}) async {
       // tall enough for every rule, so none is left unbuilt below the fold
-      tester.view.physicalSize = const Size(1000, 3000);
+      tester.view.physicalSize = largeText ? const Size(390, 844) : const Size(1000, 3000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final container = (await tester.runAsync(open))!;
       final router = GoRouter(
+        navigatorKey: rootNavKey,
         routes: [
           GoRoute(
             path: '/',
@@ -496,7 +504,18 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: MaterialApp.router(routerConfig: router),
+          child: MaterialApp.router(
+            routerConfig: router,
+            theme: ThemeData.dark().copyWith(extensions: const [BlizzardEligibility(mode: AppThemeMode.dark)]),
+            builder: (context, child) => BlizzardPresentation(
+              child: largeText
+                  ? MediaQuery(
+                      data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+                      child: child!,
+                    )
+                  : child!,
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -537,7 +556,14 @@ void main() {
       expect(container.read(rulesNotifierProvider).last.enabled, isFalse);
     });
 
-    testWidgets('follows the region chip: Other hides the region rule, another region brings it back', (tester) async {
+    testWidgets('the Region row updates built-in rules and clicks once per changed selection', (tester) async {
+      final haptics = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') haptics.add('${call.arguments}');
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
       await show(tester);
 
       await tester.tap(find.text('Region'));
@@ -553,6 +579,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sites in China'), findsOneWidget);
       expect(lock, findsNWidgets(4));
+      await tester.tap(find.text('Region'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('China').last);
+      await tester.pumpAndSettle();
+      expect(haptics, List.filled(2, 'HapticFeedbackType.selectionClick'));
+    });
+
+    testWidgets('large type keeps the full heading and the Region row reachable', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await show(tester, largeText: true);
+      final title = find.text('Routing');
+      expect(title.hitTestable(), findsOneWidget);
+      expect(tester.renderObject<RenderParagraph>(title).didExceedMaxLines, isFalse);
+      expect(find.text('Region').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('dismisses the menu before showing the destructive delete confirmation', (tester) async {
+      save([custom('test-rule')]);
+      final container = await show(tester);
+      await tester.longPress(find.text('test-rule'));
+      await tester.pumpAndSettle();
+      expect(find.text('Duplicate rule'), findsOneWidget);
+      await tester.tap(find.text('Delete rule'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(find.text('Duplicate rule', skipOffstage: false), findsOneWidget);
+      expect(find.byType(ConfirmationDialog, skipOffstage: false), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Duplicate rule', skipOffstage: false), findsNothing);
+      expect(tester.widget<ConfirmationDialog>(find.byType(ConfirmationDialog)).destructive, isTrue);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(container.read(rulesNotifierProvider).where((rule) => rule.name == 'test-rule'), hasLength(1));
     });
   });
 }

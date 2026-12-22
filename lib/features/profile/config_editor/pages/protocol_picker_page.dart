@@ -1,12 +1,16 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/router/go_router/helper/active_breakpoint_notifier.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
 import 'package:hiddify/features/profile/config_editor/model/field_docs.dart';
+import 'package:hiddify/features/profile/config_editor/widgets/editor_heading.dart';
 import 'package:hiddify/features/profile/config_editor/widgets/protocol_avatar.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +32,25 @@ class ProtocolPickerPage extends HookConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final s = t.pages.configEditor;
     final query = useState('');
+    final search = useTextEditingController();
+    final picking = useRef(false);
+    Future<void> pick(PickedProtocol protocol) async {
+      if (picking.value) return;
+      picking.value = true;
+      final route = ModalRoute.of(context);
+      await ref.read(hapticServiceProvider.notifier).selectionClick();
+      if (context.mounted && route?.isCurrent == true) {
+        Navigator.of(context).pop(protocol);
+      } else {
+        picking.value = false;
+      }
+    }
+
+    void clearSearch() {
+      search.clear();
+      query.value = '';
+    }
+
     final theme = Theme.of(context);
     final docs = data.docs;
     final all = <PickedProtocol>[
@@ -66,9 +89,10 @@ class ProtocolPickerPage extends HookConsumerWidget {
       ProtocolCategory.other => s.category.other,
     };
 
-    final roomy = MediaQuery.textScalerOf(context).scale(17) >= 25;
+    final aurora = BlizzardPresentation.isActive(context);
+    final roomy = Breakpoint(context).isMobile() || MediaQuery.textScalerOf(context).scale(17) >= 25;
     return BlizzardPage(
-      appBar: AppBar(leading: blizzardToolbarLeading(context), title: Text(s.pickTitle)),
+      appBar: AppBar(leading: blizzardToolbarLeading(context), title: aurora ? null : Text(s.pickTitle)),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -76,26 +100,42 @@ class ProtocolPickerPage extends HookConsumerWidget {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                padding: EdgeInsets.fromLTRB(20, aurora ? 12 : 0, 20, 8),
                 sliver: SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        s.pickSubtitle,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                      const Gap(12),
+                      if (aurora)
+                        EditorHeading(s.pickTitle, subtitle: s.pickSubtitle)
+                      else ...[
+                        Text(
+                          s.pickSubtitle,
+                          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                        const Gap(12),
+                      ],
                       SearchBar(
+                        controller: search,
                         hintText: s.pickSearch,
                         elevation: const WidgetStatePropertyAll(0),
                         leading: const Icon(Icons.search_rounded),
                         onChanged: (v) => query.value = v,
+                        trailing: [
+                          if (query.value.isNotEmpty)
+                            IconButton(tooltip: t.common.clear, onPressed: clearSearch, icon: const Icon(Icons.clear)),
+                        ],
                       ),
                     ],
                   ),
                 ),
               ),
+              if (byCategory.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(s.noMatch(query: query.value.trim()), textAlign: TextAlign.center),
+                  ),
+                ),
               for (final category in ProtocolCategory.values)
                 if (byCategory[category] case final protocols?) ...[
                   SliverPadding(
@@ -114,7 +154,7 @@ class ProtocolPickerPage extends HookConsumerWidget {
                             itemCount: protocols.length,
                             separatorBuilder: (_, _) => const Gap(8),
                             itemBuilder: (_, index) =>
-                                _ProtocolTile(protocol: protocols[index], docs: docs, t: t, roomy: true),
+                                _ProtocolTile(protocol: protocols[index], docs: docs, onPick: pick, roomy: true),
                           )
                         : SliverGrid(
                             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -124,7 +164,7 @@ class ProtocolPickerPage extends HookConsumerWidget {
                               mainAxisSpacing: 8,
                             ),
                             delegate: SliverChildBuilderDelegate(
-                              (context, i) => _ProtocolTile(protocol: protocols[i], docs: docs, t: t),
+                              (context, i) => _ProtocolTile(protocol: protocols[i], docs: docs, onPick: pick),
                               childCount: protocols.length,
                             ),
                           ),
@@ -140,11 +180,11 @@ class ProtocolPickerPage extends HookConsumerWidget {
 }
 
 class _ProtocolTile extends StatelessWidget {
-  const _ProtocolTile({required this.protocol, required this.docs, required this.t, this.roomy = false});
+  const _ProtocolTile({required this.protocol, required this.docs, required this.onPick, this.roomy = false});
 
   final PickedProtocol protocol;
   final FieldDocs docs;
-  final Translations t;
+  final ValueChanged<PickedProtocol> onPick;
   final bool roomy;
 
   @override
@@ -160,7 +200,7 @@ class _ProtocolTile extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.of(context).pop(protocol),
+        onTap: () => onPick(protocol),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(

@@ -1,5 +1,6 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
@@ -56,17 +57,21 @@ class TunExcludedRangesDialog extends HookConsumerWidget {
     final input = useValueListenable(controller).text.trim();
     final valid = TunExcludedRange.isRange(input) && !ranges.any((r) => r.range == input);
 
-    Future<void> save(List<TunExcludedRange> value) =>
-        ref.read(ConfigOptions.tunExcludeRanges.notifier).update([for (final r in value) r.stored]);
+    Future<void> save(List<TunExcludedRange> value, {bool selectionFeedback = false}) async {
+      final haptics = selectionFeedback ? ref.read(hapticServiceProvider.notifier) : null;
+      await ref.read(ConfigOptions.tunExcludeRanges.notifier).update([for (final r in value) r.stored]);
+      await haptics?.selectionClick();
+    }
 
     Future<void> add() async {
       if (!valid) return;
-      await save([...ranges, TunExcludedRange(input)]);
-      controller.clear();
+      await save([...ranges, TunExcludedRange(input)], selectionFeedback: true);
+      if (context.mounted) controller.clear();
     }
 
     return BlizzardAlertDialog(
       title: Text(text.title),
+      scrollable: true,
       content: ConstrainedBox(
         constraints: AlertDialogConst.boxConstraints,
         child: Column(
@@ -75,28 +80,21 @@ class TunExcludedRangesDialog extends HookConsumerWidget {
           children: [
             Text(text.hint, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             const Gap(8),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final (i, range) in ranges.indexed)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Directionality(textDirection: TextDirection.ltr, child: Text(range.range)),
-                      subtitle: TunExcludedRange.tailscale.contains(range.range) ? Text(text.tailscale) : null,
-                      leading: Switch.adaptive(
-                        value: range.enabled,
-                        onChanged: (value) => save([...ranges]..[i] = range.copyWith(enabled: value)),
-                      ),
-                      trailing: IconButton(
-                        tooltip: t.common.delete,
-                        icon: const Icon(Icons.delete_outline_rounded),
-                        onPressed: () => save([...ranges]..removeAt(i)),
-                      ),
-                    ),
-                ],
+            for (final (i, range) in ranges.indexed)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Directionality(textDirection: TextDirection.ltr, child: Text(range.range)),
+                subtitle: TunExcludedRange.tailscale.contains(range.range) ? Text(text.tailscale) : null,
+                leading: Switch.adaptive(
+                  value: range.enabled,
+                  onChanged: (value) => save([...ranges]..[i] = range.copyWith(enabled: value)),
+                ),
+                trailing: IconButton(
+                  tooltip: t.common.delete,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: () => save([...ranges]..removeAt(i), selectionFeedback: true),
+                ),
               ),
-            ),
             const Gap(8),
             Row(
               children: [
@@ -110,6 +108,7 @@ class TunExcludedRangesDialog extends HookConsumerWidget {
                       hintText: text.addHint,
                       isDense: true,
                       border: const OutlineInputBorder(),
+                      errorMaxLines: 3,
                       errorText: input.isNotEmpty && !TunExcludedRange.isRange(input) ? text.invalid : null,
                     ),
                     onSubmitted: (_) => add(),

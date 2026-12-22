@@ -24,6 +24,7 @@ import 'package:hiddify/features/app/widget/app.dart';
 import 'package:hiddify/features/auto_start/notifier/auto_start_notifier.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/notifier/chain_profile_notifier.dart';
+import 'package:hiddify/features/connection/data/ios_system_vpn.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/desktop_control/app_control_notifier.dart';
 import 'package:hiddify/features/hotkeys/notifier/global_hotkeys_notifier.dart';
@@ -136,6 +137,10 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
   );
   await _safeInit("hiddify-core", () => container.read(hiddifyCoreServiceProvider).init());
 
+  if (PlatformUtils.isIOS) {
+    await _safeInit("system VPN selection", () => watchSystemVpnSettings(container));
+  }
+
   // Eagerly listen to activeProxyNotifierProvider to force synchronous evaluation in microtasks,
   // avoiding lazy build-phase flushes and sibling dependency collisions on the Home page.
   container.listen(activeProxyNotifierProvider, (previous, next) {});
@@ -188,12 +193,7 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
   Logger.bootstrap.info("bootstrap took [${stopWatch.elapsedMilliseconds}ms]");
   stopWatch.stop();
 
-  runApp(
-    UncontrolledProviderScope(
-      container: container,
-      child: NativeSplash.cover(const App()),
-    ),
-  );
+  runApp(UncontrolledProviderScope(container: container, child: NativeSplash.cover(const App())));
 
   // the router removes the splash after the first frame of its real routes; this only lets the frames through
   // if that screen never comes

@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
@@ -150,90 +151,54 @@ class ShareProfileDialog extends HookConsumerWidget {
     final link = this.link;
     // a subscription is shared by its link: its configuration is not built
     final config = useFuture(useMemoized(() => link == null ? loadConfig() : null));
-    // Smaller on short phones, so the whole dialog fits without scrolling.
-    final qrSize = (MediaQuery.sizeOf(context).height * 0.28).clamp(160.0, QrCodeDialogConst.qrBoxSize);
     final wide = isWide(context);
+    final qrSize = _qrSize(context, wide);
     final json = config.data;
 
-    return BlizzardDialog(
-      // narrower margins than a dialog's 40: on a phone the options need the room
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: SizedBox(
-        width: wide ? ShareProfileDialog.wideWidth : 380,
-        child: SingleChildScrollView(
-          padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 8, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final device = link != null && _canSendToDevice && ref.watch(isAndroidTvProvider).value == false
+        ? _SendToDevice(link)
+        : null;
+    return _ShareFrame(
+      title: title ?? share.title,
+      name: name,
+      wide: wide,
+      children: [
+        _StealthShare(
+          source: link ?? json,
+          failed: link == null && config.hasError,
+          name: name,
+          qrSize: qrSize,
+          wide: wide,
+          allowLock: link == null,
+          lockNote: link == null ? configHint : share.mode.linkOnly,
+          device: wide ? null : device,
+        ),
+        if (wide && device != null) ...[const Gap(8), device],
+        if (link == null && json != null && json.length > maxClipboardChars) ...[
+          const Gap(8),
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title ?? share.title,
-                          style: theme.textTheme.labelLarge?.copyWith(color: s.onSurfaceVariant),
-                        ),
-                        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    style: _focusRing(s),
-                    onPressed: () => Navigator.of(context).pop(),
-                    tooltip: MaterialLocalizations.of(context).closeButtonLabel,
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              Padding(
-                // The outer end padding is smaller so the close button sits near the corner.
-                padding: const EdgeInsetsDirectional.only(end: 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // a subscription is shared by its link, whose content its server sends plain
-                    _StealthShare(
-                      source: link ?? json,
-                      failed: link == null && config.hasError,
-                      name: name,
-                      qrSize: qrSize,
-                      wide: wide,
-                      allowLock: link == null,
-                      lockNote: link == null ? configHint : share.mode.linkOnly,
-                    ),
-                    if (link != null) ...[
-                      if (_canSendToDevice && ref.watch(isAndroidTvProvider).value == false) ...[
-                        const Gap(8),
-                        _SendToDevice(link),
-                      ],
-                    ],
-                    if (link == null && json != null && json.length > maxClipboardChars) ...[
-                      const Gap(8),
-                      Row(
-                        children: [
-                          Icon(Icons.info_outline_rounded, size: 16, color: s.onSurfaceVariant),
-                          const Gap(6),
-                          Expanded(
-                            child: Text(
-                              share.tooLargeToCopy,
-                              style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
+              Icon(Icons.info_outline_rounded, size: 16, color: s.onSurfaceVariant),
+              const Gap(6),
+              Expanded(
+                child: Text(
+                  share.tooLargeToCopy,
+                  style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
                 ),
               ),
             ],
           ),
-        ),
-      ),
+        ],
+      ],
     );
+  }
+
+  static double _qrSize(BuildContext context, bool wide) {
+    final size = MediaQuery.sizeOf(context);
+    if (wide) return (size.height * 0.28).clamp(160.0, QrCodeDialogConst.qrBoxSize);
+    // Keep room for both actions on short phones and at larger type sizes.
+    final compact = MediaQuery.textScalerOf(context).scale(14) > 16;
+    return math.min(size.width * .8, (size.height * (compact ? .26 : .38)).clamp(160.0, 312.0));
   }
 
   /// Phones scan the receiver's code; a computer, without a camera, types the address it shows. A
@@ -252,36 +217,75 @@ class _EncryptedShare extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final wide = ShareProfileDialog.isWide(context);
+    return _ShareFrame(
+      title: t.pages.profiles.share.title,
+      name: name,
+      wide: wide,
+      children: [
+        _StealthShare(
+          source: text,
+          name: name,
+          qrSize: ShareProfileDialog._qrSize(context, wide),
+          wide: wide,
+          allowLock: false,
+          sourceReadable: false,
+          lockNote: t.pages.profiles.share.mode.noLockEncrypted,
+        ),
+      ],
+    );
+  }
+}
+
+class _ShareFrame extends StatelessWidget {
+  const _ShareFrame({required this.title, required this.name, required this.wide, required this.children});
+
+  final String title;
+  final String name;
+  final bool wide;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final s = theme.colorScheme;
-    return BlizzardDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: SizedBox(
-        width: wide ? ShareProfileDialog.wideWidth : 380,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final body = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(wide ? 24 : 18, 18, wide ? 24 : 18, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Text(
-                t.pages.profiles.share.title,
-                style: theme.textTheme.labelLarge?.copyWith(color: s.onSurfaceVariant),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.labelLarge?.copyWith(color: s.onSurfaceVariant)),
+                    const Gap(3),
+                    Text(name, style: theme.textTheme.titleLarge),
+                  ],
+                ),
               ),
-              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge),
-              _StealthShare(
-                source: text,
-                name: name,
-                qrSize: 200,
-                wide: wide,
-                allowLock: false,
-                sourceReadable: false,
-                lockNote: t.pages.profiles.share.mode.noLockEncrypted,
+              const Gap(8),
+              IconButton(
+                style: _focusRing(s).copyWith(
+                  shape: const WidgetStatePropertyAll(CircleBorder()),
+                  backgroundColor: WidgetStatePropertyAll(s.onSurface.withValues(alpha: 0.08)),
+                ),
+                onPressed: () => Navigator.of(context).pop(),
+                tooltip: MaterialLocalizations.of(context).closeButtonLabel,
+                icon: const Icon(Icons.close_rounded, size: 20),
               ),
             ],
           ),
-        ),
+          ...children,
+        ],
       ),
+    );
+    if (ModalRoute.of(context) is ModalBottomSheetRoute) return body;
+    return BlizzardDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      child: SizedBox(width: wide ? ShareProfileDialog.wideWidth : 380, child: body),
     );
   }
 }
@@ -298,6 +302,7 @@ class _StealthShare extends HookConsumerWidget {
     this.allowLock = true,
     this.sourceReadable = true,
     this.lockNote,
+    this.device,
   });
 
   final String? source;
@@ -314,6 +319,7 @@ class _StealthShare extends HookConsumerWidget {
   /// Whether [source], when it has no lock step, can be read as it is.
   final bool sourceReadable;
   final String? lockNote;
+  final Widget? device;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -451,157 +457,95 @@ class _StealthShare extends HookConsumerWidget {
         lockNote: lockNote,
       ),
     );
-    final result = FocusTraversalGroup(
-      policy: ReadingOrderTraversalPolicy(),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: LinearGradient(
-            begin: AlignmentDirectional.topStart,
-            end: AlignmentDirectional.bottomEnd,
-            colors: [s.primary.withValues(alpha: 0.55), s.tertiary.withValues(alpha: 0.45)],
-          ),
-        ),
-        child: Padding(
-          // the gradient shows as a thin glowing frame
-          padding: const EdgeInsets.all(1.5),
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: s.surfaceContainerLow, borderRadius: BorderRadius.circular(18.5)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // an indeterminate bar animates every frame: built only while it is needed
-                SizedBox(height: 2, child: busy ? const LinearProgressIndicator(minHeight: 2) : null),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.auto_awesome_rounded, size: 16, color: s.primary),
-                          const Gap(8),
-                          Expanded(
-                            child: Text(
-                              mode.result,
-                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (failed)
-                        _ErrorLine(t.pages.profiles.share.configFailed)
-                      else if (error != null)
-                        _ErrorLine('$error'),
-                      if (text != null) ...[
-                        const Gap(8),
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 240),
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.topCenter,
-                          child: qrData == null
-                              ? const SizedBox(width: double.infinity)
-                              : Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // a dense code grows to the card's width, for modules a camera reads
-                                      LayoutBuilder(
-                                        builder: (context, box) => Center(
-                                          child: Semantics(
-                                            image: true,
-                                            label: mode.viewQr,
-                                            child: ExcludeSemantics(
-                                              child: _QrCode(qrData, size: qrSize, maxSize: box.maxWidth),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      if (qrDiffers) ...[
-                                        const Gap(6),
-                                        Text(
-                                          mode.qrShortest,
-                                          textAlign: TextAlign.center,
-                                          style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                        ),
-                        // a tap opens the whole text
-                        Tooltip(
-                          message: mode.showAll,
-                          child: FocusRingInkWell(
-                            onTap: () => showDialog<void>(
-                              context: context,
-                              builder: (_) => _FullTextDialog(title: mode.fullText, text: text, rtl: rtl),
-                            ),
-                            child: Container(
-                              width: double.infinity,
-                              padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
-                              decoration: BoxDecoration(
-                                color: s.surfaceContainerHighest.withValues(alpha: 0.7),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      // only what two lines show: laying out hundreds of shaped letters
-                                      // overflowed Impeller's glyph atlas ("Frame bounds are not present in
-                                      // the atlas"), which drew stripes over the dialog
-                                      _preview(text),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-                                      style: theme.textTheme.bodySmall?.copyWith(height: 1.6, color: s.onSurface),
-                                    ),
-                                  ),
-                                  const Gap(6),
-                                  Icon(Icons.open_in_full_rounded, size: 16, color: s.onSurfaceVariant),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const Gap(8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _Badge(Icons.text_fields_rounded, mode.chars(n: text.runes.length)),
-                            // invisible characters do not survive SMS: the count would mislead
-                            if (o.method == 'zwc')
-                              _Badge(Icons.sms_outlined, mode.sms(n: smsParts(text)), struck: mode.smsUnsupported)
-                            else
-                              _Badge(Icons.sms_outlined, mode.sms(n: smsParts(text))),
-                          ],
-                        ),
-                        if (qrData == null) ...[
-                          const Gap(6),
-                          Text(
-                            mode.tooLongForQr,
-                            style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
-                          ),
-                        ],
-                        const Gap(12),
-                        _ConfigActions(json: text, name: name, extension: isJson ? 'json' : 'txt'),
-                      ],
-                    ],
-                  ),
+    final ready = text != null && !busy && error == null && !failed;
+    final output = <Widget>[
+      if (busy) const LinearProgressIndicator(minHeight: 2),
+      if (failed) _ErrorLine(t.pages.profiles.share.configFailed) else if (error != null) _ErrorLine('$error'),
+      if (ready) ...[
+        if (qrData != null) ...[
+          // a dense code grows to the card's width, for modules a camera reads
+          LayoutBuilder(
+            builder: (context, box) => Center(
+              child: Semantics(
+                image: true,
+                label: mode.viewQr,
+                child: ExcludeSemantics(
+                  child: _QrCode(qrData, size: math.min(qrSize, box.maxWidth), maxSize: box.maxWidth),
                 ),
-              ],
+              ),
+            ),
+          ),
+          if (qrDiffers) ...[
+            const Gap(6),
+            Text(
+              mode.qrShortest,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
+            ),
+          ],
+        ] else
+          Text(
+            mode.tooLongForQr,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
+          ),
+      ],
+    ];
+    final details = <Widget>[
+      if (ready) ...[
+        // a tap opens the whole text
+        Tooltip(
+          message: mode.showAll,
+          child: FocusRingInkWell(
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => _FullTextDialog(title: mode.fullText, text: text, rtl: rtl),
+            ),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
+              decoration: BoxDecoration(
+                color: s.surfaceContainerHighest.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      // only what two lines show: laying out hundreds of shaped letters
+                      // overflowed Impeller's glyph atlas ("Frame bounds are not present in
+                      // the atlas"), which drew stripes over the dialog
+                      _preview(text),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+                      style: theme.textTheme.bodySmall?.copyWith(height: 1.6, color: s.onSurface),
+                    ),
+                  ),
+                  const Gap(6),
+                  Icon(Icons.open_in_full_rounded, size: 16, color: s.onSurfaceVariant),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    // side by side where there is room (a desktop, a tablet, a TV): the result stays in sight
-    // while the steps are changed
+        const Gap(8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _Badge(Icons.text_fields_rounded, mode.chars(n: text.runes.length)),
+            // invisible characters do not survive SMS: the count would mislead
+            if (o.method == 'zwc')
+              _Badge(Icons.sms_outlined, mode.sms(n: smsParts(text)), struck: mode.smsUnsupported)
+            else
+              _Badge(Icons.sms_outlined, mode.sms(n: smsParts(text))),
+          ],
+        ),
+      ],
+    ];
+    final extension = isJson ? 'json' : 'txt';
     if (wide) {
       return Padding(
         padding: const EdgeInsets.only(top: 14),
@@ -610,15 +554,77 @@ class _StealthShare extends HookConsumerWidget {
           children: [
             Expanded(flex: 11, child: steps),
             const Gap(24),
-            Expanded(flex: 9, child: result),
+            Expanded(
+              flex: 9,
+              child: FocusTraversalGroup(
+                policy: ReadingOrderTraversalPolicy(),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: s.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: s.outlineVariant),
+                  ),
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(mode.result, style: theme.textTheme.titleSmall),
+                      const Gap(8),
+                      ...output,
+                      if (ready) ...[
+                        const Gap(10),
+                        ...details,
+                        const Gap(12),
+                        _ConfigActions(json: text, name: name, extension: extension),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       );
     }
+    final fits = ready && text.length <= ShareProfileDialog.maxClipboardChars;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [const Gap(14), steps, const Gap(16), result],
+      children: [
+        const Gap(24),
+        ...output,
+        if (ready) ...[
+          const Gap(24),
+          _ConfigActions(
+            json: text,
+            name: name,
+            extension: extension,
+            layout: fits ? _ShareLayout.quick : _ShareLayout.files,
+          ),
+        ],
+        const Gap(8),
+        ListTileTheme(
+          data: ListTileTheme.of(context).copyWith(tileColor: Colors.transparent),
+          child: ExpansionTile(
+            key: const ValueKey('share_profile_options'),
+            maintainState: true,
+            backgroundColor: Colors.transparent,
+            collapsedBackgroundColor: Colors.transparent,
+            tilePadding: const EdgeInsetsDirectional.symmetric(horizontal: 4),
+            childrenPadding: const EdgeInsets.symmetric(vertical: 8),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: Text(t.pages.settings.advanced.title, style: theme.textTheme.bodyLarge),
+            children: [
+              if (fits) _ConfigActions(json: text, name: name, extension: extension, layout: _ShareLayout.files),
+              if (device != null) device!,
+              if (ready) ...[const Gap(12), ...details],
+              const Gap(16),
+              steps,
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -800,9 +806,9 @@ class _SendToDevice extends HookConsumerWidget {
       }
     }
 
-    return FilledButton.tonalIcon(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(40),
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       onPressed: sending.value ? null : send,
@@ -865,8 +871,17 @@ class _ReceiverAddressDialog extends HookConsumerWidget {
 
 /// What can be done with the result, as one row of small buttons: copy and send as text (when it
 /// fits the clipboard), send as a file (where the platform's share sheet takes files) and save.
+enum _ShareLayout { wide, quick, files }
+
 class _ConfigActions extends HookConsumerWidget {
-  const _ConfigActions({required this.json, required this.name, this.extension = 'json'});
+  const _ConfigActions({
+    required this.json,
+    required this.name,
+    required this.extension,
+    this.layout = _ShareLayout.wide,
+  });
+
+  final _ShareLayout layout;
 
   final String json;
   final String name;
@@ -893,7 +908,17 @@ class _ConfigActions extends HookConsumerWidget {
     Future<void> copy() async {
       try {
         await Clipboard.setData(ClipboardData(text: json));
+        if (!context.mounted) return;
         copied.show();
+        if (layout == _ShareLayout.quick && ref.read(hapticServiceProvider)) {
+          try {
+            await HapticFeedback.lightImpact();
+          } on PlatformException {
+            // The clipboard write already succeeded.
+          } on MissingPluginException {
+            // No haptic device.
+          }
+        }
       } on PlatformException {
         notifications.showInfoToast(t.common.msg.export.clipboard.contentTooLarge);
       }
@@ -919,7 +944,73 @@ class _ConfigActions extends HookConsumerWidget {
       }
     }
 
-    Future<void> shareText() => SharePlus.instance.share(ShareParams(text: json));
+    Future<void> shareText() async {
+      final box = context.findRenderObject() as RenderBox?;
+      final anchor = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+      await SharePlus.instance.share(ShareParams(text: json, sharePositionOrigin: anchor));
+    }
+
+    if (layout == _ShareLayout.quick) {
+      final buttons = [
+        FilledButton.tonalIcon(
+          onPressed: copy,
+          icon: Icon(copied.value ? Icons.check_rounded : Icons.copy_rounded, size: 18),
+          label: Text(copied.value ? t.dialogs.qrCode.copied : share.copy, textAlign: TextAlign.center),
+        ),
+        FilledButton.icon(
+          onPressed: shareText,
+          icon: const Icon(Icons.ios_share_rounded, size: 19),
+          label: Text(t.common.share, textAlign: TextAlign.center),
+        ),
+      ];
+      return FilledButtonTheme(
+        data: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+            minimumSize: const Size(0, 50),
+            textStyle: Theme.of(context).textTheme.labelLarge,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          ),
+        ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            if (box.maxWidth < 310 || MediaQuery.textScalerOf(context).scale(14) > 16) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [buttons.first, const Gap(8), buttons.last],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: buttons.first),
+                const Gap(10),
+                Expanded(child: buttons.last),
+              ],
+            );
+          },
+        ),
+      );
+    }
+    if (layout == _ShareLayout.files) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_canShareFiles)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.attach_file_rounded),
+              title: Text(share.mode.shareFile),
+              onTap: shareFile,
+            ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.save_alt_rounded),
+            title: Text(share.mode.saveDevice),
+            onTap: save,
+          ),
+        ],
+      );
+    }
 
     {
       // one small row; each way out says in its name what it sends, the text or a file, and in
@@ -953,11 +1044,18 @@ class _ConfigActions extends HookConsumerWidget {
           onTap: save,
         ),
       ];
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (i, way) in ways.indexed) ...[if (i > 0) const Gap(6), Expanded(child: way)],
-        ],
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = 8.0;
+          final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+          final columns = !largeText && constraints.maxWidth >= 300 ? ways.length : 2;
+          final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [for (final way in ways) SizedBox(width: width, child: way)],
+          );
+        },
       );
     }
   }
@@ -1009,18 +1107,13 @@ class _WayButton extends StatelessWidget {
                 children: [
                   Icon(icon, size: 17, color: color),
                   const Gap(3),
-                  // a name is never cut: one too wide for its button is drawn smaller
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: color,
-                        letterSpacing: 0,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: color,
+                      letterSpacing: 0,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -1926,7 +2019,7 @@ class _LanMessageText extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: MediaQuery.textScalerOf(context).scale(size) / 4,
         children: [
-          for (final word in text.split(RegExp(r'\s+')))
+          for (final word in text.split(RegExp(r'[ \t\n\r]+')))
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(word, maxLines: 1, softWrap: false, style: style),

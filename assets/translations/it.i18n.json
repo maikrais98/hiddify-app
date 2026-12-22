@@ -1032,14 +1032,6 @@
       "msg": "Hai attivato alcune funzioni sperimentali che potrebbero influire sulla qualità della connessione e causare errori imprevisti. Puoi sempre cambiare o ripristinare queste opzioni nelle Impostazioni.",
       "disable": "Non mostrare più"
     },
-    "noActiveProfile": {
-      "title": "Scegli un profilo",
-      "msg": "Iniziamo. Aggiungi un profilo di connessione con i dati del tuo server VPN.\n\nNon hai ancora un server? Nessun problema. La guida qui sotto spiega come crearne uno gratis.",
-      "helpBtn": {
-        "label": "Mostrami come",
-        "url": "https://hiddify.com/manager/"
-      }
-    },
     "unknownDomainsWarning": {
       "title": "Controlla prima questo link",
       "cannotVerify": "Questo link non è verificato",

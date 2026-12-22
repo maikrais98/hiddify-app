@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
@@ -20,8 +22,10 @@ import 'package:hiddify/features/app_based_routing/overview/app_list_notifier.da
 import 'package:hiddify/features/app_based_routing/overview/auto_selection_notifier.dart';
 import 'package:hiddify/features/proxy/active/ip_widget.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
+import 'package:hiddify/features/route_rules/widget/routing_presentation.dart';
 import 'package:hiddify/features/route_rules/widget/rule_tile.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -37,6 +41,8 @@ class RoutingOptionsPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final rules = ref.watch(rulesNotifierProvider);
+    final aurora = BlizzardPresentation.isActive(context);
+    final title = t.pages.settings.routing.title;
 
     useMemoized(() {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -48,57 +54,132 @@ class RoutingOptionsPage extends HookConsumerWidget {
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
-        title: Text(t.pages.settings.routing.title),
+        title: aurora ? null : Text(title),
         actions: [
-          const _RegionChip(),
-          PopupMenuButton(
-            icon: const Icon(Icons.more_vert_rounded),
-            itemBuilder: (_) {
-              final notifier = ref.read(rulesNotifierProvider.notifier);
-              final options = t.pages.settings.routing.routeRule.options;
-              return <PopupMenuEntry>[
-                PopupMenuItem(onTap: notifier.importRulesFromClipboard, child: Text(options.import.clipboard)),
-                PopupMenuItem(onTap: notifier.importRulesFromJsonFile, child: Text(options.import.file)),
-                const PopupMenuDivider(),
-                PopupMenuItem(onTap: notifier.exportJsonToClipboard, child: Text(options.export.clipboard)),
-                PopupMenuItem(onTap: notifier.saveRulesAsJsonFile, child: Text(options.export.file)),
-                const PopupMenuDivider(),
-                // the app's own files on GitHub (free profiles, app lists, updates) come through it when
-                // neither GitHub nor jsDelivr answers; rule sets never use it. A rare setting: it lives
-                // in this menu, not on the page
-                PopupMenuItem(onTap: () => _editGithubProxy(ref), child: Text(t.pages.settings.routing.githubProxy)),
-                const PopupMenuDivider(),
-                PopupMenuItem(onTap: notifier.resetRules, child: Text(options.reset)),
-              ];
-            },
-          ),
+          ...blizzardToolbarActions(context, [
+            if (aurora)
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                icon: const Icon(Icons.more_vert_rounded),
+                onPressed: () => _showActions(context, ref),
+              )
+            else
+              PopupMenuButton(
+                icon: const Icon(Icons.more_vert_rounded),
+                itemBuilder: (_) {
+                  final actions = _routingActions(
+                    t,
+                    ref.read(rulesNotifierProvider.notifier),
+                    () => _editGithubProxy(ref),
+                  );
+                  return <PopupMenuEntry>[
+                    for (final (index, action) in actions.indexed) ...[
+                      if (index == 2 || index >= 4) const PopupMenuDivider(),
+                      PopupMenuItem(
+                        onTap: action.run,
+                        child: Text(
+                          action.title,
+                          style: action.destructive ? TextStyle(color: Theme.of(context).colorScheme.error) : null,
+                        ),
+                      ),
+                    ],
+                  ];
+                },
+              ),
+          ]),
           const Gap(8),
         ],
       ),
       // the built-in rules are always there, so the list is never empty
       body: ReorderableListView.builder(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: aurora
+            ? const EdgeInsets.fromLTRB(BlizzardMetrics.screenMargin, 12, BlizzardMetrics.screenMargin, 16)
+            : const EdgeInsets.only(bottom: 16),
         buildDefaultDragHandles: false,
         header: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (aurora) RoutingHeading(title),
             // native, so it applies before every rule
             if (PlatformUtils.isAndroid) const _AppBasedRoutingSection(),
             const _PinnedOptions(),
-            ListTile(
-              minTileHeight: 48,
-              leading: const Icon(Icons.add_rounded),
-              title: Text(t.pages.settings.routing.routeRule.add),
-              onTap: () => context.goNamed('rule', pathParameters: {'orderId': 'new'}),
+            RoutingSection(
+              title: aurora ? t.pages.settings.routing.ruleListTitle : null,
+              children: [
+                ListTile(
+                  minTileHeight: BlizzardMetrics.minimumTarget,
+                  leading: Icon(Icons.add_rounded, color: aurora ? Theme.of(context).colorScheme.primary : null),
+                  title: Text(t.pages.settings.routing.routeRule.add),
+                  onTap: () => context.goNamed('rule', pathParameters: {'orderId': 'new'}),
+                ),
+              ],
             ),
           ],
         ),
         onReorderItem: ref.read(rulesNotifierProvider.notifier).reorder,
-        itemBuilder: (context, index) => RuleTile(key: Key('$index'), index: index, rule: rules[index]),
+        itemBuilder: (context, index) => aurora
+            ? Padding(
+                key: ValueKey(index),
+                padding: const EdgeInsets.only(bottom: BlizzardSpacing.s8),
+                child: BlizzardSettingsPanel(
+                  children: [RuleTile(index: index, rule: rules[index])],
+                ),
+              )
+            : RuleTile(key: ValueKey(index), index: index, rule: rules[index]),
         itemCount: rules.length,
       ),
     );
   }
+}
+
+typedef _RoutingAction = ({String title, IconData icon, VoidCallback run, bool destructive});
+
+List<_RoutingAction> _routingActions(Translations t, RulesNotifier notifier, VoidCallback editGithubProxy) {
+  final routing = t.pages.settings.routing;
+  final options = routing.routeRule.options;
+  return [
+    (
+      title: options.import.clipboard,
+      icon: Icons.content_paste_rounded,
+      run: notifier.importRulesFromClipboard,
+      destructive: false,
+    ),
+    (
+      title: options.import.file,
+      icon: Icons.file_open_outlined,
+      run: notifier.importRulesFromJsonFile,
+      destructive: false,
+    ),
+    (
+      title: options.export.clipboard,
+      icon: Icons.copy_rounded,
+      run: notifier.exportJsonToClipboard,
+      destructive: false,
+    ),
+    (title: options.export.file, icon: Icons.save_alt_rounded, run: notifier.saveRulesAsJsonFile, destructive: false),
+    (title: routing.githubProxy, icon: Icons.link_rounded, run: editGithubProxy, destructive: false),
+    (title: options.reset, icon: Icons.restart_alt_rounded, run: notifier.resetRules, destructive: true),
+  ];
+}
+
+Future<void> _showActions(BuildContext context, WidgetRef ref) async {
+  final t = ref.read(translationsProvider).requireValue;
+  final actions = _routingActions(t, ref.read(rulesNotifierProvider.notifier), () => _editGithubProxy(ref));
+  final action = await showRoutingSheet<_RoutingAction>(
+    context: context,
+    title: t.pages.settings.routing.ruleListTitle,
+    rows: (context) => [
+      for (final action in actions)
+        RoutingSheetRow(
+          title: action.title,
+          leading: Icon(action.icon, color: action.destructive ? Theme.of(context).colorScheme.error : null),
+          destructive: action.destructive,
+          onTap: () => Navigator.of(context).pop(action),
+        ),
+    ],
+  );
+  if (context.mounted) action?.run();
 }
 
 Future<void> _editGithubProxy(WidgetRef ref) async {
@@ -118,23 +199,52 @@ Future<void> _editGithubProxy(WidgetRef ref) async {
 }
 
 /// The region decides the region rule and auto selection, so it stays in sight; the flag shows which one.
-class _RegionChip extends ConsumerWidget {
-  const _RegionChip();
-
-  static const _radius = BorderRadius.all(Radius.circular(8));
+class _RegionRow extends ConsumerWidget {
+  const _RegionRow();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
-    final theme = Theme.of(context);
     final region = ref.watch(ConfigOptions.region);
-    final colorScheme = theme.colorScheme;
-    // a popup menu, so back closes it and not the page
+    Future<void> select(Region selection) async {
+      if (selection == ref.read(ConfigOptions.region)) return;
+      final haptics = ref.read(hapticServiceProvider.notifier);
+      await ref.read(ConfigOptions.region.notifier).update(selection);
+      if (context.mounted && ref.read(ConfigOptions.region) == selection) await haptics.selectionClick();
+    }
+
+    final row = ListTile(
+      leading: _RegionFlag(region),
+      title: Text(t.pages.settings.routing.region),
+      subtitle: BlizzardPresentation.isActive(context)
+          ? RoutingSecondaryText(region.presentName(t))
+          : Text(region.presentName(t)),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: BlizzardPresentation.isActive(context)
+          ? () async {
+              final choice = await showRoutingSheet<Region>(
+                context: context,
+                title: t.pages.settings.routing.region,
+                rows: (context) => [
+                  for (final option in Region.values)
+                    RoutingSheetRow(
+                      title: option.presentName(t),
+                      leading: _RegionFlag(option),
+                      selected: option == region,
+                      onTap: () => Navigator.of(context).pop(option),
+                    ),
+                ],
+              );
+              if (context.mounted && choice != null) await select(choice);
+            }
+          : null,
+    );
+    if (BlizzardPresentation.isActive(context)) return row;
+
     return PopupMenuButton<Region>(
       tooltip: region.presentName(t),
       position: PopupMenuPosition.under,
-      borderRadius: _radius,
-      onSelected: ref.read(ConfigOptions.region.notifier).update,
+      onSelected: select,
       itemBuilder: (_) => [
         for (final option in Region.values)
           PopupMenuItem(
@@ -149,42 +259,18 @@ class _RegionChip extends ConsumerWidget {
             ),
           ),
       ],
-      child: Container(
-        height: 32,
-        decoration: BoxDecoration(
-          border: Border.all(color: colorScheme.outline),
-          borderRadius: _radius,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // as tall as the chip: its outer corners follow the line's, its inner ones meet the word
-            _RegionFlag(
-              region,
-              size: 30,
-              borderRadius: const BorderRadiusDirectional.horizontal(start: Radius.circular(7)),
-            ),
-            const Gap(8),
-            Text(
-              t.pages.settings.routing.region,
-              style: theme.textTheme.labelLarge?.copyWith(color: colorScheme.onSurface),
-            ),
-            Icon(Icons.arrow_drop_down_rounded, size: 20, color: colorScheme.onSurfaceVariant),
-            const Gap(4),
-          ],
-        ),
-      ),
+      child: row,
     );
   }
 }
 
 /// Square, like the other flags in the app; Other has a gray tile with a globe in the same shape.
 class _RegionFlag extends StatelessWidget {
-  const _RegionFlag(this.region, {this.size = 24, this.borderRadius = const BorderRadius.all(Radius.circular(6))});
+  const _RegionFlag(this.region);
 
   final Region region;
-  final double size;
-  final BorderRadiusGeometry borderRadius;
+  static const double size = 24;
+  static const borderRadius = BorderRadius.all(Radius.circular(6));
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +287,7 @@ class _RegionFlag extends StatelessWidget {
     return countryFlag(
       region.name,
       size: size,
-      shape: RoundedRectangleBorder(borderRadius: borderRadius),
+      shape: const RoundedRectangleBorder(borderRadius: borderRadius),
     );
   }
 }
@@ -526,81 +612,91 @@ class _PinnedOptions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final routing = t.pages.settings.routing;
-    const divider = Divider(height: 1, indent: 16, endIndent: 16);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // the goal and the test interval are on their own page (#2522)
-        ListTile(
-          title: Text(t.pages.settings.autoSelect.title),
-          subtitle: Text(ref.watch(ConfigOptions.defaultProxy).present(t)),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => context.goNamed('autoSelect'),
+    final aurora = BlizzardPresentation.isActive(context);
+    final selection = <Widget>[
+      const _RegionRow(),
+      // the goal and the test interval are on their own page (#2522)
+      ListTile(
+        title: Text(t.pages.settings.autoSelect.title),
+        leading: aurora ? const Icon(Icons.speed_rounded) : null,
+        subtitle: aurora
+            ? RoutingSecondaryText(ref.watch(ConfigOptions.defaultProxy).present(t))
+            : Text(ref.watch(ConfigOptions.defaultProxy).present(t)),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => context.goNamed('autoSelect'),
+      ),
+    ];
+    final traffic = <Widget>[
+      SwitchListTile.adaptive(
+        title: Text(routing.resolveDestination),
+        subtitle: aurora
+            ? RoutingSecondaryText(routing.resolveDestinationHint, compact: true)
+            : Text(routing.resolveDestinationHint),
+        value: ref.watch(ConfigOptions.resolveDestination),
+        activeTrackColor: BlizzardPresentation.isActive(context) ? Theme.of(context).colorScheme.primary : null,
+        onChanged: ref.read(ConfigOptions.resolveDestination.notifier).update,
+      ),
+      _MenuOption(
+        title: routing.ipv6Route,
+        helpTitle: routing.ipv6RouteHelpTitle,
+        help: routing.ipv6RouteHelp,
+        selected: ref.watch(ConfigOptions.ipv6Mode),
+        choices: IPv6Mode.values,
+        present: (value) => value.present(t),
+        onSelected: ref.read(ConfigOptions.ipv6Mode.notifier).update,
+        describe: (value) => value.describe(t),
+        // turning IPv6 on is the one choice that can break sites: say why first
+        confirm: (context, value) async {
+          if (value == IPv6Mode.ipv4Only || ref.read(ConfigOptions.ipv6Mode) != IPv6Mode.ipv4Only) return true;
+          final turnOn = await showBlizzardDialog<bool>(
+            context: context,
+            builder: (context) => BlizzardAlertDialog(
+              title: Text(routing.ipv6RouteTurnOnTitle),
+              content: SingleChildScrollView(child: Text(routing.ipv6RouteHelp)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+                ),
+                FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(routing.ipv6RouteTurnOn)),
+              ],
+            ),
+          );
+          return turnOn ?? false;
+        },
+      ),
+      SwitchListTile.adaptive(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text(routing.blockQuic)),
+            _HelpButton(title: routing.blockQuic, help: routing.blockQuicHelp),
+          ],
         ),
-        divider,
-        SwitchListTile.adaptive(
-          title: Text(routing.resolveDestination),
-          subtitle: Text(routing.resolveDestinationHint),
-          value: ref.watch(ConfigOptions.resolveDestination),
-          onChanged: ref.read(ConfigOptions.resolveDestination.notifier).update,
-        ),
-        divider,
+        subtitle: aurora ? RoutingSecondaryText(routing.blockQuicHint, compact: true) : Text(routing.blockQuicHint),
+        value: ref.watch(ConfigOptions.blockQuic),
+        activeTrackColor: BlizzardPresentation.isActive(context) ? Theme.of(context).colorScheme.primary : null,
+        onChanged: ref.read(ConfigOptions.blockQuic.notifier).update,
+      ),
+      if (PlatformUtils.isAndroid) ...[
         _MenuOption(
-          title: routing.ipv6Route,
-          helpTitle: routing.ipv6RouteHelpTitle,
-          help: routing.ipv6RouteHelp,
-          selected: ref.watch(ConfigOptions.ipv6Mode),
-          choices: IPv6Mode.values,
+          title: routing.unownedTun,
+          helpTitle: routing.unownedTun,
+          help: routing.unownedTunHelp,
+          selected: ref.watch(ConfigOptions.unownedTun),
+          choices: UnownedTun.values,
           present: (value) => value.present(t),
-          onSelected: ref.read(ConfigOptions.ipv6Mode.notifier).update,
+          onSelected: ref.read(ConfigOptions.unownedTun.notifier).update,
           describe: (value) => value.describe(t),
-          // turning IPv6 on is the one choice that can break sites: say why first
-          confirm: (context, value) async {
-            if (value == IPv6Mode.ipv4Only || ref.read(ConfigOptions.ipv6Mode) != IPv6Mode.ipv4Only) return true;
-            final turnOn = await showBlizzardDialog<bool>(
-              context: context,
-              builder: (context) => BlizzardAlertDialog(
-                title: Text(routing.ipv6RouteTurnOnTitle),
-                content: SingleChildScrollView(child: Text(routing.ipv6RouteHelp)),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-                  ),
-                  FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(routing.ipv6RouteTurnOn)),
-                ],
-              ),
-            );
-            return turnOn ?? false;
-          },
         ),
-        divider,
-        SwitchListTile.adaptive(
-          title: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(child: Text(routing.blockQuic)),
-              _HelpButton(title: routing.blockQuic, help: routing.blockQuicHelp),
-            ],
-          ),
-          subtitle: Text(routing.blockQuicHint),
-          value: ref.watch(ConfigOptions.blockQuic),
-          onChanged: ref.read(ConfigOptions.blockQuic.notifier).update,
-        ),
-        if (PlatformUtils.isAndroid) ...[
-          divider,
-          _MenuOption(
-            title: routing.unownedTun,
-            helpTitle: routing.unownedTun,
-            help: routing.unownedTunHelp,
-            selected: ref.watch(ConfigOptions.unownedTun),
-            choices: UnownedTun.values,
-            present: (value) => value.present(t),
-            onSelected: ref.read(ConfigOptions.unownedTun.notifier).update,
-            describe: (value) => value.describe(t),
-          ),
-        ],
-        const Divider(height: 3, thickness: 3),
+      ],
+    ];
+    if (!aurora) return BlizzardSettingsPanel(children: [...selection, ...traffic]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RoutingSection(children: selection),
+        RoutingSection(title: routing.connectionOptions, children: traffic),
       ],
     );
   }
@@ -652,6 +748,47 @@ class _MenuOption<T> extends HookWidget {
     }, [picked.value, selected]);
     final selectedLabel = present(selected);
     final largeText = MediaQuery.textScalerOf(context).scale(14) >= 21;
+    if (BlizzardPresentation.isActive(context)) {
+      return ListTile(
+        title: Text(title),
+        subtitle: RoutingSecondaryText(selectedLabel),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (help != null) _HelpButton(title: helpTitle ?? title, help: help!),
+            const Icon(Icons.chevron_right_rounded),
+          ],
+        ),
+        onTap: () async {
+          final choice = await showRoutingSheet<T>(
+            context: context,
+            title: title,
+            rows: (context) => [
+              for (final value in choices)
+                RoutingSheetRow(
+                  title: present(value),
+                  subtitle: describe?.call(value),
+                  selected: value == selected,
+                  onTap: () => Navigator.of(context).pop(value),
+                ),
+            ],
+            footer: help == null
+                ? null
+                : (context) => Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => _showRoutingHelp(context, helpTitle ?? title, help!),
+                      icon: const Icon(Icons.info_outline_rounded),
+                      label: Text(helpTitle ?? title),
+                    ),
+                  ),
+          );
+          if (choice == null || choice == selected || !context.mounted) return;
+          if (confirm != null && !await confirm!(context, choice)) return;
+          if (context.mounted) onSelected(choice);
+        },
+      );
+    }
     return ListTile(
       title: help == null
           ? Text(title)
@@ -743,19 +880,21 @@ class _HelpButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
       tooltip: title,
-      onPressed: () => showBlizzardDialog<void>(
-        context: context,
-        builder: (context) => BlizzardAlertDialog(
-          title: Text(title),
-          content: SingleChildScrollView(child: Text(help)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(MaterialLocalizations.of(context).okButtonLabel),
-            ),
-          ],
-        ),
-      ),
+      onPressed: () => _showRoutingHelp(context, title, help),
     );
   }
 }
+
+Future<void> _showRoutingHelp(BuildContext context, String title, String help) => showBlizzardDialog<void>(
+  context: context,
+  builder: (context) => BlizzardAlertDialog(
+    title: Text(title),
+    content: SingleChildScrollView(child: Text(help)),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(MaterialLocalizations.of(context).okButtonLabel),
+      ),
+    ],
+  ),
+);

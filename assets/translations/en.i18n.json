@@ -325,19 +325,22 @@
       "add": "Add profile",
       "openProfiles": "Open profiles",
       "cabinet": {
+        "management": "Manage subscription",
         "stats": {
           "pickerTitle": "Subscriptions and keys",
           "pickerSearch": "Service or key",
           "viewOnly": "Viewing keeps the connection unchanged",
           "noMatches": "No matching subscriptions or keys",
           "keyNumber": "Key $number",
-          "localKey": "Personal key",
+          "localKey": "Local key",
           "validity": "Validity",
           "timeLeft": "Time left",
           "perpetual": "No expiry",
           "noData": "No data",
           "trafficLimit": "Limit $amount",
           "noLimit": "Unlimited",
+          "lowTraffic": "Under 10%",
+          "trafficInactive": "Unavailable",
           "used": "used",
           "remaining": "left",
           "validUntil": "Valid until",
@@ -503,6 +506,9 @@
         }
       },
       "addFrom": {
+        "openFiles": "Import files?",
+        "openLink": "Import subscription?",
+        "trustSource": "Only add subscriptions and files from sources you trust.",
         "clipboard": "Paste from clipboard",
         "file": "Import file",
         "scan": "Scan QR code",
@@ -977,7 +983,7 @@
         "themeMode": "Theme mode",
         "interfaceMode": {
           "favoriteSaveFailed": "Couldn’t update favorites. Try again.",
-          "searchLocation": "City or country",
+          "searchLocation": "Country or city",
           "locationResults(plural, param=n)": {
             "one": "$n location found",
             "other": "$n locations found"
@@ -1032,6 +1038,7 @@
           "activeProfile": "Active profile",
           "title": "Design",
           "origin": "Route origin",
+          "originHint": "The arc starts here. Choose your VPN server in Location.",
           "searchCity": "Search by city",
           "routeHint": "Illustrative route. Origin is set manually. Exit location is approximate.",
           "unknownExit": "Exit city unknown",
@@ -1128,6 +1135,8 @@
         "spreadNow": "several servers"
       },
       "routing": {
+        "connectionOptions": "Traffic handling",
+        "ruleListTitle": "Routing rules",
         "title": "Routing",
         "routeRule": {
           "add": "Add rule",
@@ -1147,6 +1156,9 @@
             "reset": "Reset to default rules"
           },
           "rule": {
+            "domains": "Domains",
+            "addresses": "IP addresses",
+            "conditions": "Conditions",
             "title": "Rule",
             "onlyTunMode": "Available only in TUN mode",
             "notAvailableInThisPlatform": "Not available on this platform",
@@ -1361,6 +1373,8 @@
         }
       },
       "dns": {
+        "directGroup": "Direct connection",
+        "remoteGroup": "Through the VPN",
         "title": "DNS",
         "remoteDns": "Remote DNS",
         "remoteDnsDomainStrategy": "Remote DNS domain strategy",
@@ -1642,6 +1656,7 @@
       }
     },
     "filternet": {
+      "details": "What gets tested",
       "title": "Analyse filternet",
       "entrySubtitle": "A full report on your internet and its filtering, to keep or file a complaint",
       "intro": "Tests your internet from this device, without the VPN, and writes a report you can open in a browser, keep as a PDF or send with a complaint. It takes a minute or two and downloads some test files for the speed test.",
@@ -1924,6 +1939,7 @@
       "privacy": "The test asks ipleak.net, bash.ws, ip.sb and the STUN servers of Google and Cloudflare. Nothing goes to Hiddify."
     },
     "connections": {
+      "confirmCloseAll": "All active connections ($count) will close, including connections hidden by the filter.",
       "title": "Connections",
       "notRunning": "Connect to see what goes through the VPN.",
       "empty": "No connections right now.",
@@ -2233,14 +2249,6 @@
       "msg": "You’ve turned on some experimental features that might affect connection quality and cause unexpected errors. You can always change or reset these options in Settings.",
       "disable": "Don’t show again"
     },
-    "noActiveProfile": {
-      "title": "Choose a profile",
-      "msg": "Let’s get started. Add a connection profile with your VPN server details.\n\nNo server yet? No problem. The guide below shows how to set one up for free.",
-      "helpBtn": {
-        "label": "Show me how",
-        "url": "https://hiddify.com/manager/"
-      }
-    },
     "unknownDomainsWarning": {
       "title": "Check this link first",
       "cannotVerify": "This link isn’t verified",
@@ -2399,6 +2407,7 @@
       "hidePassword": "Hide password"
     },
     "qrScanner": {
+      "chooseImage": "Choose an image with a QR code",
       "notFound": "No QR code found in this image"
     },
     "crashReport": {

@@ -1,13 +1,17 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hiddify/core/app_info/app_info_provider.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/app_info_entity.dart';
 import 'package:hiddify/core/model/environment.dart';
+import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/router/bottom_sheets/widgets/quick_settings_modal.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
@@ -16,11 +20,61 @@ import 'package:hiddify/features/home/widget/home_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
+import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('Spectrum quick mode uses its accent and only clicks when the segment changes', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final haptics = <Object?>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments);
+      return null;
+    });
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      tester.view.reset();
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    SharedPreferences.setMockInitialValues({});
+    final t = AppLocale.en.buildSync();
+    final container = ProviderContainer(overrides: [translationsProvider.overrideWith((ref) => t)]);
+    addTearDown(container.dispose);
+    await container.read(sharedPreferencesProvider.future);
+    await container.read(Preferences.quickSettingsItems.notifier).update(['mode']);
+    await container.read(ConfigOptions.serviceMode.notifier).update(ServiceMode.tun);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: ThemeData.dark().copyWith(
+            extensions: const [BlizzardEligibility(mode: AppThemeMode.dark, design: LumaDesign.spectrum)],
+          ),
+          builder: (_, child) => BlizzardPresentation(child: child!),
+          home: const Scaffold(body: QuickSettingsModal()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final segment = tester.widget<SegmentedButton<ServiceMode>>(find.byType(SegmentedButton<ServiceMode>));
+    expect(segment.style?.foregroundColor?.resolve({WidgetState.selected}), LumaDesign.spectrum.accent);
+    final proxy = find.text(ServiceMode.proxy.presentShort(t));
+    await tester.tap(proxy);
+    await tester.pumpAndSettle();
+    expect(container.read(ConfigOptions.serviceMode), ServiceMode.proxy);
+    await tester.tap(proxy);
+    await tester.pumpAndSettle();
+    expect(haptics, ['HapticFeedbackType.selectionClick']);
+  });
+
   for (final withProfile in [false, true]) {
     testWidgets('Aurora keeps profiles and VPN recheck available at 200% (stored profile: $withProfile)', (
       tester,

@@ -69,13 +69,25 @@ Makefile passes the SDK that Flutter wrote in `android/local.properties` (`sdk.d
 
 ## iOS
 
+`PlatformUtils.usesIOSLayout` selects presentation in iPhone widget tests as well as on the
+device. Keep service, permission and filesystem checks on the actual platform. `BlizzardGlass`
+can use a native surface for eligible controls in all three compact designs. The popup scope
+and accessibility settings can choose Flutter or opaque surfaces. Keep long forms and data on
+readable backgrounds. Flutter images cannot verify UIKit compositing or the strength of feedback.
+
 - `ios/Runner/` (app, `Handlers/`, `VPN/VPNManager.swift`), `ios/HiddifyPacketTunnel/` (the
   extension), `ios/Shared/`, `ios/HiddifyWidget/`. Channel names come from `SERVICE_IDENTIFIER` in
   `ios/Base.xcconfig`.
 - `ScreenStateObserver` runs its display-on callback under the observer lock and does nothing after
   `stop()`.
-- The extension starts its own core when iOS starts it (On-Demand, Settings, the widget); otherwise
-  it waits for the app's `Start`.
+- `ExtensionProvider` waits for the app's gRPC `Start` when given a valid
+  `GrpcServiceModePort`. For system starts, including Settings, Control Center and On Demand,
+  `SystemVPNStart` in `ios/Shared/FilePath.swift` takes a nonblocking POSIX read lock on
+  `Working/system_vpn_selection.lock`. It reads `system_vpn_selection.json` in that directory
+  and starts the core with the explicit path `configs/<profileId>.json`. Keep the lock until
+  the call returns. A busy lock, missing selection, invalid ID or unavailable file fails
+  the start. Never fall back to the last session. The app writes this record as described
+  in [Connection](connection.md). This path does not change the user's On Demand rules.
 - The widget extension (`ios/HiddifyWidget/HiddifyWidget.swift`) starts and stops the saved VPN
   profile itself through `WidgetVPN`: the home screen widget's Hi button (`ToggleVPNIntent`, iOS 17)
   and the Control Center toggle `HiddifyControl` (`SetVPNIntent`, iOS 18). Both need the VPN profile
@@ -220,6 +232,11 @@ Release. `AppIconChannel` handles `luma/app_icon` on the main thread. `getIcon` 
 the system selection, and `setIcon` returns the actual selection after UIKit responds.
 Classic maps to the primary icon via a nil alternate name. The picker is hidden on
 unsupported hosts. Changing the design or mode never calls `setIcon`.
+`LumaMark` reads the same system selection for in-app branding, including the first-run
+screen. The picker invalidates the cached mark after the native call returns, including
+a user dismissal. The primary mark is the fallback on unsupported hosts.
+The early database recovery prompt runs before preferences are available. On iOS it
+uses a dark local theme and requires confirmation before the destructive reset.
 
 The read-only `vpn_connected_since`
 channel method supplies the owned connected NetworkExtension session start in milliseconds.

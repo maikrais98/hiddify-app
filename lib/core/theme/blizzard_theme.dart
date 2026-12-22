@@ -277,6 +277,7 @@ abstract final class BlizzardTheme {
         backgroundColor: panel,
         surfaceTintColor: Colors.transparent,
         shape: shape(BlizzardRadii.dialog),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         titleTextStyle: text.titleLarge,
         contentTextStyle: text.bodyLarge,
       ),
@@ -315,7 +316,7 @@ abstract final class BlizzardTheme {
         surfaceTintColor: Colors.transparent,
         shape: _InsetPopupMenuBorder(menuShape),
         menuPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: _InsetPopupMenuBorder.inset),
-        textStyle: base.textTheme.bodyMedium,
+        textStyle: base.textTheme.bodyLarge,
       ),
       menuTheme: MenuThemeData(
         style: MenuStyle(

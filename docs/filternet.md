@@ -5,7 +5,8 @@ MIT license), from the device and without the VPN, and gives its report: one off
 Persian and English that the user opens in a browser, saves as a PDF, or sends with a complaint.
 It is reached from Settings → Advanced (`AdvancedPage`, route `advanced`,
 `/settings/advanced`), route `filternet` (`/settings/advanced/filternet`). The page credits the
-project and links to it.
+project and links to it. The details disclosure explains the measurements without
+starting the report. Start remains an explicit action.
 
 What FilterNet measures: DNS on UDP and TCP 53, 5353 and HTTPS records (and whether answers are
 injected), DNS over HTTPS and TLS, QUIC and DoQ and some alternative ports, TLS blocks by SNI and

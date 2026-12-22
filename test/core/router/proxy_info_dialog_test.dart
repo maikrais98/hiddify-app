@@ -225,16 +225,25 @@ void main() {
     expect(find.text(t.dialogs.proxyInfo.changeCountry), findsNothing);
   });
 
-  // #2855: four labelled buttons did not fit a phone, and the dialog stacked them in a column
-  testWidgets('on a phone the proxy\'s actions and Close share one row', (tester) async {
+  // #2855: the footer actions fit side by side on a phone.
+  testWidgets('the Services button is reachable and edit, share and Close share one row on a phone', (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final t = await show(tester, OutboundInfo(tag: 'proxy', tagDisplay: 'proxy', type: 'VLESS', urlTestDelay: 120));
-    final close = tester.getCenter(find.text(t.common.close)).dy;
-    for (final icon in const [Icons.fact_check_outlined, Icons.edit_rounded, Icons.ios_share_rounded]) {
-      expect(find.byIcon(icon), findsOneWidget);
-      expect(tester.getCenter(find.byIcon(icon)).dy, moreOrLessEquals(close, epsilon: 1), reason: '$icon');
+
+    final services = find.widgetWithText(FilledButton, t.dialogs.proxyInfo.services);
+    final ping = find.text(t.dialogs.proxyInfo.ping);
+    expect(services.hitTestable(), findsOneWidget);
+    expect(tester.getSize(services).height, greaterThanOrEqualTo(44));
+    expect(tester.getBottomLeft(services).dy, lessThan(tester.getTopLeft(ping).dy));
+
+    final close = find.text(t.common.close);
+    expect(close.hitTestable(), findsOneWidget);
+    for (final icon in const [Icons.edit_rounded, Icons.ios_share_rounded]) {
+      final action = find.byIcon(icon);
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getCenter(action).dy, moreOrLessEquals(tester.getCenter(close).dy, epsilon: 1), reason: '$icon');
     }
   });
 

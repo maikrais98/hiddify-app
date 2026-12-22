@@ -151,6 +151,7 @@ class ProxyInfoDialog extends ConsumerWidget with PresLogger {
     final active = ref.watch(activeProfileProvider).value;
     final locked = active != null && (ref.watch(profileLockProvider(active)).value?.isProtected ?? true);
     final canShare = !locked && _canShare(proxy);
+    final canCheckServices = !const {'direct', 'block', 'dns'}.contains(proxy.type.toLowerCase());
     return BlizzardAlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
@@ -163,6 +164,18 @@ class ProxyInfoDialog extends ConsumerWidget with PresLogger {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (canCheckServices) ...[
+              FilledButton.tonalIcon(
+                onPressed: () => ServiceCheckDialog.show(
+                  context,
+                  tag: proxy.tag,
+                  name: proxy.isGroup ? groupDisplayName(proxy.tagDisplay, t) : proxy.tagDisplay,
+                ),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: Text(t.dialogs.proxyInfo.services),
+              ),
+              const Gap(16),
+            ],
             OutboundInfoWidget(outboundInfo: proxy),
             _PsiphonCountry(proxy),
             if (canShare) _KeepLoaded(proxy),
@@ -179,17 +192,6 @@ class ProxyInfoDialog extends ConsumerWidget with PresLogger {
             children: [
               Wrap(
                 children: [
-                  if (!const {'direct', 'block', 'dns'}.contains(proxy.type.toLowerCase()))
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => ServiceCheckDialog.show(
-                        context,
-                        tag: proxy.tag,
-                        name: proxy.isGroup ? groupDisplayName(proxy.tagDisplay, t) : proxy.tagDisplay,
-                      ),
-                      icon: const Icon(Icons.fact_check_outlined),
-                      tooltip: t.dialogs.proxyInfo.services,
-                    ),
                   if (canShare) ...[
                     IconButton(
                       visualDensity: VisualDensity.compact,
@@ -320,7 +322,7 @@ class _Header extends ConsumerWidget {
               SelectableText(
                 proxy.isGroup ? groupDisplayName(proxy.tagDisplay, t) : proxy.tagDisplay,
                 maxLines: 2,
-                style: theme.textTheme.titleMedium,
+                style: theme.textTheme.titleLarge,
               ),
               const Gap(6),
               Wrap(
@@ -531,18 +533,24 @@ class _InfoRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: s.primary),
+          Icon(icon, size: 18, color: s.onSurfaceVariant),
           const Gap(10),
           Flexible(
+            flex: 2,
             child: Text(title, style: theme.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
           ),
           const Gap(12),
           Expanded(
+            flex: 3,
             child: SelectableText(
               value,
               textAlign: TextAlign.end,
-              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -551,7 +559,7 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-/// Ping, upload and download, side by side; a tap on one tests it, a long press on a speed sets how
+/// Ping, upload and download; a tap on one tests it, a long press on a speed sets how
 /// much its test moves. A group's speeds are those of the proxy it uses, tested from that proxy.
 class _Speeds extends ConsumerWidget {
   const _Speeds(this.proxy);
@@ -598,8 +606,7 @@ class _Speeds extends ConsumerWidget {
       _SpeedTile(
         icon: Icons.wifi_rounded,
         label: info.ping,
-        value: delay > 0 && delay < 65000 ? '$delay' : null,
-        unit: 'ms',
+        value: delay > 0 && delay < 65000 ? t.pages.proxies.delay.value(delay: delay) : null,
         color: pingColor,
         failed: delay >= 65000 && !pingCached,
         cached: pingCached,
@@ -609,11 +616,7 @@ class _Speeds extends ConsumerWidget {
       speed(download: false),
       speed(download: true),
     ];
-    // Stacking keeps both the reading and the label legible at large text sizes.
-    if (MediaQuery.textScalerOf(context).scale(14) > 21) {
-      return Column(spacing: 8, crossAxisAlignment: CrossAxisAlignment.stretch, children: measures);
-    }
-    return Row(spacing: 8, children: [for (final measure in measures) Expanded(child: measure)]);
+    return Column(spacing: 4, crossAxisAlignment: CrossAxisAlignment.stretch, children: measures);
   }
 }
 
@@ -626,9 +629,9 @@ class _SpeedTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
-    required this.unit,
     required this.color,
     required this.failed,
+    this.unit,
     this.cached = false,
     this.testing = false,
     this.queued = false,
@@ -641,7 +644,7 @@ class _SpeedTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? value;
-  final String unit;
+  final String? unit;
   final Color? color;
   final bool failed;
   final bool cached;
@@ -690,13 +693,14 @@ class _SpeedTile extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                TextSpan(
-                  text: ' $unit',
-                  style: theme.textTheme.labelSmall?.copyWith(color: s.onSurfaceVariant),
-                ),
+                if (unit case final suffix?)
+                  TextSpan(
+                    text: ' $suffix',
+                    style: theme.textTheme.labelSmall?.copyWith(color: s.onSurfaceVariant),
+                  ),
               ],
             ),
-            textDirection: TextDirection.ltr,
+            textDirection: unit == null ? null : TextDirection.ltr,
           ),
         ),
       ),
@@ -704,8 +708,8 @@ class _SpeedTile extends StatelessWidget {
       _ => Text(
         hint ?? '—',
         key: const ValueKey('hint'),
-        textAlign: TextAlign.center,
-        style: theme.textTheme.labelSmall?.copyWith(color: s.primary, letterSpacing: .3),
+        textAlign: TextAlign.end,
+        style: theme.textTheme.labelSmall?.copyWith(color: s.primary),
       ),
     };
     return Material(
@@ -718,33 +722,26 @@ class _SpeedTile extends StatelessWidget {
       child: InkWell(
         onTap: testing || queued ? null : onTap,
         onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 15, color: old ? tint.withValues(alpha: _cachedOpacity) : tint),
-                  const Gap(4),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(color: s.onSurfaceVariant),
-                    ),
-                  ),
-                ],
-              ),
-              const Gap(8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Center(
-                  child: AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: reading),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                Icon(icon, size: 16, color: old ? tint.withValues(alpha: _cachedOpacity) : tint),
+                const Gap(10),
+                Expanded(
+                  child: Text(label, style: theme.textTheme.labelLarge?.copyWith(color: s.onSurfaceVariant)),
                 ),
-              ),
-            ],
+                const Gap(12),
+                Flexible(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: reading),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

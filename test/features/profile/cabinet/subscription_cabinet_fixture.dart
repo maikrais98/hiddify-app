@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' show Unit, unit;
 import 'package:hiddify/core/localization/fallback_localizations.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/theme/app_theme.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
@@ -18,6 +19,7 @@ import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const subscriptionCabinetCaptureKey = ValueKey('subscription_cabinet_capture');
 const _openCabinetKey = ValueKey('open_subscription_cabinet_fixture');
@@ -143,6 +145,7 @@ mountSubscriptionCabinet(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
+  SharedPreferences.setMockInitialValues({});
   final translations = (await tester.runAsync(language.build))!;
   final displayed = selected ?? active;
   final initial = availableProfiles ?? [?active, ?selected];
@@ -166,6 +169,7 @@ mountSubscriptionCabinet(
     ],
   );
   addTearDown(container.dispose);
+  await tester.runAsync(() => container.read(sharedPreferencesProvider.future));
   final appTheme = AppTheme(light ? AppThemeMode.light : AppThemeMode.dark, null, design: design);
   await tester.pumpWidget(
     RepaintBoundary(

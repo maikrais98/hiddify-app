@@ -39,6 +39,7 @@
 		203C12461673185048E7BD77 /* HiddifyLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50A9B5EB977635C661860C2A /* HiddifyLogo.swift */; };
 		2A82FE1B18037060D5E55C14 /* HiddifyWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFB1F7CC796AACFE229D1F89 /* HiddifyWidgetViews.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
+		F155A0000000000000000001 /* SystemVPNStartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F155A0000000000000000002 /* SystemVPNStartTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		41E9FF922D1C0CC3003780C1 /* HiddifyPacketTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 03E392B62ADDA00E000ADF15 /* HiddifyPacketTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		41E9FF962D1C82BA003780C1 /* HiddifyCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE1A000000000000000001 /* HiddifyCore */; };
@@ -166,6 +167,7 @@
 		2B82840EA2D26551C9980011 /* HiddifyWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HiddifyWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		30560DB3EFDF5E86AAD00AB8 /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
+		F155A0000000000000000002 /* SystemVPNStartTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemVPNStartTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		50A9B5EB977635C661860C2A /* HiddifyLogo.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HiddifyLogo.swift; sourceTree = "<group>"; };
@@ -357,6 +359,7 @@
 			isa = PBXGroup;
 			children = (
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
+				F155A0000000000000000002 /* SystemVPNStartTests.swift */,
 				B117A4D71026200000000032 /* AppIconChannelTests.swift */,
 				A11F1511294A618700263BE1 /* MtlsGrpcSmokeTest.swift */,
 				A11F1514294A618700263BE4 /* Fixtures */,
@@ -779,6 +782,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
+				F155A0000000000000000001 /* SystemVPNStartTests.swift in Sources */,
 				B117A4D71026200000000033 /* AppIconChannelTests.swift in Sources */,
 				A11F1501294A63AB00263BE1 /* MtlsGrpcSmokeTest.swift in Sources */,
 			);

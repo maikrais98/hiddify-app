@@ -551,7 +551,7 @@ class _AddressTile extends ConsumerWidget {
                 else ...[
                   Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: IPText(ip: geo.ip, onLongPress: copy, constrained: true),
+                    child: IPText(ip: geo.ip, onLongPress: copy, constrained: true, enableFeedback: false),
                   ),
                   if (showOrg && geo.org.isNotEmpty)
                     Text(

@@ -1,19 +1,30 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart';
+import 'package:hiddify/core/db/db.dart';
+import 'package:hiddify/core/db/provider/db_providers.dart';
 import 'package:hiddify/core/directories/directories_provider.dart';
 import 'package:hiddify/core/model/directories.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/features/connection/data/ios_system_vpn.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
+import 'package:hiddify/features/profile/data/profile_data_providers.dart';
+import 'package:hiddify/features/profile/data/profile_parser.dart';
+import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcommon/common.pb.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore_service.pbgrpc.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service.dart';
+import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/singbox/model/core_status.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +46,19 @@ void main() {
     container = ProviderContainer(
       overrides: [
         appDirectoriesProvider.overrideWith(() => _Directories(dir)),
+        dbProvider.overrideWith((ref) {
+          final db = Db(NativeDatabase.memory());
+          ref.onDispose(db.close);
+          return db;
+        }),
+        profileParserProvider.overrideWith(
+          (ref) => ProfileParser(
+            userAgent: 'Test',
+            coreFetch: (link, identity, {required cancel}) => throw UnimplementedError(),
+          ),
+        ),
+        systemVpnSelectionProvider.overrideWith(createSystemVpnSelection),
+        hiddifyCoreServiceProvider.overrideWith((ref) => ref.watch(_service)),
         _service.overrideWith((ref) => HiddifyCoreService(ref, core: core)),
       ],
     );
@@ -142,6 +166,67 @@ void main() {
     expect(await stopped, const CoreStatus.stopped());
     expect(core.setups, 2);
     expect((await service.configInspect('')).publicKey, 'server 1');
+  });
+
+  test('system VPN uses the offline choice and its actual overrides on the foreground RPC', () async {
+    final service = container.read(_service);
+    await container.read(ConfigOptions.serviceMode.notifier).update(ServiceMode.tun);
+    await service.init();
+    final dao = container.read(profileDataSourceProvider);
+    final record = File('${dir.path}/system_vpn_selection.json');
+    Future<void> check(String? expected) async {
+      expect(jsonDecode(await record.readAsString()), {'profileId': expected});
+    }
+
+    await watchSystemVpnSettings(container);
+    await check(null);
+    for (final id in ['a', 'b']) {
+      await dao.insert(
+        ProfileEntriesCompanion.insert(
+          id: id,
+          name: 'Test $id',
+          type: ProfileType.remote,
+          active: id == 'a',
+          lastUpdate: DateTime.utc(2026),
+          url: Value('https://example.invalid/$id'),
+          populatedHeaders: Value(jsonEncode({'keep-top': id == 'a' ? '3' : '7'})),
+        ),
+      );
+    }
+    final repo = await container.read(profileRepositoryProvider.future);
+    await container.read(systemVpnSelectionProvider)!.refresh();
+    await check('a');
+    expect(core.front.keepTop, 3);
+    expect((await repo.setAsActive('b').run()).isRight(), isTrue);
+    await check('b');
+    expect(core.front.keepTop, 7);
+    expect(core.starts, 0);
+    await service.closeFront();
+    expect((await repo.setAsActive('a').run()).isRight(), isTrue);
+    await check(null);
+    await service.init();
+    await container.read(systemVpnSelectionProvider)!.restoreIfNeeded();
+    await check('a');
+    expect(core.front.keepTop, 3);
+    expect(core.starts, 0);
+    await container.read(ConfigOptions.serviceMode.notifier).update(ServiceMode.proxy);
+    await container.pump();
+    await container.read(systemVpnSelectionProvider)!.restoreIfNeeded();
+    await check(null);
+  });
+
+  test('system preparation persists foreground settings only and never starts VPN', () async {
+    final service = container.read(_service);
+    final options = container.read(ConfigOptions.singboxConfigOptions);
+    await expectLater(service.prepareSystemVpn(options), throwsStateError);
+    expect((await service.setup().run()).isRight(), isTrue);
+    await service.prepareSystemVpn(options);
+    expect(core.front.settingsWrites, 1);
+    expect(core.starts, 0);
+    expect(core.setups, 1);
+    core.gone = true;
+    await expectLater(service.prepareSystemVpn(options), throwsStateError);
+    expect(core.front.settingsWrites, 1);
   });
 
   test('a VPN status recheck blocks a pending configuration write to the tunnel', () async {
@@ -271,6 +356,8 @@ class _Front extends Service {
       ServiceMethod<ChangeHiddifySettingsRequest, CoreInfoResponse>(
         'ChangeHiddifySettings',
         (call, request) async {
+          final input = await (request as Future<ChangeHiddifySettingsRequest>);
+          keepTop = (jsonDecode(input.hiddifySettingsJson) as Map<String, dynamic>)['keep-top'] as int?;
           settingsWrites++;
           await beforeSettingsReply?.call();
           return CoreInfoResponse(messageType: MessageType.EMPTY);
@@ -318,6 +405,7 @@ class _Front extends Service {
   }
 
   final String name;
+  int? keepTop;
   int settingsWrites = 0;
   Future<void> Function()? beforeSettingsReply;
   final parsed = <String>[];

@@ -1032,14 +1032,6 @@
       "msg": "Je hebt enkele experimentele functies ingeschakeld die de verbindingskwaliteit kunnen beïnvloeden en onverwachte fouten kunnen veroorzaken. Je kunt deze opties altijd wijzigen of herstellen in Instellingen.",
       "disable": "Niet meer tonen"
     },
-    "noActiveProfile": {
-      "title": "Kies een profiel",
-      "msg": "Laten we beginnen. Voeg een verbindingsprofiel toe met de gegevens van je VPN-server.\n\nNog geen server? Geen probleem. In de gids hieronder zie je hoe je er gratis een instelt.",
-      "helpBtn": {
-        "label": "Laat zien hoe",
-        "url": "https://hiddify.com/manager/"
-      }
-    },
     "unknownDomainsWarning": {
       "title": "Controleer eerst deze link",
       "cannotVerify": "Deze link is niet geverifieerd",

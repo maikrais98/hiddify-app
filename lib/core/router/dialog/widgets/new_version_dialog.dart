@@ -75,6 +75,12 @@ class NewVersionDialog extends HookConsumerWidget with PresLogger {
                     constraints: const BoxConstraints(maxHeight: 280),
                     child: SingleChildScrollView(
                       child: MarkdownBody(
+                        styleSheetTheme: MarkdownStyleSheetBaseTheme.material,
+                        styleSheet: MarkdownStyleSheet(
+                          p: Theme.of(
+                            context,
+                          ).textTheme.bodyMedium!.copyWith(color: Theme.of(context).colorScheme.onSurface),
+                        ),
                         data: changelog,
                         // the notes come from GitHub: no remote images load before the user asks
                         imageBuilder: (_, _, _) => const SizedBox.shrink(),

@@ -1,38 +1,54 @@
 part of 'simple_subscription_page.dart';
 
-Future<String?> _showStatsPicker(BuildContext context, {required _StatsStyle style, required String? selected}) =>
-    showModalBottomSheet<String>(
+Future<String?> _showStatsPicker(BuildContext context, {required _StatsStyle style, required String? selected}) {
+  Widget picker(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: constraints.maxHeight * .93),
+      child: _StatsPicker(style: style, selected: selected),
+    ),
+  );
+  if (BlizzardPresentation.isActive(context)) {
+    return showBlizzardSheet<String>(
       context: context,
       useRootNavigator: true,
       useSafeArea: true,
       isScrollControlled: true,
-      backgroundColor: style.panel,
       constraints: BottomSheetConst.boxConstraints,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
-      sheetAnimationStyle: BlizzardEnvironment.reduceMotionOf(context) ? AnimationStyle.noAnimation : null,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: FractionallySizedBox(
-          heightFactor: .93,
-          child: _StatsPicker(style: style, selected: selected),
-        ),
-      ),
+      builder: picker,
     );
+  }
+  return showModalBottomSheet<String>(
+    context: context,
+    useRootNavigator: true,
+    useSafeArea: true,
+    isScrollControlled: true,
+    backgroundColor: style.panel,
+    constraints: BottomSheetConst.boxConstraints,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+    sheetAnimationStyle: BlizzardEnvironment.reduceMotionOf(context) ? AnimationStyle.noAnimation : null,
+    builder: (context) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: picker(context),
+    ),
+  );
+}
 
 class _StatsSelector extends StatelessWidget {
-  const _StatsSelector({required this.style, required this.label, this.selectedKey, this.onPressed});
+  const _StatsSelector({required this.style, required this.label, this.onPressed});
 
   final _StatsStyle style;
   final String label;
-  final String? selectedKey;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final shape = StadiumBorder(side: BorderSide(color: style.separator));
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(28),
+      side: BorderSide(color: style.separator),
+    );
     return Semantics(
       button: onPressed != null,
-      label: selectedKey == null ? label : '$label, $selectedKey',
+      label: label,
       child: Material(
         color: Color.alphaBlend(const Color(0x19000000), style.panel),
         shape: shape,
@@ -70,12 +86,14 @@ class _StatsClose extends StatelessWidget {
   final _StatsStyle style;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Color.alphaBlend(const Color(0x19000000), style.panel),
-    shape: CircleBorder(side: BorderSide(color: style.separator)),
-    clipBehavior: Clip.antiAlias,
-    child: const SizedBox.square(dimension: 44, child: CloseButton(color: _StatsStyle.ink)),
-  );
+  Widget build(BuildContext context) => BlizzardPresentation.isActive(context)
+      ? const BlizzardSheetCloseButton()
+      : Material(
+          color: Color.alphaBlend(const Color(0x19000000), style.panel),
+          shape: CircleBorder(side: BorderSide(color: style.separator)),
+          clipBehavior: Clip.antiAlias,
+          child: const SizedBox.square(dimension: 44, child: CloseButton(color: _StatsStyle.ink)),
+        );
 }
 
 class _StatsPicker extends HookConsumerWidget {
@@ -91,7 +109,8 @@ class _StatsPicker extends HookConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final stats = t.pages.profiles.cabinet.stats;
     final query = useState('');
-    final entries = cabinetStatsEntries(ref.watch(profilesNotifierProvider).value ?? const <ProfileEntity>[], t);
+    final profiles = ref.watch(profilesNotifierProvider).value ?? const <ProfileEntity>[];
+    final entries = useMemoized(() => cabinetStatsEntries(profiles, t), [profiles, t]);
     final groups = <String, List<CabinetStatsEntry>>{};
     for (final entry in entries) {
       (groups[entry.title.toLowerCase()] ??= []).add(entry);
@@ -100,23 +119,15 @@ class _StatsPicker extends HookConsumerWidget {
     final matches = [
       for (final (index, group) in groups.values.indexed)
         for (final entry in group)
-          if (entry.title.toLowerCase().contains(searchable) ||
-              entry.keyName?.toLowerCase().contains(searchable) == true)
+          if (entry.listTitle.toLowerCase().contains(searchable))
             (entry: entry, color: _serviceColors[index % _serviceColors.length]),
     ];
-    final count = stats.keyCount(count: entries.length);
-    final hasUnnamedService = groups.containsKey(t.pages.settings.general.interfaceMode.subscription.toLowerCase());
-    final description = hasUnnamedService
-        ? count
-        : stats.pickerCount(
-            keys: count,
-            services: stats.serviceCount(count: groups.length),
-          );
 
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: 12),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
@@ -127,9 +138,11 @@ class _StatsPicker extends HookConsumerWidget {
               decoration: BoxDecoration(color: const Color(0x7AB6C2CC), borderRadius: BorderRadius.circular(3)),
             ),
           ),
-          Expanded(
+          Flexible(
             child: CustomScrollView(
               key: const ValueKey('simple_subscription_picker_scroll'),
+              shrinkWrap: true,
+              physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
                 SliverPadding(
@@ -168,11 +181,6 @@ class _StatsPicker extends HookConsumerWidget {
                         ),
                         textInputAction: TextInputAction.search,
                       ),
-                      const SizedBox(height: 20),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(description, style: style.caption),
-                      ),
                     ],
                   ),
                 ),
@@ -194,18 +202,11 @@ class _StatsPicker extends HookConsumerWidget {
                           entry: match.entry,
                           color: match.color,
                           style: style,
-                          t: t,
                           selected: match.entry.profile.id == selected,
                         );
                       },
                     ),
                   ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 32, 20, 16),
-                    child: Text(stats.viewOnly, textAlign: TextAlign.center, style: style.caption),
-                  ),
-                ),
               ],
             ),
           ),
@@ -216,35 +217,37 @@ class _StatsPicker extends HookConsumerWidget {
 }
 
 class _StatsPickerRow extends StatelessWidget {
-  const _StatsPickerRow({
-    required this.entry,
-    required this.color,
-    required this.style,
-    required this.t,
-    required this.selected,
-  });
+  const _StatsPickerRow({required this.entry, required this.color, required this.style, required this.selected});
 
   final CabinetStatsEntry entry;
   final Color color;
   final _StatsStyle style;
-  final Translations t;
   final bool selected;
+
+  static final _avatarLetter = RegExp(r'^\p{L}', unicode: true);
 
   @override
   Widget build(BuildContext context) {
-    final data = cabinetStatsData(entry.profile);
-    final now = DateTime.now();
-    final days = cabinetDaysLeft(data.expires, now);
-    final cabinet = t.pages.profiles.cabinet;
-    final stats = cabinet.stats;
-    final expired = data.statusAt(now) == SubscriptionCabinetStatus.expired;
-    final duration = expired
-        ? cabinet.expired
-        : days != null
-        ? '${MaterialLocalizations.of(context).formatDecimal(days)} ${stats.dayUnit(count: days)}'
-        : data.noExpiry
-        ? cabinet.noExpiry
-        : null;
+    final enlarged = MediaQuery.textScalerOf(context).scale(16) > 21;
+    final duration = entry.term;
+    final expired = cabinetStatsData(entry.profile).statusAt(DateTime.now()) == SubscriptionCabinetStatus.expired;
+    final durationLabel = duration == null
+        ? null
+        : Text(
+            duration,
+            style: style.caption.copyWith(
+              color: expired ? _StatsStyle.warning : _StatsStyle.muted,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+            textAlign: TextAlign.end,
+            maxLines: enlarged ? null : 1,
+            overflow: enlarged ? null : TextOverflow.ellipsis,
+          );
+    // Letter-like emoji such as ℹ️ also match the Unicode letter category.
+    final initial = entry.title.characters
+        .firstWhere((character) => !character.contains('\uFE0F') && _avatarLetter.hasMatch(character), orElse: () => '')
+        .toUpperCase();
     return Semantics(
       selected: selected,
       child: InkWell(
@@ -255,50 +258,53 @@ class _StatsPickerRow extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 71),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              children: [
-                ExcludeSemantics(
-                  child: CircleAvatar(
-                    radius: 19,
-                    backgroundColor: color,
-                    foregroundColor: const Color(0xFF08131A),
-                    child: Text(
-                      entry.title.characters.first.toUpperCase(),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                      textScaler: TextScaler.noScaling,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(entry.title, style: style.label),
-                      if (entry.keyName case final keyName?) ...[
-                        const SizedBox(height: 3),
-                        Text(keyName, style: style.caption.copyWith(fontSize: 14)),
-                      ],
-                    ],
-                  ),
-                ),
-                if (duration != null) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      duration,
-                      style: style.caption.copyWith(
-                        color: expired ? _StatsStyle.warning : _StatsStyle.muted,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  if (!enlarged) ...[
+                    ExcludeSemantics(
+                      child: CircleAvatar(
+                        radius: 19,
+                        backgroundColor: color,
+                        foregroundColor: const Color(0xFF08131A),
+                        child: initial.isEmpty
+                            ? const Icon(Icons.layers_outlined, size: 19)
+                            : Text(
+                                initial,
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                                textScaler: TextScaler.noScaling,
+                              ),
                       ),
-                      textAlign: TextAlign.end,
                     ),
+                    const SizedBox(width: 13),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 3,
+                      children: [
+                        Text(entry.listTitle, style: style.label),
+                        if (enlarged && durationLabel != null)
+                          Align(alignment: AlignmentDirectional.centerEnd, child: durationLabel),
+                      ],
+                    ),
+                  ),
+                  if (!enlarged && durationLabel != null) ...[
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: constraints.maxWidth * .4),
+                      child: durationLabel,
+                    ),
+                  ],
+                  const SizedBox(width: 6),
+                  Icon(
+                    selected ? Icons.check_rounded : Icons.chevron_right_rounded,
+                    size: 20,
+                    color: selected ? style.design.accent : _StatsStyle.muted,
                   ),
                 ],
-                const SizedBox(width: 6),
-                const Icon(Icons.chevron_right_rounded, size: 18, color: _StatsStyle.muted),
-              ],
+              ),
             ),
           ),
         ),

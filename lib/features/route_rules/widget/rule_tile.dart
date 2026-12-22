@@ -3,8 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
+import 'package:hiddify/features/route_rules/notifier/rule_notifier.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
+import 'package:hiddify/features/route_rules/widget/routing_presentation.dart';
 import 'package:hiddify/features/route_rules/widget/setting_detail_chips.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/generated/v2/config/route_rule.pb.dart';
@@ -12,6 +15,8 @@ import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:protobuf/protobuf.dart';
+
+enum _RuleAction { duplicate, delete }
 
 class RuleTile extends HookConsumerWidget {
   const RuleTile({super.key, required this.index, required this.rule});
@@ -36,16 +41,19 @@ class RuleTile extends HookConsumerWidget {
     return Map.fromEntries(translations.expand((map) => map.entries).toList());
   }
 
-  Future handleDelete(BuildContext context, WidgetRef ref) async {
-    final t = ref.watch(translationsProvider).requireValue;
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final t = ref.read(translationsProvider).requireValue;
     final result = await ref
         .read(dialogNotifierProvider.notifier)
         .showConfirmation(
           title: t.dialogs.confirmation.routeRule.delete.title,
           message: t.dialogs.confirmation.routeRule.delete.msg(rulename: rule.name),
           positiveBtnTxt: t.common.delete,
+          destructive: true,
         );
-    if (result == true) {
+    if (context.mounted &&
+        result == true &&
+        ref.read(rulesNotifierProvider).any((current) => identical(current, rule))) {
       await ref.read(rulesNotifierProvider.notifier).deleteRule(rule.listOrder);
     }
   }
@@ -54,11 +62,12 @@ class RuleTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final theme = Theme.of(context);
+    final aurora = BlizzardPresentation.isActive(context);
     final builtin = BuiltinRule.of(rule);
     final region = ref.watch(ConfigOptions.region);
     final scrollController = useScrollController();
     ref.listen(rulesNotifierProvider, (_, _) {
-      if (scrollController.offset > 0) scrollController.jumpTo(0);
+      if (scrollController.hasClients && scrollController.offset > 0) scrollController.jumpTo(0);
     });
     Future<void> handleDuplicate() async {
       final order = await ref
@@ -67,65 +76,126 @@ class RuleTile extends HookConsumerWidget {
       if (context.mounted) context.goNamed('rule', pathParameters: {'orderId': order.toString()});
     }
 
-    void showActions(Offset offset) => showMenu(
-      context: context,
-      position: RelativeRect.fromLTRB(offset.dx, offset.dy, offset.dx, offset.dy),
-      items: [
-        PopupMenuItem(
-          onTap: handleDuplicate,
-          child: ListTile(
+    Future<void> runAction(_RuleAction? action) async {
+      if (!context.mounted || action == null) return;
+      switch (action) {
+        case _RuleAction.duplicate:
+          await handleDuplicate();
+        case _RuleAction.delete:
+          await _delete(context, ref);
+      }
+    }
+
+    final title = builtin?.present(t, region) ?? rule.name;
+    final ruleStrings = t.pages.settings.routing.routeRule;
+
+    Future<void> showSheet() async {
+      final action = await showRoutingSheet<_RuleAction>(
+        context: context,
+        title: title,
+        rows: (context) => [
+          RoutingSheetRow(
+            title: ruleStrings.duplicate,
+            leading: const Icon(Icons.copy_rounded),
+            onTap: () => Navigator.of(context).pop(_RuleAction.duplicate),
+          ),
+          if (builtin == null)
+            RoutingSheetRow(
+              title: ruleStrings.delete,
+              leading: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
+              destructive: true,
+              onTap: () => Navigator.of(context).pop(_RuleAction.delete),
+            ),
+        ],
+      );
+      await runAction(action);
+    }
+
+    Future<void> showActions(Offset offset) async {
+      Future<Object?>? menuClosed;
+      Widget row(IconData icon, String title, {Color? color}) => Builder(
+        builder: (context) {
+          menuClosed ??= ModalRoute.of(context)?.completed;
+          return ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.copy_rounded),
-            title: Text(t.pages.settings.routing.routeRule.duplicate),
-          ),
-        ),
-        // a built-in rule stays: it can be duplicated, not deleted
-        if (builtin == null)
+            leading: Icon(icon, color: color),
+            title: Text(title, style: TextStyle(color: color)),
+          );
+        },
+      );
+      final overlay = Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+      final action = await showMenu<_RuleAction>(
+        context: context,
+        position: RelativeRect.fromSize(overlay.globalToLocal(offset) & Size.zero, overlay.size),
+        items: [
           PopupMenuItem(
-            onTap: () async => await handleDelete(context, ref),
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.delete_outline_rounded),
-              title: Text(t.pages.settings.routing.routeRule.delete),
+            value: _RuleAction.duplicate,
+            child: row(Icons.copy_rounded, t.pages.settings.routing.routeRule.duplicate),
+          ),
+          if (builtin == null)
+            PopupMenuItem(
+              value: _RuleAction.delete,
+              child: row(
+                Icons.delete_outline_rounded,
+                t.pages.settings.routing.routeRule.delete,
+                color: theme.colorScheme.error,
+              ),
+            ),
+        ],
+      );
+      if (action == null) return;
+      // showMenu resolves on selection, before the route's exit transition has finished.
+      await menuClosed;
+      await runAction(action);
+    }
+
+    final heading = Text(
+      title,
+      style: theme.textTheme.bodyLarge?.copyWith(fontWeight: aurora ? FontWeight.w600 : null),
+    );
+    final outbound = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(_outboundIcon(rule.outbound), size: 14, color: _outboundColor(rule.outbound, theme, aurora)),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            ruleStrings.rule.outbound[rule.outbound.name] ?? rule.outbound.name,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: _outboundColor(rule.outbound, theme, aurora),
+              fontWeight: FontWeight.w600,
             ),
           ),
+        ),
       ],
+    );
+    final details = SettingDetailChips<MapEntry>(
+      values: detailChipsValue().entries.toList(),
+      scrollController: scrollController,
+      t: mergeTranslation([ruleStrings.rule.tileTitle, ruleStrings.rule.network, ruleStrings.rule.outbound])
+        ..['domain_suffix'] = RuleEnum.domainSuffix.present(t),
     );
 
     return Material(
+      type: aurora ? MaterialType.transparency : MaterialType.canvas,
       child: InkWell(
         // a built-in rule opens read-only: it can only be switched and moved
         onTap: () => context.goNamed('rule', pathParameters: {'orderId': rule.listOrder.toString()}),
-        onLongPress: () {
-          final box = context.findRenderObject() as RenderBox?;
-          final origin = box?.localToGlobal(box.size.center(Offset.zero)) ?? Offset.zero;
-          showActions(origin);
-        },
+        onLongPress: aurora
+            ? showSheet
+            : () {
+                final box = context.findRenderObject() as RenderBox?;
+                final origin = box?.localToGlobal(box.size.center(Offset.zero)) ?? Offset.zero;
+                showActions(origin);
+              },
         onSecondaryTapUp: PlatformUtils.isDesktop ? (details) => showActions(details.globalPosition) : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ListTile(
-              // the outbound in its own colour, so direct, proxy and block tell apart at a glance
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(_outboundIcon(rule.outbound), size: 14, color: _outboundColor(rule.outbound, theme)),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      t.pages.settings.routing.routeRule.rule.outbound[rule.outbound.name] ?? rule.outbound.name,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: _outboundColor(rule.outbound, theme),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              subtitle: Text(builtin?.present(t, region) ?? rule.name, style: theme.textTheme.bodyLarge),
+              title: aurora ? heading : outbound,
+              subtitle: aurora ? outbound : heading,
               leading: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -146,21 +216,27 @@ class RuleTile extends HookConsumerWidget {
                   ],
                 ],
               ),
-              trailing: Switch(
+              trailing: Switch.adaptive(
                 value: rule.enabled,
+                activeTrackColor: aurora ? theme.colorScheme.primary : null,
                 onChanged: (value) async =>
                     await ref.read(rulesNotifierProvider.notifier).updateEnabled(value, rule.listOrder),
               ),
             ),
-            SettingDetailChips<MapEntry>(
-              values: detailChipsValue().entries.toList(),
-              scrollController: scrollController,
-              t: mergeTranslation([
-                t.pages.settings.routing.routeRule.rule.tileTitle,
-                t.pages.settings.routing.routeRule.rule.network,
-                t.pages.settings.routing.routeRule.rule.outbound,
-              ]),
-            ),
+            if (aurora)
+              Row(
+                children: [
+                  Expanded(child: details),
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                    onPressed: showSheet,
+                    icon: const Icon(Icons.more_horiz_rounded),
+                  ).withBlizzardTooltip(),
+                  const SizedBox(width: BlizzardSpacing.s8),
+                ],
+              )
+            else
+              details,
           ],
         ),
       ),
@@ -174,8 +250,8 @@ IconData _outboundIcon(Outbound outbound) => switch (outbound) {
   _ => Icons.arrow_outward_rounded,
 };
 
-Color _outboundColor(Outbound outbound, ThemeData theme) => switch (outbound) {
+Color _outboundColor(Outbound outbound, ThemeData theme, bool aurora) => switch (outbound) {
   Outbound.block => theme.colorScheme.error,
   Outbound.proxy => theme.colorScheme.primary,
-  _ => Colors.green.shade700,
+  _ => aurora ? theme.colorScheme.onSurfaceVariant : Colors.green.shade700,
 };

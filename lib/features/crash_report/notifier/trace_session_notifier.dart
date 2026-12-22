@@ -42,22 +42,37 @@ class TraceSessionNotifier extends Notifier<DateTime?> {
 
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider).requireValue;
 
-  bool get active => state != null;
+  bool get active => ref.mounted && state != null;
 
   /// Turns trace on for [duration]. A running core picks it up by reconnecting by itself
   /// (ConfigOptionNotifier), a stopped one on the next connect. The core is told the end too
   /// (ConfigOptions.singboxConfigOptions), and goes back by itself when the app is not running then.
   Future<void> start() async {
+    final preferences = _prefs;
     final level = ref.read(ConfigOptions.logLevel);
-    // a second start keeps the level from before the first
-    if (state == null) await _prefs.setString(_levelBeforeKey, level.name);
+    final firstStart = state == null;
+    if (firstStart) {
+      await preferences.setString(_levelBeforeKey, level.name);
+      if (!ref.mounted) {
+        await preferences.remove(_levelBeforeKey);
+        return;
+      }
+    }
     final until = DateTime.now().add(duration);
-    await _prefs.setString(_untilKey, until.toIso8601String());
+    await preferences.setString(_untilKey, until.toIso8601String());
+    if (!ref.mounted) {
+      // No log level was changed. An interrupted first start must not look active on the next launch.
+      if (firstStart) {
+        await preferences.remove(_untilKey);
+        await preferences.remove(_levelBeforeKey);
+      }
+      return;
+    }
     _schedule(until);
-    // the end first, then the level: the core's options change once, with both
+    // The end first, then the level: the core's options change once, with both.
     state = until;
     _log.info('trace logging on until $until (was ${level.name})');
-    if (level != LogLevel.trace) await ref.read(ConfigOptions.logLevel.notifier).update(LogLevel.trace);
+    if (level != LogLevel.trace) await _setLevel(LogLevel.trace);
   }
 
   /// The level the session goes back to, while one runs.
@@ -74,20 +89,33 @@ class TraceSessionNotifier extends Notifier<DateTime?> {
   Future<void> _end({required bool notify}) async {
     _timer?.cancel();
     _timer = null;
+    if (!ref.mounted) return;
+    final preferences = _prefs;
     final before = levelBefore ?? LogLevel.warn;
     final wasActive = state != null;
     // the level first, then the end: the core's options change once, with both; a level the user
     // picked by hand meanwhile is theirs to keep
     if (ref.read(ConfigOptions.logLevel) == LogLevel.trace && before != LogLevel.trace) {
-      await ref.read(ConfigOptions.logLevel.notifier).update(before);
+      await _setLevel(before);
     }
-    await _prefs.remove(_untilKey);
-    await _prefs.remove(_levelBeforeKey);
+    await preferences.remove(_untilKey);
+    await preferences.remove(_levelBeforeKey);
+    if (!ref.mounted) return;
     state = null;
     _log.info('trace logging off, back to ${before.name}');
     if (notify && wasActive) {
       final t = ref.read(translationsProvider).value;
       if (t != null) ref.read(inAppNotificationControllerProvider).showInfoToast(t.dialogs.crashReport.trace.ended);
+    }
+  }
+
+  Future<void> _setLevel(LogLevel level) async {
+    final preference = ref.read(ConfigOptions.logLevel.notifier);
+    try {
+      await preference.update(level);
+    } catch (_) {
+      // The preference may finish its write after its notifier is gone.
+      if (ref.mounted) rethrow;
     }
   }
 }

@@ -12,11 +12,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:world_flags/world_flags.dart';
 
 class IPText extends HookConsumerWidget {
-  const IPText({required this.ip, required this.onLongPress, this.constrained = false, super.key});
+  const IPText({
+    required this.ip,
+    required this.onLongPress,
+    this.constrained = false,
+    this.enableFeedback = true,
+    super.key,
+  });
 
   final String ip;
   final VoidCallback onLongPress;
   final bool constrained;
+  final bool enableFeedback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,6 +42,7 @@ class IPText extends HookConsumerWidget {
           }
         },
         onLongPress: onLongPress,
+        enableFeedback: enableFeedback,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),

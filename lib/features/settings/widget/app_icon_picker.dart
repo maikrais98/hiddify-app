@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:hiddify/core/localization/translations.dart';
@@ -16,6 +17,36 @@ enum _AppIcon {
   final Color background;
 }
 
+const _channel = MethodChannel('luma/app_icon');
+
+final _systemMark = FutureProvider<_AppIcon>((ref) async {
+  if (defaultTargetPlatform != TargetPlatform.iOS) return _AppIcon.classic;
+  try {
+    final current = await _channel.invokeMethod<String>('getIcon');
+    return _AppIcon.values.asNameMap()[current] ?? _AppIcon.classic;
+  } on MissingPluginException {
+    return _AppIcon.classic;
+  } on PlatformException {
+    return _AppIcon.classic;
+  }
+});
+
+class LumaMark extends ConsumerWidget {
+  const LumaMark({required this.size, super.key});
+  final double size;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mark = ref.watch(_systemMark).value ?? _AppIcon.classic;
+    return SvgPicture.asset(
+      'assets/images/luma_${mark.image}.svg',
+      key: ValueKey('luma_mark_${mark.name}'),
+      width: size,
+      height: size,
+      excludeFromSemantics: true,
+    );
+  }
+}
+
 /// The system owns this preference. Never infer the icon from the selected theme.
 class AppIconPicker extends ConsumerStatefulWidget {
   const AppIconPicker({required this.accent, super.key});
@@ -25,7 +56,6 @@ class AppIconPicker extends ConsumerStatefulWidget {
 }
 
 class _AppIconPickerState extends ConsumerState<AppIconPicker> {
-  static const _channel = MethodChannel('luma/app_icon');
   _AppIcon? _current;
   _AppIcon? _pending;
   bool _readFailed = false;
@@ -65,6 +95,7 @@ class _AppIconPickerState extends ConsumerState<AppIconPicker> {
       _pending = icon;
       _changeFailed = false;
     });
+    final scope = ProviderScope.containerOf(context, listen: false);
     String? applied;
     try {
       applied = await _channel.invokeMethod<String>('setIcon', icon.name);
@@ -73,6 +104,7 @@ class _AppIconPickerState extends ConsumerState<AppIconPicker> {
     } on MissingPluginException {
       // The host can disappear while a native confirmation is open.
     }
+    scope.invalidate(_systemMark);
     if (!mounted) return;
     if (applied != icon.name) {
       await _load();

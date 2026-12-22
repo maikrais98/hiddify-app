@@ -1082,14 +1082,6 @@
       "msg": "您已開啟了一些實驗性功能，這可能會影響連線品質並導致意外錯誤。您可以隨時在設定中變更或重設這些選項。",
       "disable": "不再顯示"
     },
-    "noActiveProfile": {
-      "title": "選擇一個設定檔",
-      "msg": "讓我們開始吧。新增一個包含您 VPN 伺服器資訊的連線設定檔。\n\n還沒有伺服器？沒關係。下面的指南會告訴您如何免費建立一個。",
-      "helpBtn": {
-        "label": "告訴我如何操作",
-        "url": "https://hiddify.com/manager/"
-      }
-    },
     "unknownDomainsWarning": {
       "title": "請先檢查此連結",
       "cannotVerify": "此連結未經驗證",

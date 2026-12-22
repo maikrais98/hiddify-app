@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
@@ -28,6 +31,8 @@ class QuickSettingsModal extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     // the kill switch keeps VPN mode: the other modes can not be picked while it is on
     final killSwitch = ref.watch(ConfigOptions.killSwitch);
     final rows = ref.watch(Preferences.quickSettingsItems).toSet();
@@ -43,9 +48,9 @@ class QuickSettingsModal extends HookConsumerWidget {
               minimumSize: const Size(0, BlizzardMetrics.minimumTarget),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
               side: BorderSide.none,
-              backgroundColor: BlizzardPalette.elevated,
-              selectedBackgroundColor: BlizzardPalette.selected,
-              selectedForegroundColor: BlizzardPalette.accent,
+              backgroundColor: colors.surfaceContainerHigh,
+              selectedBackgroundColor: colors.primaryContainer,
+              selectedForegroundColor: colors.primary,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             )
           : null,
@@ -66,7 +71,13 @@ class QuickSettingsModal extends HookConsumerWidget {
           )
           .toList(),
       selected: {ref.watch(ConfigOptions.serviceMode)},
-      onSelectionChanged: (newSet) => ref.read(ConfigOptions.serviceMode.notifier).update(newSet.first),
+      onSelectionChanged: (newSet) {
+        // An iOS segment here is a Flutter button, not a native selection control.
+        if (theme.platform == TargetPlatform.iOS) {
+          unawaited(ref.read(hapticServiceProvider.notifier).selectionClick());
+        }
+        ref.read(ConfigOptions.serviceMode.notifier).update(newSet.first);
+      },
     );
     final shownRows = <Widget>[
       if (!aurora && rows.contains('mode')) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: selector),
@@ -85,7 +96,6 @@ class QuickSettingsModal extends HookConsumerWidget {
     void customize() => showBlizzardDialog<void>(context: context, builder: (_) => const _QuickSettingsEditor());
 
     if (aurora) {
-      final theme = Theme.of(context);
       final stacked = MediaQuery.textScalerOf(context).scale(16) > 20 || MediaQuery.sizeOf(context).width < 360;
       final edit = TextButton(
         onPressed: customize,
@@ -111,7 +121,10 @@ class QuickSettingsModal extends HookConsumerWidget {
               const SizedBox(height: BlizzardSpacing.s12),
               if (rows.contains('mode')) ...[
                 DecoratedBox(
-                  decoration: BoxDecoration(color: BlizzardPalette.elevated, borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: Padding(padding: const EdgeInsets.all(4), child: selector),
                 ),
                 const SizedBox(height: BlizzardSpacing.s16),
@@ -248,7 +261,7 @@ class _QuickSettingsEditor extends ConsumerWidget {
                 secondary: MediaQuery.textScalerOf(context).scale(16) > 20
                     ? null
                     : Icon(_icon(key), color: shown(key) ? theme.colorScheme.primary : null),
-                activeTrackColor: BlizzardPresentation.isActive(context) ? BlizzardPalette.accent : null,
+                activeTrackColor: BlizzardPresentation.isActive(context) ? theme.colorScheme.primary : null,
                 value: shown(key),
                 title: Text(_label(t, key)),
                 onChanged: (value) => set(key, value),

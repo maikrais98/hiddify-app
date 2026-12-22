@@ -15,37 +15,42 @@ class ChainTimeline extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final theme = Theme.of(context);
+    const arrowWidth = 29.0;
     return Column(
       children: [
         ChainTimelineHeader(level),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ChainTimelineArrow(showArrow: !level.isFiltering()),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!level.isMainProfile())
-                      Padding(
-                        padding: EdgeInsetsDirectional.fromSTEB(
-                          BlizzardSpacing.s16,
-                          BlizzardSpacing.s8,
-                          BlizzardSpacing.s16,
-                          childeren.isEmpty ? BlizzardSpacing.s12 : BlizzardSpacing.s4,
-                        ),
-                        child: Text(
-                          level.present(t).message,
-                          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                        ),
+        Stack(
+          children: [
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: 0,
+              width: arrowWidth,
+              child: level.isFiltering() ? const SizedBox.shrink() : const ChainTimelineArrow(),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: arrowWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!level.isMainProfile())
+                    Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        BlizzardSpacing.s16,
+                        BlizzardSpacing.s8,
+                        BlizzardSpacing.s16,
+                        childeren.isEmpty ? BlizzardSpacing.s12 : BlizzardSpacing.s4,
                       ),
-                    ...childeren,
-                  ],
-                ),
+                      child: Text(
+                        level.present(t).message,
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ...childeren,
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );

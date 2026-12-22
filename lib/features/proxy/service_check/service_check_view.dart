@@ -182,7 +182,7 @@ class ServiceCheckResults extends ConsumerWidget {
             padding: EdgeInsetsDirectional.only(
               start: 8,
               top: last == report.results.first.category ? 0 : 12,
-              bottom: 2,
+              bottom: 6,
             ),
             child: Text(
               title(result.category),
@@ -191,7 +191,12 @@ class ServiceCheckResults extends ConsumerWidget {
           ),
         );
       }
-      children.add(ServiceCheckRow(result, address: address));
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: ServiceCheckRow(result, address: address),
+        ),
+      );
     }
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
   }
@@ -215,56 +220,64 @@ class ServiceCheckRow extends ConsumerWidget {
     final (status, statusColor, badge) = serviceStatusLook(context, t, result.status);
     final detail = serviceDetail(t, result.detail);
     final checking = badge == null;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: checking ? null : () => ServiceCheckDetails.show(context, result, address: address),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 4, 6),
-        child: Row(
-          children: [
-            _ServiceMark(brand: brand, badge: badge, badgeColor: statusColor),
-            const Gap(12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(brand.name, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
-                      if (checking)
-                        const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2))
-                      else
-                        Text(status, style: theme.textTheme.bodyMedium?.copyWith(color: statusColor)),
-                    ],
-                  ),
-                  if (result.region.isNotEmpty || detail.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Row(
-                        children: [
-                          if (result.region.isNotEmpty) ...[
-                            IPCountryFlag(countryCode: result.region, size: 14, radius: 3),
-                            const Gap(4),
-                            Text(result.region, style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant)),
-                            if (detail.isNotEmpty) const Gap(6),
-                          ],
-                          if (detail.isNotEmpty)
-                            Flexible(
-                              child: Text(
-                                detail,
+    return Material(
+      color: s.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: checking ? null : () => ServiceCheckDetails.show(context, result, address: address),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 10, 10),
+          child: Row(
+            children: [
+              _ServiceMark(brand: brand, badge: badge, badgeColor: statusColor),
+              const Gap(12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(brand.name, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                        if (checking)
+                          const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2))
+                        else
+                          Text(status, style: theme.textTheme.bodyMedium?.copyWith(color: statusColor)),
+                      ],
+                    ),
+                    if (result.region.isNotEmpty || detail.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(
+                          children: [
+                            if (result.region.isNotEmpty) ...[
+                              IPCountryFlag(countryCode: result.region, size: 14, radius: 3),
+                              const Gap(4),
+                              Text(
+                                result.region,
                                 style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
                               ),
-                            ),
-                        ],
+                              if (detail.isNotEmpty) const Gap(6),
+                            ],
+                            if (detail.isNotEmpty)
+                              Flexible(
+                                child: Text(
+                                  detail,
+                                  style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            if (!checking) Icon(Icons.chevron_right_rounded, size: 20, color: s.onSurfaceVariant.withValues(alpha: .6)),
-          ],
+              if (!checking)
+                Icon(Icons.chevron_right_rounded, size: 20, color: s.onSurfaceVariant.withValues(alpha: .6)),
+            ],
+          ),
         ),
       ),
     );

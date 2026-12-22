@@ -72,10 +72,11 @@ class ProfileDetailsPage extends HookConsumerWidget with PresLogger {
                         : () async {
                             if (formKey.currentState!.validate()) {
                               await ref.read(provider.notifier).save().then((success) {
+                                if (!success || !context.mounted) return;
                                 ref
                                     .read(inAppNotificationControllerProvider)
                                     .showSuccessToast(t.pages.profiles.msg.save.success);
-                                if (success && context.mounted) Navigator.of(context).pop();
+                                Navigator.of(context).pop();
                               });
                             }
                           },
@@ -98,118 +99,124 @@ class ProfileDetailsPage extends HookConsumerWidget with PresLogger {
                           key: formKey,
                           child: Column(
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                child: CustomTextFormField(
-                                  maxLines: 1,
-                                  initialValue: userOverride.name ?? data.profile.name,
-                                  validator: (value) =>
-                                      (value?.isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
-                                  onChanged: (value) => ref
-                                      .read(profileDetailsNotifierProvider(id).notifier)
-                                      .setUserOverride(userOverride.copyWith(name: value)),
-                                  label: t.common.name,
-                                  hint: t.pages.profileDetails.form.nameHint,
-                                ),
+                              _DetailsGroup(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                    child: CustomTextFormField(
+                                      maxLines: 1,
+                                      initialValue: userOverride.name ?? data.profile.name,
+                                      validator: (value) =>
+                                          (value?.isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
+                                      onChanged: (value) => ref
+                                          .read(profileDetailsNotifierProvider(id).notifier)
+                                          .setUserOverride(userOverride.copyWith(name: value)),
+                                      label: t.common.name,
+                                      hint: t.pages.profileDetails.form.nameHint,
+                                    ),
+                                  ),
+                                  if (data.profile case RemoteProfileEntity(:final url) when !isEncryptedLink(url))
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            t.common.url,
+                                            style: theme.textTheme.labelMedium!.copyWith(
+                                              color: theme.colorScheme.onSurface,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const Gap(4),
+                                          SelectableText(
+                                            url,
+                                            style: theme.textTheme.bodySmall!.copyWith(
+                                              color: theme.colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  if (lock?.content == ProfileProtection.fields)
+                                    ListTile(
+                                      leading: const Icon(Icons.lock_outline_rounded),
+                                      subtitle: Text(t.pages.profiles.protection.fieldsMsg),
+                                      dense: true,
+                                    ),
+                                ],
                               ),
-                              if (data.profile case RemoteProfileEntity(:final url) when !isEncryptedLink(url))
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        t.common.url,
-                                        style: theme.textTheme.labelMedium!.copyWith(
-                                          color: theme.colorScheme.onSurface,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                              if (data.profile case RemoteProfileEntity(:final options))
+                                _DetailsGroup(
+                                  children: [
+                                    SwitchListTile.adaptive(
+                                      title: Text(
+                                        t.pages.profileDetails.form.disableAutoUpdate,
+                                        style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
                                       ),
-                                      const Gap(4),
-                                      SelectableText(
-                                        url,
-                                        style: theme.textTheme.bodySmall!.copyWith(
-                                          color: theme.colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              if (lock?.content == ProfileProtection.fields)
-                                ListTile(
-                                  leading: const Icon(Icons.lock_outline_rounded),
-                                  subtitle: Text(t.pages.profiles.protection.fieldsMsg),
-                                  dense: true,
-                                ),
-                              const Divider(indent: 16, endIndent: 16),
-                              if (data.profile case RemoteProfileEntity(:final options)) ...[
-                                SwitchListTile.adaptive(
-                                  title: Text(
-                                    t.pages.profileDetails.form.disableAutoUpdate,
-                                    style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
-                                  ),
-                                  value: userOverride.isAutoUpdateDisable,
-                                  onChanged: (value) => ref
-                                      .read(profileDetailsNotifierProvider(id).notifier)
-                                      .setUserOverride(userOverride.copyWith(isAutoUpdateDisable: value)),
-                                ),
-                                AnimatedSize(
-                                  alignment: Alignment.topCenter,
-                                  duration: const Duration(milliseconds: 300),
-                                  curve: Curves.easeInOut,
-                                  child: !userOverride.isAutoUpdateDisable
-                                      ? Column(
-                                          children: [
-                                            const Divider(indent: 16, endIndent: 16),
-                                            const Gap(12),
-                                            Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                                              child: Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Text(
-                                                      t.pages.profileDetails.form.autoUpdateInterval,
-                                                      style: theme.textTheme.titleSmall!.copyWith(
-                                                        color: theme.colorScheme.onSurface,
+                                      value: userOverride.isAutoUpdateDisable,
+                                      onChanged: (value) => ref
+                                          .read(profileDetailsNotifierProvider(id).notifier)
+                                          .setUserOverride(userOverride.copyWith(isAutoUpdateDisable: value)),
+                                    ),
+                                    AnimatedSize(
+                                      alignment: Alignment.topCenter,
+                                      duration: const Duration(milliseconds: 300),
+                                      curve: Curves.easeInOut,
+                                      child: !userOverride.isAutoUpdateDisable
+                                          ? Column(
+                                              children: [
+                                                const Divider(indent: 16, endIndent: 16),
+                                                const Gap(12),
+                                                Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                                  child: OverflowBar(
+                                                    alignment: MainAxisAlignment.spaceBetween,
+                                                    spacing: 12,
+                                                    overflowSpacing: 4,
+                                                    children: [
+                                                      Text(
+                                                        t.pages.profileDetails.form.autoUpdateInterval,
+                                                        style: theme.textTheme.titleSmall!.copyWith(
+                                                          color: theme.colorScheme.onSurface,
+                                                        ),
                                                       ),
-                                                    ),
+                                                      Text(
+                                                        _genSliderText(t, userOverride.updateInterval ?? 0),
+                                                        style: theme.textTheme.labelSmall!.copyWith(
+                                                          color: theme.colorScheme.onSurfaceVariant,
+                                                        ),
+                                                      ),
+                                                    ],
                                                   ),
-                                                  Text(
-                                                    _genSliderText(t, userOverride.updateInterval ?? 0),
-                                                    style: theme.textTheme.labelSmall!.copyWith(
-                                                      color: theme.colorScheme.onSurfaceVariant,
-                                                    ),
+                                                ),
+                                                const Gap(4),
+                                                Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  child: Slider(
+                                                    focusNode: sliderFocusNode,
+                                                    value: _intervalSlider(userOverride, options).value,
+                                                    // the subscription's own interval can be longer than
+                                                    // the 96 hours offered (a week, 168): the slider is
+                                                    // made long enough to show it, where a value past
+                                                    // its end failed its assertion
+                                                    max: _intervalSlider(userOverride, options).max,
+                                                    divisions: _intervalSlider(userOverride, options).max.toInt(),
+                                                    label: (userOverride.updateInterval ?? 0).toString(),
+                                                    onChanged: (double value) => ref
+                                                        .read(profileDetailsNotifierProvider(id).notifier)
+                                                        .setUserOverride(
+                                                          userOverride.copyWith(updateInterval: value.toInt()),
+                                                        ),
                                                   ),
-                                                ],
-                                              ),
-                                            ),
-                                            const Gap(4),
-                                            Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                                              child: Slider(
-                                                focusNode: sliderFocusNode,
-                                                value: _intervalSlider(userOverride, options).value,
-                                                // the subscription's own interval can be longer than
-                                                // the 96 hours offered (a week, 168): the slider is
-                                                // made long enough to show it, where a value past
-                                                // its end failed its assertion
-                                                max: _intervalSlider(userOverride, options).max,
-                                                divisions: _intervalSlider(userOverride, options).max.toInt(),
-                                                label: (userOverride.updateInterval ?? 0).toString(),
-                                                onChanged: (double value) => ref
-                                                    .read(profileDetailsNotifierProvider(id).notifier)
-                                                    .setUserOverride(
-                                                      userOverride.copyWith(updateInterval: value.toInt()),
-                                                    ),
-                                              ),
-                                            ),
-                                          ],
-                                        )
-                                      : const SizedBox.shrink(),
+                                                ),
+                                              ],
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
                                 ),
-                                const Divider(indent: 16, endIndent: 16),
-                              ],
                               if (Platform.isWindows || Platform.isLinux)
                                 ListTile(
                                   title: Text(t.pages.profileDetails.form.adminPreference),
@@ -232,67 +239,75 @@ class ProfileDetailsPage extends HookConsumerWidget with PresLogger {
                                         ),
                                   dense: true,
                                 ),
-                              if (Platform.isWindows || Platform.isLinux) const Divider(indent: 16, endIndent: 16),
-                              ListTile(
-                                title: Text(t.pages.profileDetails.lastUpdate),
-                                leading: const Icon(Icons.history_rounded),
-                                subtitle: Text(data.profile.lastUpdate.format()),
-                                dense: true,
-                              ),
-                              if (data.profile case RemoteProfileEntity(:final subInfo?)) ...[
-                                const Divider(indent: 16, endIndent: 16),
-                                Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text.rich(
-                                          style: Theme.of(context).textTheme.bodySmall,
-                                          TextSpan(
-                                            children: [
-                                              _buildSubProp(
-                                                Icons.vertical_align_top_rounded,
-                                                subInfo.upload.size(),
-                                                t.components.subscriptionInfo.upload,
-                                              ),
-                                              const TextSpan(text: "     "),
-                                              _buildSubProp(
-                                                Icons.vertical_align_bottom_rounded,
-                                                subInfo.download.size(),
-                                                t.components.subscriptionInfo.download,
-                                              ),
-                                              const TextSpan(text: "     "),
-                                              _buildSubProp(
-                                                Icons.swap_vert_rounded,
-                                                subInfo.total.size(),
-                                                t.components.subscriptionInfo.total,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const Gap(12),
-                                        Text.rich(
-                                          style: Theme.of(context).textTheme.bodySmall,
-                                          TextSpan(
-                                            children: [
-                                              _buildSubProp(
-                                                Icons.timer_off_outlined,
-                                                subInfo.hasNoExpiry
-                                                    ? t.components.subscriptionInfo.remainingUnlimited
-                                                    : subInfo.expire.format(),
-                                                t.components.subscriptionInfo.expireDate,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                              _DetailsGroup(
+                                children: [
+                                  ListTile(
+                                    title: Text(t.pages.profileDetails.lastUpdate),
+                                    leading: const Icon(Icons.history_rounded),
+                                    subtitle: Text(data.profile.lastUpdate.format()),
+                                    dense: true,
                                   ),
-                                ),
-                              ],
-                              const Divider(),
+                                  if (data.profile case RemoteProfileEntity(:final subInfo?)) ...[
+                                    const Divider(indent: 16, endIndent: 16),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Wrap(
+                                              spacing: 12,
+                                              runSpacing: 6,
+                                              children: [
+                                                Text.rich(
+                                                  _buildSubProp(
+                                                    Icons.vertical_align_top_rounded,
+                                                    subInfo.upload.size(),
+                                                    t.components.subscriptionInfo.upload,
+                                                  ),
+                                                  style: theme.textTheme.bodySmall,
+                                                ),
+                                                Text.rich(
+                                                  _buildSubProp(
+                                                    Icons.vertical_align_bottom_rounded,
+                                                    subInfo.download.size(),
+                                                    t.components.subscriptionInfo.download,
+                                                  ),
+                                                  style: theme.textTheme.bodySmall,
+                                                ),
+                                                Text.rich(
+                                                  _buildSubProp(
+                                                    Icons.swap_vert_rounded,
+                                                    subInfo.total.size(),
+                                                    t.components.subscriptionInfo.total,
+                                                  ),
+                                                  style: theme.textTheme.bodySmall,
+                                                ),
+                                              ],
+                                            ),
+                                            const Gap(12),
+                                            Text.rich(
+                                              style: Theme.of(context).textTheme.bodySmall,
+                                              TextSpan(
+                                                children: [
+                                                  _buildSubProp(
+                                                    Icons.timer_off_outlined,
+                                                    subInfo.hasNoExpiry
+                                                        ? t.components.subscriptionInfo.remainingUnlimited
+                                                        : subInfo.expire.format(),
+                                                    t.components.subscriptionInfo.expireDate,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ],
                           ),
                         ),
@@ -369,6 +384,23 @@ class ProfileDetailsPage extends HookConsumerWidget with PresLogger {
       ],
     );
   }
+}
+
+class _DetailsGroup extends StatelessWidget {
+  const _DetailsGroup({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+    child: Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    ),
+  );
 }
 
 /// The update interval slider's value and end, in hours: 96, or longer when the interval is.

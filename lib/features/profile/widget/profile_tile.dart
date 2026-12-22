@@ -17,6 +17,8 @@ import 'package:hiddify/core/widget/adaptive_menu.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet_traffic.dart';
 import 'package:hiddify/features/profile/details/profile_details_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_protection.dart';
@@ -32,12 +34,15 @@ class ProfileTile extends HookConsumerWidget {
   const ProfileTile({
     super.key,
     required this.profile,
+    this.displayName,
     this.isMain = false,
     this.margin = EdgeInsets.zero,
     this.dragIndex,
+    this.compactList = false,
   });
 
   final ProfileEntity profile;
+  final String? displayName;
 
   /// home screen active profile card
   final bool isMain;
@@ -46,6 +51,7 @@ class ProfileTile extends HookConsumerWidget {
   /// Where this profile stands in the list, when the list can be reordered. The handle at the
   /// end of the tile then moves it; without this the tile has no handle.
   final int? dragIndex;
+  final bool compactList;
 
   /// Whether this profile can be moved: not the active one, and not a pinned one, which both
   /// always stand first.
@@ -64,11 +70,6 @@ class ProfileTile extends HookConsumerWidget {
         if (context.mounted && context.canPop()) context.pop();
       },
     );
-
-    final subInfo = switch (profile) {
-      RemoteProfileEntity(:final subInfo) => subInfo,
-      _ => null,
-    };
 
     final showActionButton = profile is RemoteProfileEntity || !isMain;
 
@@ -100,27 +101,30 @@ class ProfileTile extends HookConsumerWidget {
         ((remote.webPageUrl?.isNotEmpty ?? false) || (remote.supportUrl?.isNotEmpty ?? false));
 
     final aurora = BlizzardPresentation.isActive(context);
-    final body = Expanded(child: _body(context, t, theme, subInfo, showActionButton, handleTap, showLinks));
+    final unified = aurora || compactList;
+    final body = Expanded(child: _body(context, t, theme, showActionButton, handleTap, showLinks));
     final card = Card(
       margin: EdgeInsets.zero,
-      color: aurora ? theme.colorScheme.surfaceContainer : null,
-      clipBehavior: aurora ? Clip.antiAlias : null,
+      color: unified ? theme.colorScheme.surfaceContainer : null,
+      clipBehavior: unified ? Clip.antiAlias : null,
       shape: RoundedRectangleBorder(
-        side: profile.active ? BorderSide(color: theme.colorScheme.outline) : BorderSide.none,
+        side: profile.active
+            ? BorderSide(color: compactList ? theme.colorScheme.primary : theme.colorScheme.outline)
+            : BorderSide.none,
         borderRadius: showLinks
             ? ProfileTileConst.topOnlyBorderRadius
-            : aurora
+            : unified
             ? BorderRadius.circular(BlizzardRadii.card)
             : ProfileTileConst.cardBorderRadius,
       ),
-      elevation: aurora || profile.active ? 0 : 1,
+      elevation: unified || profile.active ? 0 : 1,
       child: IntrinsicHeight(
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: aurora ? BlizzardMetrics.cardMinHeight : 48),
+          constraints: BoxConstraints(minHeight: unified ? BlizzardMetrics.cardMinHeight : 48),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (aurora) body,
+              if (unified) body,
               if (showActionButton) ...[
                 SizedBox(
                   width: 48,
@@ -129,10 +133,10 @@ class ProfileTile extends HookConsumerWidget {
                     child: ProfileActionButton(profile, !isMain, squareBottom: showLinks),
                   ),
                 ),
-                if (!aurora)
+                if (!unified)
                   if (profile.active) VerticalDivider(width: 1, color: theme.colorScheme.outline) else const Gap(1),
               ],
-              if (!aurora) body,
+              if (!unified) body,
               if (_canDrag)
                 SizedBox(
                   width: 48,
@@ -174,7 +178,6 @@ class ProfileTile extends HookConsumerWidget {
     BuildContext context,
     TranslationsEn t,
     ThemeData theme,
-    SubscriptionInfo? subInfo,
     bool showActionButton,
     VoidCallback onTap,
     bool squareBottom,
@@ -188,24 +191,28 @@ class ProfileTile extends HookConsumerWidget {
       label: isMain ? t.pages.profiles.viewAllProfiles : null,
       child: InkWell(
         // with the drag handle after it, the body touches no corner of the card
-        borderRadius: BlizzardPresentation.isActive(context) || _canDrag
+        borderRadius: BlizzardPresentation.isActive(context) || compactList || _canDrag
             ? BorderRadius.zero
             : showActionButton
             ? ProfileTileConst.endBorderRadius(Directionality.of(context), squareBottom: squareBottom)
             : (squareBottom ? ProfileTileConst.topOnlyBorderRadius : ProfileTileConst.cardBorderRadius),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          padding: compactList
+              ? const EdgeInsetsDirectional.fromSTEB(16, 12, 4, 12)
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _title(t, theme),
-              if (subInfo != null) ...[
+              _title(context, t, theme),
+              if (compactList)
+                _CompactProfileSummary(profile: profile)
+              else if (profile case final RemoteProfileEntity remote when remote.subInfo != null) ...[
                 const Gap(4),
-                RemainingTrafficIndicator(subInfo.ratio),
+                RemainingTrafficIndicator(remote.subInfo!.ratio),
                 const Gap(4),
-                ProfileSubscriptionInfo(subInfo),
+                ProfileSubscriptionInfo(remote),
                 const Gap(4),
               ],
             ],
@@ -217,15 +224,16 @@ class ProfileTile extends HookConsumerWidget {
 
   /// Profile name with a trailing affordance: a dropdown on the main card, or a
   /// pin badge on list rows when the profile is pinned.
-  Widget _title(TranslationsEn t, ThemeData theme) {
+  Widget _title(BuildContext context, TranslationsEn t, ThemeData theme) {
+    final name = displayName ?? profileDisplayName(profile, fallback: t.common.profile);
     final nameText = Text(
-      profile.name,
-      maxLines: 2,
+      name,
+      maxLines: compactList && MediaQuery.textScalerOf(context).scale(16) > 21 ? null : 2,
       overflow: TextOverflow.ellipsis,
       style: theme.textTheme.titleMedium,
       semanticsLabel: isMain || profile.active
-          ? t.pages.profiles.activeProfileName(name: profile.name)
-          : t.pages.profiles.nonActiveProfileName(name: profile.name),
+          ? t.pages.profiles.activeProfileName(name: name)
+          : t.pages.profiles.nonActiveProfileName(name: name),
     );
 
     final Widget? trailing = isMain
@@ -242,7 +250,7 @@ class ProfileTile extends HookConsumerWidget {
     // when a subscription last updated, short, so one that keeps failing stands out in the list;
     // not on the home card
     final Widget? updated = switch (profile) {
-      RemoteProfileEntity(:final lastUpdate) when !isMain => ProfileUpdatedAgo(lastUpdate, t: t),
+      RemoteProfileEntity(:final lastUpdate) when !isMain && !compactList => ProfileUpdatedAgo(lastUpdate, t: t),
       _ => null,
     };
     if (trailing == null && upgrade == null && serverless == null && updated == null) return nameText;
@@ -260,6 +268,61 @@ class ProfileTile extends HookConsumerWidget {
 
     // On the main card the title is wrapped so it reads as a single affordance.
     return Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: row);
+  }
+}
+
+class _CompactProfileSummary extends ConsumerWidget {
+  const _CompactProfileSummary({required this.profile});
+
+  final ProfileEntity profile;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(translationsProvider).requireValue;
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final remote = switch (profile) {
+      final RemoteProfileEntity value => value,
+      _ => null,
+    };
+    final metadata = remote == null ? null : SubscriptionCabinetData.fromProfile(remote);
+    final ratio = metadata?.usageRatio;
+    final remaining = metadata?.remaining;
+    final term = remote?.subInfo == null ? null : ProfileSubscriptionInfo(remote!).remainingText(t, theme);
+    final balance = remaining == null ? null : formatCabinetTraffic(remaining, t, zeroUnitFrom: metadata?.limit);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Gap(5),
+        Wrap(
+          spacing: 10,
+          runSpacing: 3,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (profile.active)
+              Text(
+                t.pages.settings.general.design.activeProfile,
+                style: style?.copyWith(color: theme.colorScheme.primary),
+              ),
+            if (remote == null) Text(t.pages.profiles.cabinet.stats.localKey, style: style),
+            if (term != null) Text(term.$1, style: style?.copyWith(color: term.$2)),
+            if (balance != null)
+              Text(balance, style: style, semanticsLabel: '${t.pages.profiles.cabinet.trafficLeft} $balance'),
+            if (remote != null) ProfileUpdatedAgo(remote.lastUpdate, t: t),
+          ],
+        ),
+        if (ratio != null) ...[
+          const Gap(8),
+          LinearProgressIndicator(
+            value: 1 - ratio,
+            minHeight: 4,
+            borderRadius: BorderRadius.circular(3),
+            semanticsLabel: t.pages.profiles.cabinet.trafficLeft,
+          ),
+        ],
+      ],
+    );
   }
 }
 
@@ -415,13 +478,14 @@ class ProfileActionsMenu extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final lock = ref.watch(profileLockProvider(profile)).value ?? ProfileLock.open;
+    final label = profileDisplayName(profile, fallback: t.common.profile);
 
     final menuItems = [
-      if (profile case final RemoteProfileEntity remote when hasCompactSubscriptionCabinet(context))
+      if (hasCompactSubscriptionCabinet(context))
         AdaptiveMenuItem(
           title: t.pages.profiles.cabinet.title,
           leadingIcon: const Icon(Icons.receipt_long_rounded),
-          onTap: () => showSubscriptionCabinet(context, profile: remote),
+          onTap: () => showSubscriptionCabinet(context, profile: profile),
         ),
       AdaptiveMenuItem(
         title: profile.pinned ? t.common.unpin : t.common.pin,
@@ -450,7 +514,7 @@ class ProfileActionsMenu extends HookConsumerWidget {
               RemoteProfileEntity(:final url) => url,
               _ => await ref.read(profilesNotifierProvider.notifier).rawConfig(profile),
             };
-            await dialogs.showShareProfile(name: profile.name, loadConfig: () async => '', encryptedText: encrypted);
+            await dialogs.showShareProfile(name: label, loadConfig: () async => '', encryptedText: encrypted);
             return;
           }
           final link = switch (profile) {
@@ -458,7 +522,7 @@ class ProfileActionsMenu extends HookConsumerWidget {
             _ => '',
           };
           await dialogs.showShareProfile(
-            name: profile.name,
+            name: label,
             link: link.isEmpty ? null : link,
             loadConfig: () => ref.read(profilesNotifierProvider.notifier).generateConfig(profile),
           );
@@ -488,12 +552,14 @@ class ProfileActionsMenu extends HookConsumerWidget {
       AdaptiveMenuItem(
         leadingIcon: const Icon(Icons.delete_outline_rounded),
         title: t.common.delete,
+        destructive: true,
         onTap: () async => await ref
             .read(dialogNotifierProvider.notifier)
             .showConfirmation(
               title: t.dialogs.confirmation.profile.delete.title,
               message: t.dialogs.confirmation.profile.delete.msg,
               positiveBtnTxt: t.common.delete,
+              destructive: true,
             )
             .then((deleteConfirmed) async {
               if (!deleteConfirmed) return;
@@ -502,7 +568,7 @@ class ProfileActionsMenu extends HookConsumerWidget {
       ),
     ];
 
-    return AdaptiveMenu(builder: builder, items: menuItems, child: child);
+    return AdaptiveMenu(sheetTitle: label, builder: builder, items: menuItems, child: child);
   }
 }
 
@@ -714,20 +780,24 @@ class _LinkChipCarousel extends HookConsumerWidget {
 }
 
 class ProfileSubscriptionInfo extends HookConsumerWidget {
-  const ProfileSubscriptionInfo(this.subInfo, {super.key});
+  const ProfileSubscriptionInfo(this.profile, {super.key});
 
-  final SubscriptionInfo subInfo;
+  final RemoteProfileEntity profile;
+  SubscriptionInfo get subInfo => profile.subInfo!;
 
   (String, Color?) remainingText(TranslationsEn t, ThemeData theme) {
     if (subInfo.isExpired) {
       return (t.components.subscriptionInfo.expired, theme.colorScheme.error);
     } else if (subInfo.ratio >= 1) {
       return (t.components.subscriptionInfo.noTraffic, theme.colorScheme.error);
-    } else if (subInfo.remaining.inDays > 365) {
-      return (t.components.subscriptionInfo.remainingUnlimited, null);
-    } else {
-      return (t.components.subscriptionInfo.remainingDuration(days: subInfo.remaining.inDays), null);
     }
+    final data = SubscriptionCabinetData.fromProfile(profile);
+    if (data.noExpiry) return (t.pages.profiles.cabinet.noExpiry, null);
+    if (data.expires == null) return (t.common.unknown, null);
+    final remaining = data.expires!.difference(DateTime.now());
+    if (remaining <= Duration.zero) return (t.components.subscriptionInfo.expired, theme.colorScheme.error);
+    final days = (remaining.inMicroseconds / Duration.microsecondsPerDay).ceil();
+    return (t.components.subscriptionInfo.remainingDuration(days: days), null);
   }
 
   @override

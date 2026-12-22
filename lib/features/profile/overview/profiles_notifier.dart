@@ -24,14 +24,16 @@ class ProfilesSortNotifier extends _$ProfilesSortNotifier with AppLogger {
   @override
   ({ProfilesSort by, SortMode mode}) build() => ref.watch(Preferences.profilesSort);
 
-  void changeSort(ProfilesSort sortBy) {
+  void changeSort(ProfilesSort sortBy, {SortMode? mode}) {
     ref.read(Preferences.profilesSort.notifier).update((
       by: sortBy,
-      mode: switch (sortBy) {
-        ProfilesSort.name => SortMode.ascending, // A → Z
-        ProfilesSort.lastUpdate => SortMode.descending, // newest first
-        ProfilesSort.manual => SortMode.ascending,
-      },
+      mode:
+          mode ??
+          switch (sortBy) {
+            ProfilesSort.name => SortMode.ascending, // A → Z
+            ProfilesSort.lastUpdate => SortMode.descending, // newest first
+            ProfilesSort.manual => SortMode.ascending,
+          },
     ));
   }
 
@@ -183,7 +185,7 @@ class ProfilesNotifier extends _$ProfilesNotifier with AppLogger {
   }
 
   Future<void> _delete(ProfileEntity profile) async {
-    loggy.debug('deleting profile: ${profile.name}');
+    loggy.debug('deleting profile id: ${profile.id}');
 
     if (profile.active) await ref.read(connectionNotifierProvider.notifier).abortConnection();
     await _profilesRepo

@@ -9,6 +9,7 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/dialog/widgets/admin_bg_service_dialogs.dart';
 import 'package:hiddify/core/utils/exception_handler.dart';
+import 'package:hiddify/features/connection/data/system_vpn_selection.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
@@ -52,8 +53,10 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
     required this.singbox,
     required this.configOptionRepository,
     required this.profilePathResolver,
+    this.systemVpn,
   });
 
+  final SystemVpnSelection? systemVpn;
   final Ref ref;
 
   final Directories directories;
@@ -407,7 +410,9 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
               if (isCancelled?.call() == true) return unit;
               final options = await withChainProfileContent(overridedOptions);
               if (isCancelled?.call() == true) return unit;
-              final optionsResult = await singbox.changeOptions(options, isCancelled: isCancelled).run();
+              final apply = singbox.changeOptions(options, isCancelled: isCancelled);
+              final selection = systemVpn;
+              final optionsResult = selection == null ? await apply.run() : await selection.changing(apply.run);
               if (isCancelled?.call() == true) return unit;
               optionsResult.match((error) => throw ConnectionFailure.unexpected(error), (_) {});
               _configOptionsSnapshot = overridedOptions;
@@ -419,20 +424,26 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   /// the app's configs folder: the engine that runs the hop may not reach that folder (the desktop
   /// service, the macOS extension). A missing file is left to the core, which refuses the start.
   @visibleForTesting
-  Future<SingboxConfigOption> withChainProfileContent(SingboxConfigOption options) async {
-    if (options.chainModeInUse != ChainMode.profile) return options;
-    Future<String?> read(String? id) async {
-      if (id == null || id.isEmpty) return null;
-      final file = profilePathResolver.file(id);
-      return await file.exists() ? file.readAsString() : null;
-    }
+  Future<SingboxConfigOption> withChainProfileContent(SingboxConfigOption options) =>
+      resolveChainProfile(options, profilePathResolver);
+}
 
-    return switch (options.chainStatus) {
-      ChainStatus.extraSecurity => options.copyWith.extraSecurity.profile(
-        content: await read(options.extraSecurity.profile.id),
-      ),
-      ChainStatus.unblocker => options.copyWith.unblocker.profile(content: await read(options.unblocker.profile.id)),
-      ChainStatus.off => options,
-    };
+Future<SingboxConfigOption> resolveChainProfile(
+  SingboxConfigOption options,
+  ProfilePathResolver profilePathResolver,
+) async {
+  if (options.chainModeInUse != ChainMode.profile) return options;
+  Future<String?> read(String? id) async {
+    if (id == null || id.isEmpty) return null;
+    final file = profilePathResolver.file(id);
+    return await file.exists() ? file.readAsString() : null;
   }
+
+  return switch (options.chainStatus) {
+    ChainStatus.extraSecurity => options.copyWith.extraSecurity.profile(
+      content: await read(options.extraSecurity.profile.id),
+    ),
+    ChainStatus.unblocker => options.copyWith.unblocker.profile(content: await read(options.unblocker.profile.id)),
+    ChainStatus.off => options,
+  };
 }

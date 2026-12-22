@@ -17,7 +17,7 @@ class ReportDraftNotifier extends Notifier<String> {
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider).requireValue;
 
   Future<void> update(String text) async {
-    if (text == state) return;
+    if (!ref.mounted || text == state) return;
     state = text;
     if (text.trim().isEmpty) {
       await _prefs.remove(key);

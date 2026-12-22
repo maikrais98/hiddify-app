@@ -64,20 +64,50 @@ open class ExtensionProvider: NEPacketTunnelProvider {
     }
 
     override open func startTunnel(options: [String: NSObject]?) async throws {
+        let appPort = SystemVPNStart.appPort(in: options)
+        if appPort == nil, FilePath.appGroupDirectory == nil {
+            throw NSError(domain: "ExtensionProvider", code: 0, userInfo: [
+                NSLocalizedDescriptionKey: "Luma's shared VPN storage is unavailable."
+            ])
+        }
         // Kept, not deleted: when iOS ended the extension and the tunnel came up again, the start
         // removed the only record of the run that ended (#2838).
         Self.trimErrorFile()
-        writeMessage("(packet-tunnel) starting, \(options == nil ? "by the system" : "by the app")")
-        applyStartOptions(options)
+        writeMessage("(packet-tunnel) starting, \(appPort == nil ? "by the system" : "by the app")")
+        applyStartOptions(appPort == nil ? nil : options)
 
-        let grpcServiceModePort = (options?["GrpcServiceModePort"] as? NSNumber)?.intValue ?? Self.savedGrpcServiceModePort()
+        let grpcServiceModePort = appPort ?? Self.savedGrpcServiceModePort()
 
         do {
             try createRequiredDirectories()
         } catch {
-            throw startupError("(packet-tunnel) error: create directories: \(error.localizedDescription)")
+            let detail = appPort == nil ? "VPN storage is unavailable" : error.localizedDescription
+            throw startupError("(packet-tunnel) error: create directories: \(detail)")
         }
         reportUnfinishedRun()
+
+        var systemLock: FileHandle?
+        if appPort == nil {
+            do {
+                systemLock = try SystemVPNStart.acquireReadLock(in: FilePath.workingDirectory)
+            } catch {
+                throw startupError("(packet-tunnel) \(error.localizedDescription)")
+            }
+        } else {
+            systemLock = nil
+        }
+        defer { try? systemLock?.close() }
+
+        let systemConfig: URL?
+        if systemLock != nil {
+            do {
+                systemConfig = try SystemVPNStart.selectedConfig(in: FilePath.workingDirectory)
+            } catch {
+                throw startupError("(packet-tunnel) \(error.localizedDescription)")
+            }
+        } else {
+            systemConfig = nil
+        }
         startRunRecord()
 
         if platformInterface == nil {
@@ -108,12 +138,13 @@ open class ExtensionProvider: NEPacketTunnelProvider {
         do {
             try HiddifyCore.setupWithPlatform(setupOptions, platformInterface)
         } catch {
-            throw startupError("(packet-tunnel) error: setup service: \(error.localizedDescription)")
+            let detail = appPort == nil ? "VPN service is unavailable" : error.localizedDescription
+            throw startupError("(packet-tunnel) error: setup service: \(detail)")
         }
         // The core tells the tunnel when it stops by itself (a start, stop or reload that failed):
         // only the app saw that before, and with the app closed (an on-demand start, the Settings
         // switch) the tunnel stayed up, taking the device's traffic with no core behind it.
-        HiddifyCore.setCoreStoppedListener(TunnelCoreStoppedListener(self))
+        HiddifyCore.setCoreStoppedListener(TunnelCoreStoppedListener(self, includeCoreMessage: appPort != nil))
         // iOS ends a packet tunnel that outgrows its memory budget, so the limit is always on here,
         // whatever the app's setting; the core turns it on at every start as well (hcore start.go).
         // Setup runs the OOM killer here, as sing-box for Apple does, and the limit is the one it
@@ -122,14 +153,16 @@ open class ExtensionProvider: NEPacketTunnelProvider {
         // the screen turning on ends the core's sleep pause (see wake())
         screenObserver.start()
 
-        // The app passes options; the system passes none, and no app is there to start the core.
-        // An empty request makes the core start from the last one the app made, as on Android.
-        if options == nil {
-            writeMessage("(packet-tunnel) started by the system, starting the core from the last request")
+        // A system start has no app waiting to send Start over gRPC.
+        if let systemConfig {
+            writeMessage("(packet-tunnel) starting the selected VPN profile")
             do {
-                try HiddifyCore.start("", "")
+                try HiddifyCore.start(systemConfig.path, "")
             } catch {
-                throw startupError("(packet-tunnel) error: start core: \(error.localizedDescription)")
+                try? systemLock?.close()
+                systemLock = nil
+                stopService()
+                throw startupError("(packet-tunnel) The selected VPN profile could not start.")
             }
             return
         }
@@ -453,13 +486,15 @@ private final class ScreenStateObserver {
 /// Ends the tunnel when its core stops by itself, with the core's reason (see startTunnel).
 private final class TunnelCoreStoppedListener: CoreStoppedListener, @unchecked Sendable {
     private weak var provider: ExtensionProvider?
+    private let includeCoreMessage: Bool
 
-    init(_ provider: ExtensionProvider) {
+    init(_ provider: ExtensionProvider, includeCoreMessage: Bool) {
         self.provider = provider
+        self.includeCoreMessage = includeCoreMessage
     }
 
     func onCoreStopped(_ messageType: Int32, _ message: String) {
-        let reason = message.isEmpty ? "the core stopped (\(messageType))" : message
+        let reason = includeCoreMessage && !message.isEmpty ? message : "the core stopped (\(messageType))"
         provider?.writeFatalError("the core stopped by itself: \(reason)")
     }
 }

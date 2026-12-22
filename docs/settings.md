@@ -58,11 +58,19 @@ While sharing is enabled, Check again runs a new local-address lookup in the sam
 
 ## Routing and DNS editors
 
-`RoutingOptionsPage` and `GenericListPage` place Add inside the scrolling list so it does not
-cover a switch or a row action. `SettingGenericList` aligns the CIDR copy action with the
-dialog content and wraps the actions on narrow screens.
+`RoutingOptionsPage` groups region and automatic proxy selection above traffic handling and the
+ordered rules. On the Aurora presentation, region and IPv6 choices open as bottom sheets with a
+checkmark on the current value. Enabling IPv6 from IPv4-only still asks for confirmation. Rules can
+be reordered, toggled, or opened from their cards. Their action button and long press open the same
+sheet. Deletion opens its confirmation after that sheet closes.
 
-`DnsOptionsPage` shows the host for DoH addresses. `SettingInputDialog` keeps the full value
+`RulePage` groups the editor into identity and outbound, traffic conditions, IP addresses, domains,
+and app conditions. Built-in rules open read-only and their values can be expanded and copied.
+`RoutingOptionsPage` and `GenericListPage` keep Add in the scrollable content so it does not cover
+a switch or a row action. `GenericListPage` handles editing and validation for every text condition.
+
+`DnsOptionsPage` groups remote and direct resolvers separately and shows the host for DoH addresses.
+Each resolver has an independent domain strategy. `SettingInputDialog` keeps the full address
 editable and puts matching suggestions in the scrollable content above Save, Cancel and Reset.
 The DNS list and address editor wrap titles at word boundaries and fit individual words to the
 available width when system text is too large to fit them whole.
@@ -148,12 +156,24 @@ Changing the Psiphon region drops the remembered server (the tunnel core's rule)
 
 ## Compact iOS designs
 
-The default theme mode is Dark. Existing choices still support Light, System and Black.
+In `SettingsPage`, import and export open their own sheets after the parent menu closes.
+Import still requires confirmation. The chain diagram sizes each hop from its content.
+The hop menu and profile action menu use the named, scrollable sheet in `AdaptiveMenu`.
+On compact iOS the current auto-selection goal opens a sheet of alternatives. The interval
+stays visible on the page. Rule forms group actions and conditions, and long condition
+lists can scroll independently of the confirmation controls.
+The auto-selection interval shows the current localized duration and preserves sub-minute
+precision when confirmed without moving the slider. The TUN exclusions list can scroll above
+the keyboard. Routing has a separate region row. Wait for a rule menu to close before opening
+a destructive confirmation.
+
+On iOS, `ThemePreferences` always resolves to Dark and hides the legacy mode picker.
+Other platforms retain their saved theme mode.
 `BlizzardPresentation` applies the saved design to the compact iOS dark theme.
 `DesignPicker` in Settings and General stores `Preferences.design` locally. Aurora is the
 default. Spectrum and Orbit have their own accents, cards and Home scenes.
-Selecting a design from light or black appearance enables dark mode. System retains automatic
-switching when already dark. Orbit adds a local route origin search in General. Changing the
+Orbit adds a city picker under the themes in Appearance and in
+General. It sets the start of the arc on the globe (Moscow by default). Changing the
 origin or design sends no configuration changes to the core. `QuickSettingsModal` keeps Customize available even when
 all optional rows are hidden. The service mode selector sits above the other controls and
 stacks its options at large text sizes. With Kill Switch enabled the VPN mode stays locked.
@@ -161,9 +181,9 @@ Increase Contrast or Reduce Transparency selects opaque surfaces automatically. 
 drift on secondary screens. The preferences and their effects on the core use the same path
 described above.
 
-## Aurora menu appearance
+## Compact menu appearance
 
-General stores the menu appearance (Glass or Solid), with Glass as the default. Increase Contrast takes priority, followed by Reduce Transparency, followed by the stored choice. System settings do not rewrite the choice. This local preference affects the presentation of menus, sheets and dialogs in compact Aurora.
+General stores the menu appearance (Glass or Solid), with Glass as the default. Increase Contrast takes priority, followed by Reduce Transparency, followed by the stored choice. System settings do not rewrite the choice. This local preference affects the presentation of menus, sheets and dialogs in Aurora, Spectrum and Orbit. On iPhone, General also exposes the haptic feedback preference used by HapticService.
 
 The compact Settings page groups rows under App, Connection and Diagnostics. `GeneralPage` groups
 appearance, privacy and connection preferences. About shows the Luma version and build number
@@ -198,7 +218,8 @@ after updating the upstream UI.
 
 The two sheets in `simple_choices.dart` call `ProfilesNotifier.selectActiveProfile` and
 `ProxiesOverviewNotifier.changeProxy`. The location sheet uses the result of the core request.
-A location is a selection in the live main group.
+A location is a selection in the live main group. The location list labels groups only
+when it needs to distinguish favorites from other options.
 Check the main group even when the last advanced list showed a routing rule. While disconnected the list supports browsing and favorites from the saved profile.
 Only a running core accepts a manual selection. An offline tap never queues a change.
 Home shows exit data only from the active connection.

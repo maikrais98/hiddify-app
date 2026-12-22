@@ -17,6 +17,7 @@ import 'package:hiddify/features/profile/add/widgets/widgets.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hiddify/features/qr_image/notifier/qr_image_notifier.dart';
 import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
+import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -86,7 +87,7 @@ class _PasteProfileDialog extends HookWidget {
     final hasText = useListenable(controller).text.trim().isNotEmpty;
     final from = t.pages.profiles.addFrom;
     return BlizzardAlertDialog(
-      title: Text(t.pages.profiles.add),
+      title: Text(from.clipboard),
       scrollable: true,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       content: SizedBox(
@@ -111,7 +112,7 @@ class _PasteProfileDialog extends HookWidget {
               keyboardType: TextInputType.multiline,
               minLines: 1,
               maxLines: 3,
-              decoration: InputDecoration(labelText: from.clipboardProfile),
+              decoration: InputDecoration(hintText: from.clipboardProfile, hintMaxLines: 3),
             ),
           ],
         ),
@@ -142,7 +143,8 @@ class FixBtns extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
 
-    final isDesktop = PlatformUtils.isDesktop;
+    final isDesktop = PlatformUtils.isDesktop && !PlatformUtils.usesIOSLayout;
+    final simple = asRows && simpleHomeEnabled(context, ref);
     final buttons = <Widget>[
       if (!asRows) const Gap(AddProfileModalConst.fixBtnsGap),
       FixBtn(
@@ -232,8 +234,8 @@ class FixBtns extends ConsumerWidget {
         key: const ValueKey('add_manually_button'),
         height: height,
         asRow: asRows,
-        title: t.common.manually,
-        subtitle: asRows ? t.pages.profiles.addFrom.manualHint : null,
+        title: simple ? t.pages.configEditor.manual.subscriptionTitle : t.common.manually,
+        subtitle: asRows && !simple ? t.pages.profiles.addFrom.manualHint : null,
         icon: asRows ? Icons.tune_rounded : Icons.add,
         onTap: () {
           ref.read(addProfilePageNotifierProvider.notifier).goManual();
@@ -241,7 +243,7 @@ class FixBtns extends ConsumerWidget {
       ),
       if (!asRows) const Gap(AddProfileModalConst.fixBtnsGap),
     ];
-    if (asRows) return BlizzardSettingsPanel(children: buttons);
+    if (asRows) return BlizzardSettingsPanel(legacySurface: true, children: buttons);
     return IntrinsicHeight(
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: buttons),
     );

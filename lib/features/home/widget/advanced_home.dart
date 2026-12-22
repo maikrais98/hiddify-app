@@ -10,6 +10,8 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
@@ -19,18 +21,18 @@ import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/orbit/design_scene.dart';
 import 'package:hiddify/features/home/orbit/orbit_city.dart';
 import 'package:hiddify/features/home/widget/connection_button.dart';
+import 'package:hiddify/features/profile/cabinet/simple_subscription_data.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
-import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
-import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_card.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
 import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/features/simple/simple_latency.dart';
-import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -84,10 +86,11 @@ class AdvancedHome extends HookConsumerWidget {
     void openServers() => context.pushNamed('proxies');
     void openSubscription() => showSubscriptionCabinet(context, profile: profile, simple: true);
 
+    final available = ref.watch(profilesNotifierProvider).value;
+    final entry = useMemoized(() => cabinetEntryFor(profile, available, t), [profile, available, t]);
     final profileName = switch (active) {
       AsyncError() => t.pages.settings.general.interfaceMode.loadFailed,
-      AsyncData(value: final RemoteProfileEntity value) => cabinetProfileName(value) ?? t.common.profile,
-      AsyncData(value: final value?) => value.name,
+      _ when entry != null => entry.title,
       AsyncData() => labels.emptyProfiles,
       _ => t.pages.profiles.cabinet.loading,
     };
@@ -160,7 +163,7 @@ class AdvancedHome extends HookConsumerWidget {
                     excludeSemantics: true,
                     child: Row(
                       children: [
-                        Assets.images.lumaMark.svg(width: 24, height: 24),
+                        const LumaMark(size: 24),
                         if (showWordmark) ...[
                           const SizedBox(width: 8),
                           const Flexible(child: Text(Constants.appName, maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -469,20 +472,22 @@ class _HeaderAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return SizedBox.square(
-      dimension: BlizzardMetrics.toolbarButton,
-      child: IconButton(
-        onPressed: onTap,
-        tooltip: label,
-        icon: Icon(icon, size: 22),
-        style: IconButton.styleFrom(
-          backgroundColor: colors.surfaceContainerHigh.withValues(
-            alpha: BlizzardEnvironment.opaqueOf(context) ? 1 : .72,
+    final glass = BlizzardPresentation.isActive(context);
+    return BlizzardGlass(
+      active: glass,
+      radius: BlizzardRadii.pill,
+      child: SizedBox.square(
+        dimension: BlizzardMetrics.toolbarButton,
+        child: IconButton(
+          onPressed: onTap,
+          tooltip: label,
+          icon: Icon(icon, size: 22),
+          style: IconButton.styleFrom(
+            backgroundColor: glass ? Colors.transparent : Theme.of(context).colorScheme.surfaceContainerHigh,
+            shape: const CircleBorder(),
           ),
-          shape: CircleBorder(side: BorderSide(color: colors.outlineVariant)),
-        ),
-      ).withBlizzardTooltip(),
+        ).withBlizzardTooltip(),
+      ),
     );
   }
 }

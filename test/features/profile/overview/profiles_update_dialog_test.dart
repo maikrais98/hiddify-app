@@ -11,7 +11,7 @@ void main() {
   final now = DateTime.now();
 
   RemoteProfileEntity remote(String id) =>
-      ProfileEntity.remote(id: id, active: false, name: id, url: 'https://example.com/$id', lastUpdate: now)
+      ProfileEntity.remote(id: id, active: false, name: id, url: 'https://example.com/sub-$id', lastUpdate: now)
           as RemoteProfileEntity;
 
   ProviderContainer container() {
@@ -40,6 +40,109 @@ void main() {
 
     run.closed();
     expect(c.read(profilesUpdateRunProvider), isNull, reason: 'gone once it ended');
+  });
+
+  testWidgets('progress and summary remain readable and scrollable at 320 pt with 200% text', (tester) async {
+    final c = container();
+    final t = await c.read(translationsProvider.future);
+    final strings = t.pages.profiles.updateAll;
+    final entries = [for (var i = 1; i <= 18; i++) remote('Service ${i.toString().padLeft(2, '0')}')];
+    final run = c.read(profilesUpdateRunProvider.notifier)
+      ..begin()
+      ..plan(entries, localCount: 2)
+      ..step(entries.first.id, ProfileUpdateStep.updating);
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showDialog<void>(context: context, builder: (_) => const ProfilesUpdateDialog()),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(strings.background).hitTestable(), findsOneWidget);
+    final viewport = find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable));
+    final last = find.text(entries.last.name).hitTestable();
+    expect(viewport.hitTestable(), findsOneWidget);
+    expect(tester.state<ScrollableState>(viewport).position.viewportDimension, greaterThan(0));
+    expect(last, findsNothing);
+    await tester.scrollUntilVisible(last, 120, scrollable: viewport, maxScrolls: 40);
+    await tester.pump();
+    expect(last, findsOneWidget);
+    expect(find.text(strings.background).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    for (final entry in entries) {
+      run.step(entry.id, ProfileUpdateStep.updated);
+    }
+    run.finish();
+    await tester.pumpAndSettle();
+    expect(tester.state<ScrollableState>(viewport).position.pixels, 0);
+    expect(find.text(strings.doneTitle).hitTestable(), findsOneWidget);
+    for (final label in [strings.stat.updated, strings.stat.files, strings.stat.failed]) {
+      final caption = find.text(label);
+      await tester.ensureVisible(caption);
+      await tester.pumpAndSettle();
+      expect(caption.hitTestable(), findsOneWidget);
+      expect(tester.widget<Text>(caption).maxLines, isNull);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text(t.common.done).hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilesUpdateDialog), findsNothing);
+  });
+
+  testWidgets('URL-derived names stay private and distinct in the deletion summary', (tester) async {
+    final c = container();
+    final t = await c.read(translationsProvider.future);
+    final entries = [
+      for (final id in ['b', 'a']) remote(id).copyWith(name: 'token-$id', url: 'https://example.com/token-$id'),
+    ];
+    final update = c.read(profilesUpdateRunProvider.notifier)
+      ..begin()
+      ..plan(entries, localCount: 0);
+    for (final item in entries) {
+      update.step(
+        item.id,
+        ProfileUpdateStep.failed,
+        error: const ProfileFailure.unexpected(),
+        failingSince: now.subtract(const Duration(days: 4)),
+      );
+    }
+    update.finish();
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: Scaffold(body: ProfilesUpdateDialog())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('token-'), findsNothing);
+    for (final index in [1, 2]) {
+      expect(find.widgetWithText(CheckboxListTile, '$index · ${t.common.profile}'), findsOneWidget);
+    }
+    await tester.tap(find.widgetWithText(CheckboxListTile, '1 · ${t.common.profile}'));
+    await tester.pump();
+    expect(find.text(t.pages.profiles.updateAll.stale.delete(count: 1)), findsOneWidget);
   });
 
   testWidgets('the summary counts updated, files and failed, and offers deleting the ones failing for days', (

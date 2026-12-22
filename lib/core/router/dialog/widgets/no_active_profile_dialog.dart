@@ -1,7 +1,6 @@
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
-import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,17 +9,14 @@ class NoActiveProfileDialog extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
+    final welcome = t.pages.settings.general.interfaceMode;
     return BlizzardAlertDialog(
-      title: Text(t.dialogs.noActiveProfile.title),
-      content: Text(t.dialogs.noActiveProfile.msg),
+      scrollable: true,
+      title: Text(welcome.welcomeTitle),
+      content: Text(welcome.welcomeBody),
       actions: [
-        TextButton(
-          onPressed: () async {
-            await UriUtils.tryLaunch(Uri.parse(t.dialogs.noActiveProfile.helpBtn.url));
-          },
-          child: Text(t.dialogs.noActiveProfile.helpBtn.label),
-        ),
-        TextButton(onPressed: () => context.pop(), child: Text(t.common.ok)),
+        TextButton(onPressed: () => context.pop(false), child: Text(t.common.cancel)),
+        FilledButton(onPressed: () => context.pop(true), child: Text(t.pages.home.addSubscription)),
       ],
     );
   }

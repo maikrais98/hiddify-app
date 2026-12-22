@@ -1032,14 +1032,6 @@
       "msg": "Siz baglanyşygyň hiline täsir edip biljek we garaşylmaýan säwliklere sebäp bolup biljek käbir synag aýratynlyklaryny açdyňyz. Bu sazlamalary islendik wagt Sazlamalarda üýtgedip ýa-da başlangyja gaýtaryp bilersiňiz.",
       "disable": "Gaýtadan görkezme"
     },
-    "noActiveProfile": {
-      "title": "Profil saýlaň",
-      "msg": "Başlalyň. VPN serweriňiziň maglumatlary bilen baglanyşyk profilini goşuň.\n\nEntek serweriňiz ýokmy? Zyýany ýok. Aşakdaky gollanma ony mugt nädip gurmalydygyny görkezýär.",
-      "helpBtn": {
-        "label": "Nädip edilýändigini görkez",
-        "url": "https://hiddify.com/manager/"
-      }
-    },
     "unknownDomainsWarning": {
       "title": "Ilki bu baglanyşygy barlaň",
       "cannotVerify": "Bu baglanyşyk tassyklanmadyk",

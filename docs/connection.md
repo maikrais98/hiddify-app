@@ -47,6 +47,25 @@ start the service natively, without Dart ([platforms.md](platforms.md)).
 5. A failure becomes `Disconnected(failure)`, an error dialog and `startedByUser = false`. A success
    is shown by the status stream, not by the return value.
 
+## System start on iOS
+
+The first successful connection from Luma installs the VPN configuration. The system VPN
+switch operates on the configuration selected in iOS. It does not open a Flutter page.
+After an upgrade, open Luma once to prepare the current selection.
+
+`watchSystemVpnSettings` in `ios_system_vpn.dart` prepares the committed active profile
+after core initialization, on settings changes and after a failed preparation when the
+foreground core returns. It resolves overrides and the chain as Connect does. It never
+grants consent or initiates a connection. With no active profile, no TUN, or missing
+chain consent, system start is unavailable.
+
+`SystemVpnSelection.changing` serializes changes with a write lock in the App Group.
+It atomically withdraws the selected ID before changing the profile or shared core settings.
+Import validation also uses the foreground core, even for an inactive subscription.
+Before publishing the ID again, `HiddifyCoreService.prepareSystemVpn` restores the
+active profile's options through the foreground settings RPC. A failed preparation
+leaves the ID unavailable. The extension's end of this contract is in [Platforms](platforms.md).
+
 ## Disconnect
 
 `_disconnect` bumps the epoch, shows `Disconnecting` at once, and calls

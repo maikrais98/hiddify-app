@@ -1032,14 +1032,6 @@
       "msg": "Bağlantı keyfiyyətinə təsir edə və gözlənilməz xətalara səbəb ola biləcək bəzi eksperimental funksiyaları aktiv etmisiniz. Bu parametrləri istədiyiniz vaxt Parametrlərdə dəyişə və ya sıfırlaya bilərsiniz.",
       "disable": "Bir daha göstərmə"
     },
-    "noActiveProfile": {
-      "title": "Profil seçin",
-      "msg": "Başlayaq. VPN serverinizin məlumatları ilə bağlantı profili əlavə edin.\n\nHələ serveriniz yoxdur? Problem deyil. Aşağıdakı bələdçi onu pulsuz necə qurmağı göstərir.",
-      "helpBtn": {
-        "label": "Necə olduğunu göstər",
-        "url": "https://hiddify.com/manager/"
-      }
-    },
     "unknownDomainsWarning": {
       "title": "Əvvəlcə bu keçidi yoxlayın",
       "cannotVerify": "Bu keçid təsdiqlənməyib",

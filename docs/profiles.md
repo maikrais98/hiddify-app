@@ -15,7 +15,7 @@ connected.
 | `lib/features/profile/data/profile_repository.dart` | `ProfileRepositoryImpl`: `upsertRemote`, `addLocal`, `offlineUpdate`, `validateConfig`, `generateConfig` |
 | `lib/features/profile/data/profile_parser.dart` | `ProfileParser`: download, headers, name, update interval, usage info, `profileOverride` |
 | `lib/features/profile/data/profile_data_source.dart` | `ProfileDao` (drift) |
-| `lib/features/profile/data/profile_path_resolver.dart` | `configs/<id>.json` and the temporary `configs/<id>.tmp.json` |
+| `lib/features/profile/data/profile_path_resolver.dart` | `configs/<id>.json` and per-operation input and staging files |
 | `lib/features/profile/data/subscription_identity.dart` | the User-Agent and `x-hwid` sent with a download |
 | `lib/features/profile/model/profile_entity.dart` | `ProfileEntity` (`remote`, `local`), `UserOverride`, `SubscriptionInfo` |
 | `lib/utils/link_parsers.dart` | `LinkParser`: which text is a subscription link |
@@ -25,6 +25,16 @@ connected.
 | `windows/runner/opened_files.cpp` | Windows: a file path given to `Hiddify.exe`, handed to the running copy |
 
 ## Adding
+
+On compact iOS, Home's plus button and Add in the VPN subscription picker both open
+`AddProfileOptions`. The statistics picker only changes the current view. The simple manual form
+checks the URL and clears a stale validation error when edited. Advanced mode also offers the
+configuration editor. On a narrow screen the protocol picker uses a single column and offers a
+way to clear an empty search. The wizard checks required fields and the port before advancing.
+
+`RemoveInactiveProfilesDialog` and the bulk update dialog keep their actions reachable while the
+title and list scroll. Match items by ID. Two names hidden by the URL filter can share a fallback
+label, so compute the numbered labels across the full list before laying out the rows.
 
 Every way in ends in `AddProfileNotifier.addClipboard(raw)`: the paste button, a file, a QR code,
 a deep link (`hiddify://import/…`, after a confirmation dialog that names the host), and the import
@@ -40,6 +50,11 @@ The server listens on the LAN address at a random port and a 6-digit secret path
 wrong tries, checks `Host`, and serves a page without script. `PhoneImportPanel` shows its QR code
 and the address to type; `receiverText` picks the TV texts (`fromPhone`) or the computer's
 (`fromDevice`). What arrives is only offered (`PhoneEntryDialog`), never imported by itself.
+
+On phones, `ShareProfileDialog` puts the QR code, Copy and Share first. Expand the options
+to inspect the text, save or send a file, send to another device when available, or change
+the sharing settings. For text over the clipboard limit, file actions appear immediately.
+The same compact layout handles encrypted profiles using only the existing encrypted input.
 
 The sender is the share dialog's "Send to another device" (`_SendToDevice` in
 `qr_code_dialog.dart`, `sendLinkToTv` in `send_to_tv.dart`): a phone scans the receiver's code, a
@@ -62,7 +77,7 @@ not send. Any browser on the network can also open the address and send through 
    profile is selected and updated) or **Add a copy** (a new profile with a new id). The answer is asked once
    per add (`AddProfileNotifier._askDuplicate`) and holds for the download again with the credentials the
    server asks for (`replaces`), so a copy stays a copy. The id is that profile's, or a new UUID.
-2. `ProfileParser.addRemote` or `updateRemote` downloads into `configs/<id>.tmp.json`:
+2. `ProfileParser.addRemote` or `updateRemote` downloads into `configs/<operation>.tmp.json`:
    the core's `FetchUrl` (a Chrome TLS fingerprint), which tries its ways in turn: while connected the
    connection first (`HiddifyCoreService.connectionRoute`, see [core-link.md](core-link.md)),
    then directly, then the fallbacks; at most `downloadAttempts` (2) rounds. Lines that are themselves subscription links are fetched too.
@@ -71,7 +86,8 @@ not send. Any browser on the network can also open the address and send through 
    `subscription-userinfo` (traffic and expiry), `profile-update-interval` (hours, 1–8760) and
    profile overrides (`fragment`, `keep-top`, `extra-security`, `block-quic`).
 4. `validateConfig`: sends the options with this profile's overrides (`changeOptions`), then asks
-   the core to `Parse` the temporary file. **The core writes `configs/<id>.json`.** A parse error
+   the core to `Parse` the temporary file. The core writes `configs/<id>.json` for a new profile
+   and `configs/<operation>.new.tmp.json` for an update. A parse error
    becomes `ProfileFailure.invalidConfig`, shown with what was received.
 5. `ProfileParser.withServerless` reads the stored config: when every outbound is `direct`, at least
    one is masked (`finalmask` or `tls_fragment`) and there is no endpoint, the profile gets the
@@ -80,7 +96,14 @@ not send. Any browser on the network can also open the address and send through 
    stored config can not be read (an encrypted one). The same runs after a local add and an offline edit.
 6. The database row is inserted (a new profile is made active; a name that is taken gets a number,
    `Name (2)`, `Name (3)`, …) or updated (`active` and `pinned`
-   are kept). The temporary file is deleted.
+   are kept). Each operation cleans up only its own temporary files.
+
+`ProfilePathResolver.updateFiles` generates a fresh UUID for each download or offline edit.
+Two updates of the same profile can finish validation before either commits. Each keeps its own
+input and converted config until `ProfileRepositoryImpl._replaceConfig` renames that config
+and saves the matching row. The iOS system VPN lock orders these commits through publication
+of the selected profile. Other platforms queue the replacements in the repository. If the row
+edit fails, the repository restores the previous file before the next replacement.
 
 ### From files
 
@@ -176,7 +199,7 @@ deletion dialog labels its confirmation button Delete.
 
 ## Subscription cabinet on iPhone
 
-The cabinet opens on the active remote profile or on a specific remote profile from the profile
+Both entry points use `SimpleSubscriptionPage`. It opens on the active profile or a specific one from the profile
 actions menu. It follows the stored profile by ID when it opens from the list. Viewing another
 profile's subscription keeps the VPN's current profile selected.
 
@@ -184,11 +207,28 @@ The Home subscription row opens `SimpleSubscriptionPage` through
 `showSubscriptionCabinet(simple: true)`. The read-only page accepts local and remote profiles.
 Its searchable list groups service labels and distinguishes keys by profile ID. Browsing
 only changes the ID held by the page. Dismissing it restores the original screen and VPN.
+The Home rows show the country and subscription name without secondary captions when
+connected. The closed statistics selector and the location sheet use just the service
+name. In both subscription lists, `cabinetStatsEntries` pairs it with the term at the
+trailing edge, stacking at large text sizes. Profile aliases stay in profile management.
+When a service name and term are both identical, the lists add numbers in ID order
+before search. The separate VPN chooser shows search from five profiles. A single check
+marks the pending choice, and only confirmation activates a different profile.
+
+`profileDisplayName` in `subscription_cabinet_data.dart` prefers a safe user alias.
+It rejects addresses and saved labels derived from subscription URL components, including
+legacy filenames and escaped query strings. Tiles, accessibility labels and update dialogs
+use display text. Filtering leaves the stored name, URL, credentials and profile ID intact.
+
 The expiry artwork follows the design. Server counts come from the selected profile's
 stored configuration when available. No placeholder quota, server count or expiry is invented.
+In `SimpleSubscriptionPage` the traffic amount and bar both describe the remaining allowance.
+Below 10% of the byte limit they turn red and show a text warning. Exactly 10% is green.
+An explicit unlimited allowance appears as unlimited. A missing balance is unknown and an
+expired plan is unavailable. None of these three states shows a percentage or a usage counter.
 
-The management cabinet opened through Settings and profile actions also offers refresh
-and provider actions. The close button returns to the opening screen.
+Settings and profile actions enable the expandable management section on the same page.
+It keeps refresh, device settings and provider links separate from the read-only statistics. The close button returns to the opening screen.
 
 The profile name, expiry, usage and last successful refresh come from the stored profile.
 `SubscriptionCabinetData` reads the saved `subscription-userinfo` to distinguish an explicit
@@ -206,8 +246,8 @@ link, embedded credentials, and URL parameters are excluded from cabinet actions
 cabinet's This Device row opens the existing settings for this app's identifier and subscription
 requests. Simple mode omits that row.
 
-The management cabinet switcher shows every remote service, including when a local configuration is active.
-It defaults to the requested ID, then the active remote ID or the first remote one. Browsing
+The shared switcher shows local keys and remote services.
+It defaults to the requested ID, then the active ID or the first one. Browsing
 does not activate a profile. Separate subscriptions retain their own update state, site,
 support, expiry and counters. Duplicate display labels receive stable numbers within the list.
 An external removal shows an explicit message until another service is chosen.
@@ -217,7 +257,13 @@ The first-run redirect in `RoutingConfigNotifier` carries the complete import li
 Intro as one encoded parameter and passes it to the same confirmation after onboarding.
 
 The compact Aurora profile sheet places sorting beside the title and subscription refresh below
-the list. Add Profile presents Clipboard, File, QR and Manual before Free and Help. The Manual
+the list. All entry points offer Clipboard, File, QR and Manual. An empty clipboard
+opens an editable field with the prompt inside. When there is no active profile, confirming the prompt opens Add Subscription.
+Cancel or dismissal leaves the user on Home. The mobile `ImportConfirmation` sheet shows
+the file names or link host and waits for explicit approval. Dismissal cancels the import.
+Download errors keep copy and close actions below the scrolling explanation. Profile
+sharing uses the filtered display name in the header and keeps advanced options collapsed.
+The Manual
 row describes both subscription links and proxy setup. `AddProfileManual` keeps the submit
 button outside the scrolling fields, shows a scroll indicator with large text, and explains
 how to correct an incomplete subscription link. After validation it scrolls to the first
@@ -226,7 +272,7 @@ invalid field once the error text has been laid out, including when the keyboard
 `ProfilesModal` keeps its list open under the mobile profile editor and delete confirmation.
 If the last profile is deleted, it offers Add profile in the empty list.
 
-The profile editor keeps the protocol search in view and shows protocols in a wrapping list at larger text sizes. Update progress and the duplicate, invalid and remove-inactive confirmations use the Aurora modal surface when available.
+The compact editor uses a searchable single-column protocol list. Proxy actions and JSON view switching keep search and validation available. Update progress and the duplicate, invalid and remove-inactive confirmations use the Aurora modal surface when available.
 
 ## Spectrum and Orbit on iOS
 

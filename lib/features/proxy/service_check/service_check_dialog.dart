@@ -1,8 +1,6 @@
 import 'package:gap/gap.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/features/proxy/data/proxy_data_providers.dart';
 import 'package:hiddify/features/proxy/service_check/service_check_view.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
@@ -26,8 +24,12 @@ class ServiceCheckDialog extends ConsumerWidget {
   final String name;
 
   static Future<void> show(BuildContext context, {required String tag, required String name}) =>
-      showBlizzardDialog<void>(
+      showBlizzardSheet<void>(
         context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        useSafeArea: true,
         builder: (_) => ServiceCheckDialog(tag: tag, name: name),
       );
 
@@ -39,34 +41,55 @@ class ServiceCheckDialog extends ConsumerWidget {
     final check = ref.watch(serviceCheckProvider(tag));
     final report = check.value;
     final running = check.isLoading || (report != null && !report.done);
-    return BlizzardAlertDialog(
-      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(strings.title),
-          const Gap(4),
-          Text(
-            [name, if (report != null && report.ip.isNotEmpty) strings.seenAs(ip: report.ip)].join(' · '),
-            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
-        ],
-      ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: ServiceCheckBody(check: check),
-      ),
-      actionsOverflowButtonSpacing: 4,
-      actions: [
-        const ServiceRequestButton(),
-        TextButton.icon(
-          onPressed: running ? null : () => ref.invalidate(serviceCheckProvider(tag)),
-          icon: const Icon(Icons.refresh_rounded, size: 18),
-          label: Text(strings.checkAgain),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(strings.title, style: theme.textTheme.headlineSmall)),
+                IconButton(
+                  tooltip: t.common.close,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      [name, if (report != null && report.ip.isNotEmpty) strings.seenAs(ip: report.ip)].join(' · '),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    const Gap(16),
+                    ServiceCheckBody(check: check, scrolls: false),
+                  ],
+                ),
+              ),
+            ),
+            const Gap(12),
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 8,
+              children: [
+                const ServiceRequestButton(),
+                FilledButton.tonalIcon(
+                  onPressed: running ? null : () => ref.invalidate(serviceCheckProvider(tag)),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text(strings.checkAgain),
+                ),
+              ],
+            ),
+          ],
         ),
-        TextButton(onPressed: context.pop, child: Text(t.common.close)),
-      ],
+      ),
     );
   }
 }

@@ -44,6 +44,11 @@ On compact iOS with Aurora, the app log uses the same page presentation as Setti
 
 ## Reports
 
+With Reduce Motion, the report uses a static step and destination instead of resizing animated
+children. If the provider scope closes while `TraceSessionNotifier` is writing its initial
+preferences, cancel that start and clear partial state. In recent logs, allow both the content
+and a wrapped row of actions to scroll at large text sizes.
+
 1. `CrashReportNotifier.checkOnStart` merges the app's crashes with the core's
    (`ListCrashReports`) and offers each one once.
 2. The report is built by the core's `ExportDiagnostics` (crash reports, logs, the sanitized config;

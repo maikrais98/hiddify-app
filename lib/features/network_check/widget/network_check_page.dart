@@ -57,11 +57,26 @@ class NetworkCheckPage extends HookConsumerWidget {
           child: ListView(
             padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 32),
             children: [
-              Text(nc.intro, style: Theme.of(context).textTheme.bodyMedium),
-              const Gap(12),
+              if (report == null) ...[
+                Card.filled(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.network_check_rounded, size: 36, color: Theme.of(context).colorScheme.primary),
+                        const Gap(14),
+                        Text(nc.intro, style: Theme.of(context).textTheme.bodyMedium),
+                      ],
+                    ),
+                  ),
+                ),
+                const Gap(16),
+              ],
               if (!disconnected) ...[_Notice(icon: Icons.vpn_lock_rounded, text: nc.disconnectFirst), const Gap(12)],
-              Align(
-                alignment: AlignmentDirectional.centerStart,
+              SizedBox(
+                width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: disconnected && !running ? start : null,
                   icon: running

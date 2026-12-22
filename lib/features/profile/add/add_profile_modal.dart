@@ -5,11 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
-import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
@@ -17,20 +18,19 @@ import 'package:hiddify/features/profile/add/phone_import/phone_import_notifier.
 import 'package:hiddify/features/profile/add/phone_import/phone_import_panel.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_server.dart';
 import 'package:hiddify/features/profile/add/profile_files.dart';
-import 'package:hiddify/features/profile/add/widgets/free_btns.dart';
 import 'package:hiddify/features/profile/add/widgets/widgets.dart';
 import 'package:hiddify/features/profile/config_editor/pages/manual_profile_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
-import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
+import 'package:hiddify/features/settings/widget/design_picker.dart';
 import 'package:hiddify/features/simple/interface_mode.dart';
+import 'package:hiddify/features/simple/simple_label.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AddProfileModal extends HookConsumerWidget {
   const AddProfileModal({super.key, this.url, this.files, this.paste = false});
-  // static const warpConsentGiven = "warp_consent_given";
   final String? url;
 
   /// Files the system opened with the app, which the user agreed to add.
@@ -44,7 +44,6 @@ class AddProfileModal extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isLoading = ref.watch(addProfileNotifierProvider).isLoading;
     final currentWidget = ref.watch(addProfilePageNotifierProvider);
-    ref.listen(freeSwitchNotifierProvider, (_, _) {});
     // On Android TV the sheet serves the page a phone sends a link to, while it is open; each
     // link waits for the user to import it here.
     if (ref.watch(isAndroidTvProvider).value ?? false) {
@@ -57,6 +56,9 @@ class AddProfileModal extends HookConsumerWidget {
     }
     ref.listen(addProfileNotifierProvider, (previous, next) {
       if (next case AsyncData(value: final _?)) {
+        if (previous?.isLoading == true && DesignPicker.supported(context)) {
+          ref.read(hapticServiceProvider.notifier).lightImpact();
+        }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (context.mounted && context.canPop()) context.pop();
         });
@@ -122,46 +124,33 @@ class AddProfileOptions extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // final isLoadingProfile = ref.watch(addProfileNotifierProvider).isLoading;
-    final freeSwitch = ref.watch(freeSwitchNotifierProvider);
     final isTv = ref.watch(isAndroidTvProvider).value ?? false;
-    final freeScroll = useScrollController();
-    if (BlizzardPresentation.isActive(context) && !isTv) {
+    if (DesignPicker.supported(context) && !isTv) {
+      final simple = simpleHomeEnabled(context, ref);
       final t = ref.watch(translationsProvider).requireValue;
-      Future<void> toggleFree() => ref.read(freeSwitchNotifierProvider.notifier).onChange(!freeSwitch);
       return LayoutBuilder(
-        builder: (context, constraints) => SizedBox(
-          height: math.min(constraints.maxHeight, BlizzardMetrics.addProfileMinHeight),
+        builder: (context, constraints) => ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: constraints.maxHeight * .94),
           child: ListView(
+            shrinkWrap: true,
             padding: const EdgeInsets.all(BlizzardSpacing.s16),
             children: [
               Row(
                 children: [
-                  Expanded(child: Text(t.pages.profiles.add, style: Theme.of(context).textTheme.titleLarge)),
-                  const BlizzardSheetCloseButton(),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: SimpleLabel(
+                        simple ? t.pages.home.addSubscription : t.pages.profiles.add,
+                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  if (BlizzardPresentation.isActive(context)) const BlizzardSheetCloseButton() else const CloseButton(),
                 ],
               ),
               const Gap(20),
               const FixBtns(height: BlizzardMetrics.rowMinHeight, asRows: true),
-              const Gap(32),
-              BlizzardSettingsPanel(
-                children: [
-                  ListTile(
-                    key: const ValueKey('free'),
-                    leading: const Icon(Icons.public_rounded),
-                    title: Text(t.pages.profiles.addFrom.freeProfiles),
-                    trailing: Icon(freeSwitch ? Icons.expand_less_rounded : Icons.expand_more_rounded),
-                    onTap: toggleFree,
-                  ),
-                  ListTile(
-                    key: const ValueKey('help'),
-                    leading: const Icon(Icons.help_outline_rounded),
-                    title: Text(t.common.help),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => ref.read(dialogNotifierProvider.notifier).showNoActiveProfile(),
-                  ),
-                ],
-              ),
-              if (freeSwitch) SizedBox(height: 320, child: FreeBtns(scrollController: freeScroll)),
             ],
           ),
         ),
@@ -170,10 +159,6 @@ class AddProfileOptions extends HookConsumerWidget {
     // a TV has no camera to scan with, so it has three buttons; a desktop scans its screen, and
     // has "Other device" too, which a TV does not need since it shows that panel itself
     final threeButtons = isTv;
-    // A TV screen in landscape has room for the buttons and one panel below them: with the phone
-    // panel too, the free list got no height at all. So the free list takes the phone panel's
-    // place while it is on; the sheet keeps serving the phone page meanwhile.
-    final showPhonePanel = isTv && !freeSwitch;
     final isDesktop = PlatformUtils.isDesktop;
     final gapCount = threeButtons
         ? AddProfileModalConst.fixBtnsGapCountTv
@@ -188,19 +173,12 @@ class AddProfileOptions extends HookConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final fixBtnsHeight = (constraints.maxWidth - AddProfileModalConst.fixBtnsGap * gapCount) / itemCount;
-        final phoneHeight = showPhonePanel ? PhoneImportPanel.heightOf(context) + AddProfileModalConst.fixBtnsGap : 0;
-        final fullHeight = fixBtnsHeight + phoneHeight + AddProfileModalConst.navBarHeight + 32;
-        final initial = !freeSwitch ? fullHeight : fullHeight + 180;
-        var min = !freeSwitch ? fullHeight : fullHeight + 100;
-        var max = !freeSwitch ? fullHeight / constraints.maxHeight : 0.85;
-        if (isDesktop) {
-          min = initial;
-          max = initial / constraints.maxHeight;
-        }
+        final phoneHeight = isTv ? PhoneImportPanel.heightOf(context) + AddProfileModalConst.fixBtnsGap : 0;
+        final fullHeight = fixBtnsHeight + phoneHeight + 32;
         final sizes = addProfileSheetSizes(
-          initial: initial,
-          min: min,
-          max: max,
+          initial: fullHeight,
+          min: fullHeight,
+          max: fullHeight / constraints.maxHeight,
           fullHeight: fullHeight,
           height: constraints.maxHeight,
         );
@@ -224,9 +202,8 @@ class AddProfileOptions extends HookConsumerWidget {
                 children: [
                   const Gap(AddProfileModalConst.fixBtnsGap),
                   FixBtns(height: fixBtnsHeight, canScan: !isTv),
-                  if (showPhonePanel) ...[const Gap(AddProfileModalConst.fixBtnsGap), const PhoneImportPanel()],
-                  if (freeSwitch) Expanded(child: FreeBtns(scrollController: scrollController)) else const Spacer(),
-                  const NavBar(),
+                  if (isTv) ...[const Gap(AddProfileModalConst.fixBtnsGap), const PhoneImportPanel()],
+                  const Spacer(),
                 ],
               ),
             ),
@@ -256,6 +233,7 @@ class AddProfileManual extends HookConsumerWidget {
     final theme = Theme.of(context);
     final t = ref.watch(translationsProvider).requireValue;
     final simple = simpleHomeEnabled(context, ref);
+    final mobile = DesignPicker.supported(context);
     final formKey = useMemoized(() => GlobalKey<FormState>());
     final formScroll = useScrollController();
     final nameTextController = useTextEditingController();
@@ -277,6 +255,7 @@ class AddProfileManual extends HookConsumerWidget {
     );
     return Form(
       key: formKey,
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -284,12 +263,29 @@ class AddProfileManual extends HookConsumerWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 12),
             child: Row(
               children: [
-                Expanded(child: Text(t.common.manually, style: theme.textTheme.titleLarge)),
-                IconButton(
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  icon: const Icon(Icons.close),
-                  onPressed: () => ref.read(addProfilePageNotifierProvider.notifier).goOptions(),
-                ).withBlizzardTooltip(),
+                if (mobile) ...[
+                  BlizzardGlass(
+                    active: BlizzardPresentation.isActive(context),
+                    radius: BlizzardRadii.pill,
+                    child: BackButton(onPressed: () => ref.read(addProfilePageNotifierProvider.notifier).goOptions()),
+                  ),
+                  const Gap(12),
+                ],
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: SimpleLabel(
+                      simple ? t.pages.configEditor.manual.subscriptionTitle : t.common.manually,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+                if (!mobile)
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                    icon: const Icon(Icons.close),
+                    onPressed: () => ref.read(addProfilePageNotifierProvider.notifier).goOptions(),
+                  ).withBlizzardTooltip(),
               ],
             ),
           ),
@@ -317,22 +313,24 @@ class AddProfileManual extends HookConsumerWidget {
                           },
                         ),
                       ),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(
-                          t.pages.configEditor.manual.subscriptionTitle,
-                          style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+                    if (!simple)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            t.pages.configEditor.manual.subscriptionTitle,
+                            style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+                          ),
                         ),
                       ),
-                    ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: CustomTextFormField(
                         maxLines: 1,
                         controller: nameTextController,
-                        validator: (value) => (value?.isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
+                        validator: (value) =>
+                            (value?.trim().isEmpty ?? true) ? t.pages.profileDetails.form.emptyName : null,
                         label: t.common.name,
                         hint: t.pages.profileDetails.form.nameHint,
                       ),
@@ -340,39 +338,75 @@ class AddProfileManual extends HookConsumerWidget {
                     const Gap(16),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: CustomTextFormField(
-                        maxLines: 1,
+                      child: TextFormField(
                         controller: urlTextController,
+                        keyboardType: TextInputType.url,
+                        textDirection: TextDirection.ltr,
+                        textInputAction: TextInputAction.done,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        enableIMEPersonalizedLearning: false,
+                        smartDashesType: SmartDashesType.disabled,
+                        smartQuotesType: SmartQuotesType.disabled,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          labelText: t.common.url,
+                          hintText: t.pages.profileDetails.form.urlHint,
+                          errorMaxLines: 5,
+                        ),
                         validator: (value) =>
-                            isUrl(value ?? '') ? null : t.pages.profileDetails.form.subscriptionUrlError,
-                        label: t.common.url,
-                        hint: t.pages.profileDetails.form.urlHint,
+                            isUrl(value?.trim() ?? '') ? null : t.pages.profileDetails.form.subscriptionUrlError,
                       ),
                     ),
-                    const Gap(12),
-                    SwitchListTile.adaptive(
-                      title: Text(
-                        t.pages.profileDetails.form.disableAutoUpdate,
-                        style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
+                    const Gap(16),
+                    if (mobile)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Material(
+                          color: theme.inputDecorationTheme.fillColor,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(BlizzardRadii.field),
+                            side: theme.inputDecorationTheme.enabledBorder?.borderSide ?? BorderSide.none,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTileTheme.merge(
+                            tileColor: Colors.transparent,
+                            child: SwitchListTile.adaptive(
+                              title: SimpleLabel(
+                                t.pages.profileDetails.form.disableAutoUpdate,
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                              value: isAutoUpdateDisable.value,
+                              onChanged: (value) => isAutoUpdateDisable.value = value,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SwitchListTile.adaptive(
+                        title: Text(
+                          t.pages.profileDetails.form.disableAutoUpdate,
+                          style: theme.textTheme.titleSmall!.copyWith(color: theme.colorScheme.onSurface),
+                        ),
+                        value: isAutoUpdateDisable.value,
+                        onChanged: (value) => isAutoUpdateDisable.value = value,
                       ),
-                      value: isAutoUpdateDisable.value,
-                      onChanged: (value) => isAutoUpdateDisable.value = value,
-                    ),
                     AnimatedSize(
                       alignment: Alignment.topCenter,
-                      duration: const Duration(milliseconds: 300),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 300),
                       curve: Curves.easeInOut,
                       child: !isAutoUpdateDisable.value
                           ? Column(
                               children: [
-                                const Divider(indent: 16, endIndent: 16),
-                                const Gap(12),
+                                const Gap(22),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 16),
                                   child: Row(
                                     children: [
                                       Expanded(
-                                        child: Text(
+                                        child: SimpleLabel(
                                           t.pages.profileDetails.form.autoUpdateInterval,
                                           style: theme.textTheme.titleSmall!.copyWith(
                                             color: theme.colorScheme.onSurface,
@@ -381,7 +415,7 @@ class AddProfileManual extends HookConsumerWidget {
                                       ),
                                       Text(
                                         _genSliderText(t, updateInterval.value.round()),
-                                        style: theme.textTheme.labelSmall!.copyWith(
+                                        style: theme.textTheme.bodyMedium!.copyWith(
                                           color: theme.colorScheme.onSurfaceVariant,
                                         ),
                                       ),
@@ -416,6 +450,9 @@ class AddProfileManual extends HookConsumerWidget {
               children: [
                 Expanded(
                   child: FilledButton(
+                    style: mobile
+                        ? FilledButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder())
+                        : null,
                     child: Text(t.common.add),
                     onPressed: () async {
                       final errors = formKey.currentState!.validateGranularly();

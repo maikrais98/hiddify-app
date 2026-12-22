@@ -12,8 +12,8 @@ class ProfileLoading extends ConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final theme = Theme.of(context);
     final retry = ref.watch(addProfileRetryProvider);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 64, vertical: 64),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

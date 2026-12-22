@@ -5,6 +5,7 @@ import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart'
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet_traffic.dart';
 import 'package:hiddify/features/profile/data/profile_parser.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
+import 'package:hiddify/features/profile/widget/profile_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'subscription_cabinet_fixture.dart';
@@ -54,6 +55,28 @@ void main() {
     expect(state.statusAt(expires), SubscriptionCabinetStatus.expired);
   });
 
+  test('the profile card distinguishes long finite, explicit no-expiry and unknown terms', () async {
+    final t = await AppLocale.en.build();
+    final theme = ThemeData();
+    final info = profile.subInfo!;
+    final finite = profile.copyWith(
+      subInfo: info.copyWith(expire: DateTime.now().add(const Duration(days: 400))),
+      populatedHeaders: const {},
+    );
+    expect(
+      ProfileSubscriptionInfo(finite).remainingText(t, theme).$1,
+      t.components.subscriptionInfo.remainingDuration(days: 400),
+    );
+
+    final noExpiry = info.copyWith(
+      expire: DateTime.fromMillisecondsSinceEpoch(ProfileParser.infiniteTimeThreshold * 1000),
+    );
+    final explicit = profile.copyWith(subInfo: noExpiry, populatedHeaders: {'subscription-userinfo': 'expire=0'});
+    final unknown = profile.copyWith(subInfo: noExpiry, populatedHeaders: const {});
+    expect(ProfileSubscriptionInfo(explicit).remainingText(t, theme).$1, t.pages.profiles.cabinet.noExpiry);
+    expect(ProfileSubscriptionInfo(unknown).remainingText(t, theme).$1, t.common.unknown);
+  });
+
   test('cabinet traffic uses localized numbers and binary units separated by a space', () async {
     final ru = await AppLocale.ru.build();
     final en = await AppLocale.en.build();
@@ -97,9 +120,33 @@ void main() {
     expect(cabinetProviderDestination(profile.supportUrl, subscriptionUrl: profile.url)?.host, 'support.example.com');
   });
 
+  const selector = ValueKey('simple_subscription_picker');
+  const balance = ValueKey('simple_subscription_traffic_amount');
+
+  Future<void> showManagement(WidgetTester tester, String label) async {
+    final scrolling = find.descendant(
+      of: find.byKey(const ValueKey('simple_subscription_scroll')),
+      matching: find.byType(Scrollable),
+    );
+    final row = find.widgetWithText(ListTile, label);
+    await tester.scrollUntilVisible(row, 220, scrollable: scrolling.first);
+    await Scrollable.ensureVisible(tester.element(row), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(row.hitTestable());
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> choose(WidgetTester tester, String id) async {
+    await tester.ensureVisible(find.byKey(selector));
+    await tester.tap(find.byKey(selector));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('simple_subscription_key_$id')));
+    await tester.pumpAndSettle();
+  }
+
   for (final design in LumaDesign.values) {
-    testWidgets('the cabinet is scrollable at large type in ${design.name}', (tester) async {
-      final fixtureProfile = profile.copyWith(name: 'Очень длинное пользовательское название подписки для поездок');
+    testWidgets('management remains reachable with large type in ${design.name}', (tester) async {
+      final fixtureProfile = profile.copyWith(name: 'A long subscription name for trips and remote work');
       final mounted = await mountSubscriptionCabinet(
         tester,
         active: fixtureProfile,
@@ -111,10 +158,15 @@ void main() {
       );
       final t = mounted.t.pages.profiles.cabinet;
       expect(find.text(fixtureProfile.name), findsOneWidget);
-      expect(find.text(t.trafficLeft), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      expect(find.text(cabinetFixturePrivateToken), findsNothing);
-      expect(find.text('подписка'), findsOneWidget);
+      final scrolling = find.descendant(
+        of: find.byKey(const ValueKey('simple_subscription_scroll')),
+        matching: find.byType(Scrollable),
+      );
+      final trafficLabel = find.text(t.trafficLeft);
+      await tester.scrollUntilVisible(trafficLabel, 180, scrollable: scrolling.first);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(scrolling.first).contains(tester.getCenter(trafficLabel)), isTrue);
+      await showManagement(tester, t.management);
       await tester.ensureVisible(find.text(t.update));
       await tester.pumpAndSettle();
       expect(find.text(t.update).hitTestable(), findsOneWidget);
@@ -122,75 +174,62 @@ void main() {
     });
   }
 
-  testWidgets('refresh uses the manual updater and the saved values replace the old snapshot', (tester) async {
-    final mounted = await mountSubscriptionCabinet(tester, active: profile);
-    final t = mounted.t.pages.profiles.cabinet;
-    final original = find.text(t.trafficUsed(used: formatCabinetTraffic(profile.subInfo!.consumption, mounted.t)));
-    expect(original, findsOneWidget);
-    final balance = tester.widget<Text>(find.text('87,6 ГиБ'));
-    final unit = (balance.textSpan! as TextSpan).children!.single as TextSpan;
-    expect(unit.style!.fontSize, lessThan(balance.style!.fontSize!));
+  for (final fail in [false, true]) {
+    testWidgets('refresh reports its result in the cabinet with failure=$fail', (tester) async {
+      final mounted = await mountSubscriptionCabinet(tester, active: profile);
+      final t = mounted.t.pages.profiles.cabinet;
+      final original = formatCabinetTraffic(profile.subInfo!.remainingBW, mounted.t);
+      expect(find.text(original), findsOneWidget);
+      expect(find.text(t.update).hitTestable(), findsNothing);
+      await showManagement(tester, t.management);
+      final button = find.text(t.update);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pump();
+      expect(find.text(t.updating), findsOneWidget);
+      expect(mounted.updater.attempted?.id, profile.id);
+      expect(mounted.updater.reportedGlobally, isFalse);
 
-    final button = find.text(t.update);
-    await tester.ensureVisible(button);
-    await tester.pumpAndSettle();
-    await tester.tap(button);
-    await tester.pump();
-    expect(find.text(t.updating), findsOneWidget);
-    expect(original, findsOneWidget);
-    expect(mounted.updater.attempted?.id, profile.id);
-    expect(mounted.updater.reportedGlobally, isFalse);
+      final next = profile.copyWith(
+        lastUpdate: DateTime.now(),
+        subInfo: profile.subInfo!.copyWith(download: 20 * cabinetFixtureGiB),
+      );
+      if (fail) {
+        mounted.updater.finish();
+      } else {
+        mounted.updater.finish(saved: next);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text(fail ? t.refreshFailedTitle : t.updated), findsOneWidget);
+      if (fail) expect(find.text(t.updateFailed), findsOneWidget);
+      await tester.ensureVisible(find.byKey(balance));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(balance)).data,
+        fail ? original : formatCabinetTraffic(next.subInfo!.remainingBW, mounted.t),
+      );
+      expect(find.textContaining(cabinetFixturePrivateToken), findsNothing);
+    });
+  }
 
-    final next = profile.copyWith(
-      lastUpdate: DateTime.now(),
-      subInfo: profile.subInfo!.copyWith(download: 20 * cabinetFixtureGiB),
-    );
-    mounted.updater.finish(saved: next);
-    await tester.pumpAndSettle();
-    expect(original, findsNothing);
-    expect(find.text(t.trafficUsed(used: formatCabinetTraffic(next.subInfo!.consumption, mounted.t))), findsOneWidget);
-    expect(find.text(t.updated), findsOneWidget);
-  });
-
-  testWidgets('a failed refresh preserves the saved details and hides raw errors', (tester) async {
-    final mounted = await mountSubscriptionCabinet(tester, active: profile);
-    final t = mounted.t.pages.profiles.cabinet;
-    final original = find.text(t.trafficUsed(used: formatCabinetTraffic(profile.subInfo!.consumption, mounted.t)));
-    final button = find.text(t.update);
-    await tester.ensureVisible(button);
-    await tester.pumpAndSettle();
-    await tester.tap(button);
-    await tester.pump();
-    mounted.updater.finish();
-    await tester.pumpAndSettle();
-
-    expect(find.text(t.refreshFailedTitle), findsOneWidget);
-    expect(find.text(t.updateFailed), findsOneWidget);
-    expect(original, findsOneWidget);
-    expect(find.textContaining(cabinetFixturePrivateToken), findsNothing);
-  });
-
-  testWidgets('a selected profile stays separate from the active one and is never replaced by it', (tester) async {
-    final selected = cabinetFixtureProfile(id: 'another-subscription', active: false, name: 'Поездки');
+  testWidgets('the viewed profile stays separate from the active one', (tester) async {
+    final selected = cabinetFixtureProfile(id: 'another-subscription', active: false, name: 'Travelling');
     final mounted = await mountSubscriptionCabinet(tester, active: profile, selected: selected);
     final t = mounted.t.pages.profiles.cabinet;
-    expect(find.byKey(ValueKey('cabinet_service_${selected.id}')), findsOneWidget);
     expect(find.byKey(ValueKey(selected.id)), findsOneWidget);
     expect(find.byKey(ValueKey(profile.id)), findsNothing);
-    expect(find.text(t.devicesUnavailable), findsNothing);
-    expect(find.text(t.deviceSettings), findsOneWidget);
 
     mounted.profiles.show([profile]);
     await tester.pumpAndSettle();
     expect(find.text(t.removed), findsOneWidget);
-    expect(find.byKey(ValueKey(profile.id)), findsNothing);
     expect(find.text(selected.name), findsNothing);
-    await tester.tap(find.byKey(ValueKey('cabinet_service_${profile.id}')));
-    await tester.pumpAndSettle();
+    await choose(tester, profile.id);
     expect(find.byKey(ValueKey(profile.id)), findsOneWidget);
+    expect(mounted.profiles.requestedActivations, isEmpty);
   });
 
-  testWidgets('missing metadata and invalid destinations are omitted from the cabinet', (tester) async {
+  testWidgets('a missing link removes refresh and provider actions', (tester) async {
     final mounted = await mountSubscriptionCabinet(
       tester,
       active: profile.copyWith(
@@ -201,31 +240,27 @@ void main() {
       ),
     );
     final t = mounted.t.pages.profiles.cabinet;
-    expect(find.text(t.trafficLeft), findsNothing);
+    expect(find.text(t.stats.noData), findsWidgets);
+    await showManagement(tester, t.management);
     expect(find.text(t.providerSite), findsNothing);
     expect(find.text(mounted.t.components.subscriptionInfo.support), findsNothing);
     expect(find.text(t.update), findsNothing);
-    expect(find.text(t.devices), findsNothing);
     expect(tester.widget<ListTile>(find.widgetWithText(ListTile, t.deviceSettings)).onTap, isNotNull);
-    expect(find.text(t.active), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
-  testWidgets('expiry and exhaustion notices follow the viewed service', (tester) async {
+  testWidgets('expiry and exhaustion follow the viewed service', (tester) async {
     final expired = profile.copyWith(subInfo: profile.subInfo!.copyWith(expire: DateTime(2020)));
-    final exhausted = cabinetFixtureProfile(id: 'exhausted-subscription', active: false, name: 'Поездки');
+    final exhausted = cabinetFixtureProfile(id: 'exhausted-subscription', active: false, name: 'Travelling');
     final fullQuota = exhausted.copyWith(subInfo: exhausted.subInfo!.copyWith(download: exhausted.subInfo!.total));
     final mounted = await mountSubscriptionCabinet(tester, active: expired, availableProfiles: [expired, fullQuota]);
     final t = mounted.t.pages.profiles.cabinet;
 
-    expect(find.text(t.expiredNotice), findsOneWidget);
-    expect(find.text(t.exhaustedNotice), findsNothing);
-    await tester.tap(find.byKey(ValueKey('cabinet_service_${fullQuota.id}')));
-    await tester.pumpAndSettle();
-
-    expect(find.text(t.expiredNotice), findsNothing);
-    expect(find.text(t.exhaustedNotice), findsOneWidget);
-    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 1);
+    expect(find.text(t.stats.trafficInactive), findsOneWidget);
+    expect(find.text(t.exhausted), findsNothing);
+    await choose(tester, fullQuota.id);
+    expect(find.text(t.exhausted), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0);
     expect(mounted.profiles.requestedActivations, isEmpty);
   });
 
@@ -241,7 +276,7 @@ void main() {
     expect(find.text(t.pages.profiles.cabinet.title).hitTestable(), findsOneWidget);
   });
 
-  testWidgets('initial load error offers a retry and restores the cabinet after it succeeds', (tester) async {
+  testWidgets('initial load error offers a retry and restores the cabinet', (tester) async {
     final mounted = await mountSubscriptionCabinet(tester, active: profile);
     final t = mounted.t.pages.profiles.cabinet;
     mounted.profiles.showLoading();
@@ -252,8 +287,6 @@ void main() {
     mounted.profiles.showLoadError();
     await tester.pumpAndSettle();
     expect(find.text(t.loadFailed), findsOneWidget);
-    expect(find.text(t.heading), findsNothing);
-
     await tester.tap(find.text(t.retry));
     await tester.pumpAndSettle();
     expect(find.text(t.heading), findsOneWidget);

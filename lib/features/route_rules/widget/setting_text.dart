@@ -1,5 +1,6 @@
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,12 +29,13 @@ class SettingText extends ConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     return ListTile(
       title: Text(title),
+      trailing: BlizzardPresentation.isActive(context) ? const Icon(Icons.chevron_right_rounded) : null,
       subtitle: Text(value.isEmpty ? hint ?? t.common.empty : value),
       onTap: () async {
         final result = await ref
             .read(dialogNotifierProvider.notifier)
             .showSettingText(lable: title, value: value, defaultValue: defaultValue, validator: validator);
-        if (result is String) setValue(result);
+        if (context.mounted && result is String) setValue(result);
       },
     );
   }

@@ -40,12 +40,19 @@ hiddify-sing-box.
 ## Simple location list
 
 On compact iOS, `simple_choices.dart` searches the active profile’s locations by name,
-city or country. Favorites are local to the profile. Offline browsing reads the saved list
+city or country. When the country is known it is the main label, with a distinct city
+or server label below it. Unknown countries leave the original location label in place.
+Favorites are local to the profile. Offline browsing reads the saved list
 and cannot issue a server switch. `SimpleLatency` shows the last URL test, with three bars
 below 300 ms, two below 800 ms and one thereafter. The delay changes from green to orange
 at 800 ms and red at 1500 ms. An unmeasured delay and a timeout are separate states.
 
 ## Actions
+
+`KeepTopAction` resolves the notifier before the menu goes away. Its callback must not read a
+disposed widget ref. In the manual selection dialog the filters, summary at large text sizes
+and rows scroll above the confirmation button. The flag and sort submenus each need their own `BlizzardPopupMenuSurface` to keep the parent text from showing through. The connection health sheet and server details
+format measured latency with the same localized delay string as Home.
 
 - **Select:** `ProxiesOverviewNotifier.changeProxy(group, outbound)` → `SelectOutbound`. It returns
   whether the core accepted the request and patches the latest visible list if it still shows
@@ -124,9 +131,12 @@ also use the English name or the ISO country code.
 ## Spectrum and Orbit on iOS
 
 The server list in Spectrum and Orbit highlights the selected item of the displayed group.
+On compact iOS the server menu closes before presenting the sort or flag picker. The current
+value is checked. Dismissing either picker keeps the existing preference.
 Home uses the final outbound from `ActiveProxyCardData` for exit metadata. Orbit draws a
 schematic arc from a manually chosen city (Moscow by default) to a fresh reported exit
-city. Missing, stale or ambiguous city data without usable coordinates leaves the destination
+city. The arc labels use the origin and exit country codes when available. The origin is
+illustrative and has no effect on server selection. Missing, stale or ambiguous city data without usable coordinates leaves the destination
 unmarked. No GPS, external geocoder or new requests are used. The offline land mask and
 1,248 city entries in `assets/orbit/` derive from Natural Earth 1:50m public domain
 [land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_land.geojson)

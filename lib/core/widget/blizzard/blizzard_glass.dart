@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -47,7 +48,7 @@ class BlizzardGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final opaque = BlizzardEnvironment.opaqueOf(context);
     final design = BlizzardEligibility.designOf(context);
-    if (active && design != LumaDesign.aurora) {
+    if (active && design != LumaDesign.aurora && (opaque || contentSurface)) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: ColoredBox(color: opaque ? design.control : design.panel, child: child),
@@ -63,7 +64,8 @@ class BlizzardGlass extends StatelessWidget {
       );
     }
     final onPopup = !BlizzardSheetScope.platformViewsAllowed(context);
-    final native = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && !onPopup;
+    // A preview can use iOS layout on a non-iOS host without UIKit.
+    final native = !kIsWeb && Platform.isIOS && !onPopup;
     final nativeGlass = native && active && !opaque;
     final content = Stack(
       fit: StackFit.passthrough,

@@ -2,6 +2,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +20,7 @@ class RemoveInactiveProfilesDialog extends HookConsumerWidget {
     final strings = t.pages.profiles.removeInactive;
     final theme = Theme.of(context);
     final localizations = MaterialLocalizations.of(context);
+    final names = profileDisplayNames(inactive.map((item) => item.profile), fallback: t.common.profile);
     final checked = useState({for (final item in inactive) item.profile.id});
 
     String reason(InactiveProfile item) => switch (item) {
@@ -34,30 +36,35 @@ class RemoveInactiveProfilesDialog extends HookConsumerWidget {
     };
 
     return BlizzardAlertDialog(
-      icon: const Icon(Icons.delete_sweep_rounded),
+      icon: Icon(Icons.delete_sweep_rounded, color: theme.colorScheme.error),
       title: Text(strings.title),
-      content: ConstrainedBox(
-        constraints: AlertDialogConst.boxConstraints,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      scrollable: true,
+      content: SizedBox(
+        width: AlertDialogConst.maxWidth,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(strings.hint, style: theme.textTheme.bodyMedium),
             const SizedBox(height: 8),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
+            Material(
+              color: theme.colorScheme.surfaceContainer,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
                 children: [
-                  for (final item in inactive)
+                  for (final (index, item) in inactive.indexed) ...[
+                    if (index != 0) const Divider(height: 1, indent: 14, endIndent: 14),
                     CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                       value: checked.value.contains(item.profile.id),
                       onChanged: (value) => checked.value = value ?? false
                           ? {...checked.value, item.profile.id}
                           : ({...checked.value}..remove(item.profile.id)),
-                      title: Text(item.profile.name),
+                      title: Text(names[item.profile.id]!),
                       subtitle: Text(reason(item), style: TextStyle(color: theme.colorScheme.error)),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -67,6 +74,10 @@ class RemoveInactiveProfilesDialog extends HookConsumerWidget {
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t.common.cancel)),
         FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: theme.colorScheme.error,
+            foregroundColor: theme.colorScheme.onError,
+          ),
           onPressed: checked.value.isEmpty ? null : () => Navigator.of(context).pop(checked.value.toList()),
           child: Text(strings.remove(count: checked.value.length)),
         ),

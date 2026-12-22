@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
@@ -10,6 +11,7 @@ import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
 import 'package:hiddify/features/profile/config_editor/model/field_docs.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What every field of one item's form shares: the item's protocol, the docs, the tags a detour can name, and
@@ -31,7 +33,14 @@ class FormScope {
   final VoidCallback onChanged;
   final Translations t;
 
-  String label(List<PathSegment> path) => docs.label(type, path);
+  String label(List<PathSegment> path) => switch (pathKey(path)) {
+    'tag' => t.common.name,
+    'server' => t.pages.configEditor.wizard.basicsTitle,
+    'server_port' => t.dialogs.qrCode.port,
+    'username' => t.dialogs.qrCode.username,
+    'password' => t.dialogs.qrCode.password,
+    _ => docs.label(type, path),
+  };
   String? description(List<PathSegment> path) => docs.description(type, path);
   bool isRequired(List<PathSegment> path) => docs.isRequired(type, path);
 }
@@ -440,7 +449,7 @@ class ScalarInput extends HookWidget {
 
   String? _validate(String text) {
     final s = t.pages.configEditor;
-    if (text.isEmpty) return isRequired ? s.required : null;
+    if (text.trim().isEmpty) return isRequired ? s.required : null;
     if (_integer || _number) {
       final number = _integer ? int.tryParse(text) : num.tryParse(text);
       if (number == null) return s.invalidNumber;
@@ -476,20 +485,16 @@ class ScalarInput extends HookWidget {
       if (_parse(controller.text) != value && controller.text != text) controller.text = text;
       return null;
     }, [value]);
-    // an empty required field is marked once the user has been in it, not on a fresh form
-    final touched = useState(value != null);
-    final error = useListenableSelector(controller, () {
-      final error = _validate(controller.text);
-      return controller.text.isEmpty && !touched.value ? null : error;
-    });
     final long = node.kind == SchemaKind.string && node.pattern == null;
     final hint = node.examples.isNotEmpty
         ? '${node.examples.first}'
         : _isDuration(node)
         ? t.pages.configEditor.durationHint
         : null;
-    return TextField(
+    return TextFormField(
       controller: controller,
+      validator: (text) => _validate(text ?? ''),
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       minLines: 1,
       maxLines: long ? 4 : 1,
       keyboardType: _integer || _number ? TextInputType.number : TextInputType.text,
@@ -497,7 +502,6 @@ class ScalarInput extends HookWidget {
       decoration: _inputDecoration(
         context,
         hint: hint,
-        error: error,
         suffix: suggestions.isEmpty
             ? null
             : SuggestionsButton(
@@ -509,7 +513,6 @@ class ScalarInput extends HookWidget {
               ),
       ),
       onChanged: (text) {
-        touched.value = true;
         final parsed = _parse(text);
         // a number that does not parse yet stays in the field, and the value keeps its last good one
         if (text.isNotEmpty && parsed == null) return;
@@ -535,7 +538,7 @@ class SuggestionsButton extends StatelessWidget {
 }
 
 /// The values of an enum as chips, or a menu when there are many. No chip picked is the default.
-class EnumInput extends StatelessWidget {
+class EnumInput extends ConsumerWidget {
   const EnumInput({super.key, required this.values, required this.value, required this.onChanged, required this.t});
 
   final List<Object?> values;
@@ -544,10 +547,16 @@ class EnumInput extends StatelessWidget {
   final Translations t;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = t.pages.configEditor;
     String display(Object? v) => v == null || v == '' ? s.defaultValue : '$v';
     final options = [null, ...values.where((v) => v != '')];
+    Future<void> select(Object? next) async {
+      if ((value == '' ? null : value) == next) return;
+      onChanged(next);
+      await ref.read(hapticServiceProvider.notifier).selectionClick();
+    }
+
     if (options.length <= 7) {
       return Wrap(
         spacing: 8,
@@ -557,7 +566,7 @@ class EnumInput extends StatelessWidget {
             ChoiceChip(
               label: Text(display(option)),
               selected: option == null ? (value == null || value == '') : value == option,
-              onSelected: (_) => onChanged(option),
+              onSelected: (_) => select(option),
             ),
         ],
       );
@@ -567,7 +576,7 @@ class EnumInput extends StatelessWidget {
       isExpanded: true,
       decoration: _inputDecoration(context),
       items: [for (final option in options) DropdownMenuItem(value: option, child: Text(display(option)))],
-      onChanged: onChanged,
+      onChanged: select,
     );
   }
 }
@@ -818,7 +827,11 @@ class SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = Padding(padding: padding, child: child);
-    if (BlizzardPresentation.isActive(context)) return BlizzardSurface(child: content);
+    if (BlizzardPresentation.isActive(context)) {
+      return BlizzardSurface(
+        child: Material(type: MaterialType.transparency, child: content),
+      );
+    }
     final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1172,7 +1185,7 @@ class VariantSection extends StatelessWidget {
 
 /// The kind chips and the fields of a discriminated object [value]; [onReplace] swaps the object for another
 /// kind, keeping the settings the new kind has too.
-class VariantBody extends StatelessWidget {
+class VariantBody extends ConsumerWidget {
   const VariantBody({
     super.key,
     required this.scope,
@@ -1197,7 +1210,7 @@ class VariantBody extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>?> onReplace;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final variants = node.variants;
     final current = value?['type'] as String?;
     final variant = current == null ? null : variants[current];
@@ -1214,12 +1227,20 @@ class VariantBody extends StatelessWidget {
             runSpacing: 4,
             children: [
               if (noneLabel != null)
-                ChoiceChip(label: Text(noneLabel!), selected: current == null, onSelected: (_) => onReplace(null)),
+                ChoiceChip(
+                  label: Text(noneLabel!),
+                  selected: current == null,
+                  onSelected: (_) async {
+                    if (current == null) return;
+                    onReplace(null);
+                    await ref.read(hapticServiceProvider.notifier).selectionClick();
+                  },
+                ),
               for (final type in variants.keys)
                 ChoiceChip(
                   label: Text(display(type)),
                   selected: current == type,
-                  onSelected: (_) {
+                  onSelected: (_) async {
                     if (current == type) return;
                     final next = variants[type]!;
                     onReplace({
@@ -1228,6 +1249,7 @@ class VariantBody extends StatelessWidget {
                       for (final MapEntry(:key, :value) in (value ?? const {}).entries)
                         if (key != 'type' && next.properties.containsKey(key)) key: value,
                     });
+                    await ref.read(hapticServiceProvider.notifier).selectionClick();
                   },
                 ),
             ],

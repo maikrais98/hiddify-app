@@ -68,8 +68,10 @@ void main() {
     Widget dialog, {
     HiddifyCoreService? core,
     Map<String, Object> prefs = const {},
+    Size size = const Size(900, 2400),
+    double scale = 1,
   }) async {
-    tester.view.physicalSize = const Size(900, 2400);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues(prefs);
@@ -84,10 +86,69 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(home: Scaffold(body: dialog)),
+        child: MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale)),
+            child: Scaffold(body: dialog),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final (width, scale) in [(390.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('compact share uses the same payload for copy and system share at $width', (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const sharing = MethodChannel('dev.fluttercommunity.plus/share');
+      final copied = <String>[];
+      final sent = <String>[];
+      final impacts = <String>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') impacts.add(call.arguments as String);
+        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+      messenger.setMockMethodCallHandler(sharing, (call) async {
+        expect(call.method, 'share');
+        sent.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        messenger.setMockMethodCallHandler(sharing, null);
+      });
+      await pump(
+        tester,
+        ShareProfileDialog(name: 'My private profile', loadConfig: () async => config),
+        prefs: {'haptic_feedback': width == 390},
+        size: Size(width, width == 390 ? 844 : 568),
+        scale: scale,
+      );
+      expect(find.bySemanticsLabel(mode.viewQr), findsOneWidget);
+      expect(find.text(mode.saveDevice), findsNothing);
+      expect(find.text('letters:$sealed'), findsNothing);
+      Future<void> tapVisible(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tapVisible(find.text(t.pages.profiles.share.copy));
+      expect(copied, ['letters:$sealed']);
+      expect(impacts, width == 390 ? ['HapticFeedbackType.lightImpact'] : isEmpty);
+      await tapVisible(find.text(t.common.share));
+      expect(sent, copied);
+      await tapVisible(find.text(t.pages.settings.advanced.title));
+      expect(find.text(mode.saveDevice), findsOneWidget);
+      expect(find.text('letters:$sealed'), findsOneWidget);
+      await tapVisible(find.text(t.pages.settings.advanced.title));
+      expect(find.text(mode.saveDevice), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   }
 
   testWidgets('the lock and disguise steps show at once; letters is the default, normal is the text as it is', (

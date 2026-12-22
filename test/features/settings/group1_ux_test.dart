@@ -15,7 +15,6 @@ import 'package:hiddify/core/router/dialog/widgets/setting_input_dialog.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
-import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/route_rules/notifier/rule_notifier.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
@@ -36,6 +35,16 @@ Finder _dnsLabel(String label) => find.byWidgetPredicate(
 
 Finder _dnsRow(String label) => find.ancestor(of: _dnsLabel(label), matching: find.byType(ListTile));
 
+Future<void> _reveal(WidgetTester tester, Finder target, {required Finder scrollable}) async {
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 150, scrollable: scrollable);
+  } else {
+    await tester.ensureVisible(target);
+  }
+  await tester.pumpAndSettle();
+  expect(target.hitTestable(), findsOneWidget);
+}
+
 void main() {
   late Translations t;
   setUpAll(() async => t = await AppLocale.ru.build());
@@ -46,14 +55,12 @@ void main() {
       for (final title in [
         dns.remoteDns,
         dns.remoteDnsDomainStrategy,
-        dns.enableFakeDns,
         dns.directDns,
         dns.directDnsDomainStrategy,
+        dns.enableFakeDns,
       ]) {
         final label = _dnsLabel(title);
-        await tester.ensureVisible(label);
-        await tester.pumpAndSettle();
-        expect(label.hitTestable(), findsOneWidget);
+        await _reveal(tester, label, scrollable: find.byType(Scrollable));
         final words = find.descendant(of: label, matching: find.byType(Text));
         expect(tester.widgetList<Text>(words).map((text) => text.data).join(' '), title);
         for (final text in tester.widgetList<Text>(words)) {
@@ -97,15 +104,13 @@ void main() {
       final rows = [
         dns.remoteDns,
         dns.remoteDnsDomainStrategy,
-        dns.enableFakeDns,
         dns.directDns,
         dns.directDnsDomainStrategy,
+        dns.enableFakeDns,
       ].map(_dnsRow).toList();
       double lastTop = 0;
       for (final row in rows) {
-        await tester.ensureVisible(row);
-        await tester.pumpAndSettle();
-        expect(row.hitTestable(), findsOneWidget);
+        await _reveal(tester, row, scrollable: find.byType(Scrollable));
         // Inspect content coordinates, including the list's current scroll position.
         final scroll = tester.state<ScrollableState>(find.byType(Scrollable)).position;
         final top = tester.getTopLeft(row).dy + scroll.pixels;
@@ -146,7 +151,7 @@ void main() {
       await tester.tapAt(visibleSuggestion.center);
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field).controller!.text, preset);
-      expect(tester.widget<TextField>(field).controller!.selection.baseOffset, 0);
+      expect(tester.widget<TextField>(field).controller!.selection.baseOffset, preset.length);
 
       const secondPreset = 'https://1.1.1.1/dns-query';
       final secondSuggestion = find.widgetWithText(ListTile, secondPreset);
@@ -198,9 +203,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('tcp://8.8.8.8'), findsOneWidget);
 
-      await tester.scrollUntilVisible(rows[3], 100);
-      await tester.pumpAndSettle();
-      await tester.tap(rows[3]);
+      final directRow = _dnsRow(dns.directDns);
+      await _reveal(tester, directRow, scrollable: find.byType(Scrollable));
+      await tester.tap(directRow);
       await tester.pumpAndSettle();
       await tester.enterText(field, '223.5.5.5');
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -264,9 +269,13 @@ void main() {
         return null;
       });
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-      final copy = find.widgetWithText(TextButton, t.pages.settings.routing.routeRule.copyAll);
-      final close = find.widgetWithText(TextButton, t.common.close);
-      final title = find.descendant(of: find.byType(BlizzardDialog), matching: find.text(RuleEnum.ipCidr.present(t)));
+      final sheet = find.byType(BottomSheet);
+      final copy = find.descendant(
+        of: sheet,
+        matching: find.widgetWithText(TextButton, t.pages.settings.routing.routeRule.copyAll),
+      );
+      final close = find.descendant(of: sheet, matching: find.byIcon(Icons.close_rounded));
+      final title = find.descendant(of: sheet, matching: find.text(RuleEnum.ipCidr.present(t)));
       final copyLabel = find.descendant(of: copy, matching: find.byType(Text));
       expect(copy.hitTestable(), findsOneWidget);
       expect(close.hitTestable(), findsOneWidget);
@@ -287,8 +296,10 @@ void main() {
     final container = await _open(tester, size: const Size(320, 568), page: const RoutingOptionsPage(routeRule: null));
     await tester.tap(find.byIcon(Icons.more_vert_rounded));
     await tester.pumpAndSettle();
-    final entry = find.text(t.pages.settings.routing.githubProxy);
-    await tester.ensureVisible(entry);
+    final sheet = find.byType(BottomSheet);
+    final entry = find.descendant(of: sheet, matching: find.text(t.pages.settings.routing.githubProxy));
+    final scrollable = find.descendant(of: sheet, matching: find.byType(Scrollable));
+    await _reveal(tester, entry, scrollable: scrollable);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     final input = find.byType(TextFormField);

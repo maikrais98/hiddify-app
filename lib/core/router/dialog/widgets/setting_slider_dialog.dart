@@ -18,6 +18,7 @@ class SettingsSliderDialog extends HookConsumerWidget with PresLogger {
     this.max = 1,
     this.divisions,
     this.labelGen,
+    this.onChanged,
   });
 
   final String title;
@@ -27,6 +28,7 @@ class SettingsSliderDialog extends HookConsumerWidget with PresLogger {
   final double max;
   final int? divisions;
   final String Function(double value)? labelGen;
+  final ValueChanged<double>? onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,18 +48,27 @@ class SettingsSliderDialog extends HookConsumerWidget with PresLogger {
       },
     );
 
+    final valueLabel = labelGen?.call(sliderValue.value);
     return BlizzardAlertDialog(
       title: Text(title),
-      content: IntrinsicHeight(
-        child: Slider(
-          focusNode: sliderFocusNode,
-          value: sliderValue.value,
-          min: min,
-          max: max,
-          divisions: divisions,
-          onChanged: (value) => sliderValue.value = value,
-          label: labelGen?.call(sliderValue.value),
-        ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (valueLabel != null)
+            ExcludeSemantics(child: Text(valueLabel, style: Theme.of(context).textTheme.titleMedium)),
+          Slider(
+            focusNode: sliderFocusNode,
+            value: sliderValue.value,
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: (value) {
+              onChanged?.call(value);
+              sliderValue.value = value;
+            },
+            semanticFormatterCallback: labelGen,
+          ),
+        ],
       ),
       actions: [
         if (onReset != null)

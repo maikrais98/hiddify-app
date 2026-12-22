@@ -2,14 +2,17 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/orbit/orbit_city.dart';
+import 'package:hiddify/features/profile/cabinet/simple_subscription_data.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
-import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
@@ -38,11 +41,6 @@ String simpleName(String name, String fallback) {
   if (_address.hasMatch(name)) return fallback;
   final cleaned = name.replaceAll(_technical, '').replaceAll(_ends, '').replaceAll(RegExp(r'\s+'), ' ');
   return cleaned.isEmpty ? fallback : cleaned;
-}
-
-String simpleProfileName(ProfileEntity profile, String fallback) {
-  final name = profile is RemoteProfileEntity ? cabinetProfileName(profile) : profile.name;
-  return name == null ? fallback : simpleName(name, fallback);
 }
 
 String locationName(
@@ -242,7 +240,10 @@ class _LocationList extends HookConsumerWidget {
       error.value = null;
       try {
         if (await preferences.setStringList(favoriteKey, updated.toList())) {
-          if (context.mounted) favoriteEdits.value = updated;
+          if (context.mounted) {
+            favoriteEdits.value = updated;
+            ref.read(hapticServiceProvider.notifier).selectionClick();
+          }
           return;
         }
       } catch (_) {
@@ -288,8 +289,12 @@ class _LocationList extends HookConsumerWidget {
       return _ChoiceRow(
         key: ValueKey(item.tag),
         selected: selected,
-        title: entry.label,
-        subtitle: item.isGroup && item.tag == lowestGroupTag ? t.pages.proxies.sortOptions.delay : entry.country,
+        title: entry.country ?? entry.label,
+        subtitle: item.isGroup && item.tag == lowestGroupTag
+            ? t.pages.proxies.sortOptions.delay
+            : entry.country == null
+            ? null
+            : entry.label,
         leading: switch (entry.countryCode) {
           final code? => SizedBox(
             width: 30,
@@ -318,9 +323,12 @@ class _LocationList extends HookConsumerWidget {
     }
 
     final canBrowseCabinet = profile is RemoteProfileEntity;
+    final profiles = ref.watch(profilesNotifierProvider).value;
+    final entry = useMemoized(() => cabinetEntryFor(profile, profiles, t), [profiles, profile, t]);
     return _ChoiceSheet(
       title: labels.location,
-      subtitle: profile == null ? null : simpleProfileName(profile, labels.subscription),
+      compact: !searching && entries.length < _searchThreshold,
+      subtitle: entry?.title,
       close: t.common.close,
       slivers: [
         if (!single && (entries.isNotEmpty || searching))
@@ -344,7 +352,6 @@ class _LocationList extends HookConsumerWidget {
           _SheetButton(label: labels.allLocations, onPressed: clearSearch),
         ] else if (single) ...[
           _SheetText(labels.singleLocation),
-          _SheetText(labels.availableLocations),
           _choiceRows(places, row),
           if (canBrowseCabinet) ...[
             _SheetText(labels.subscriptionDetailsHint),
@@ -359,10 +366,7 @@ class _LocationList extends HookConsumerWidget {
             const SliverToBoxAdapter(child: Divider(indent: 24, endIndent: 24)),
           ],
           if (pinned.isNotEmpty) ...[_SheetText(labels.favoriteLocations), _choiceRows(pinned, row)],
-          if (other.isNotEmpty) ...[
-            _SheetText(pinned.isEmpty ? labels.availableLocations : labels.otherLocations),
-            _choiceRows(other, row),
-          ],
+          if (other.isNotEmpty) ...[if (pinned.isNotEmpty) _SheetText(labels.otherLocations), _choiceRows(other, row)],
           if (running && places.isNotEmpty) _SheetText(labels.latencyHint, center: true),
         ],
       ],
@@ -435,6 +439,10 @@ _LocationEntry _locationEntry(
   return _LocationEntry(item, label, code, country == label ? null : country, aliases);
 }
 
+/// Keep short lists focused on the choice. Large lists keep their search
+/// field and height even when the query matches only one key.
+const _searchThreshold = 5;
+
 class _SubscriptionChoices extends HookConsumerWidget {
   const _SubscriptionChoices();
 
@@ -442,18 +450,18 @@ class _SubscriptionChoices extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final labels = t.pages.settings.general.interfaceMode;
+    final theme = Theme.of(context);
     final source = ref.watch(profilesNotifierProvider);
     final profiles = source.asData?.value ?? const <ProfileEntity>[];
-    final names = _distinct({
-      for (final profile in profiles) profile.id: simpleProfileName(profile, labels.subscription),
-    });
+    final entries = useMemoized(() => cabinetStatsEntries(profiles, t), [profiles, t]);
+    final searchable = profiles.length >= _searchThreshold;
     final search = useTextEditingController();
     final query = useState('');
     final picked = useState<String?>(null);
     final saving = useState(false);
     final failed = useState(false);
     final selected = profiles.where((profile) => profile.id == picked.value).firstOrNull;
-    final filtered = profiles.where((profile) => _matches(query.value, names[profile.id]!)).toList();
+    final filtered = entries.where((entry) => _matches(query.value, entry.listTitle)).toList();
 
     Future<void> activate() async {
       if (selected == null || saving.value) return;
@@ -470,31 +478,20 @@ class _SubscriptionChoices extends HookConsumerWidget {
       }
     }
 
-    final now = DateTime.now();
-    String? expiry(ProfileEntity profile) {
-      if (profile is! RemoteProfileEntity) return null;
-      final cabinet = SubscriptionCabinetData.fromProfile(profile);
-      if (cabinet.statusAt(now) == SubscriptionCabinetStatus.expired) return t.pages.profiles.cabinet.expired;
-      if (cabinet.noExpiry) return t.pages.profiles.cabinet.noExpiry;
-      final expires = cabinet.expires;
-      if (expires == null) return null;
-      final remaining = expires.difference(now);
-      final days = remaining.inDays + (remaining.inMicroseconds % Duration.microsecondsPerDay == 0 ? 0 : 1);
-      return t.common.interval.day(n: days);
-    }
-
     return _ChoiceSheet(
       title: labels.chooseVpnSubscription,
+      compact: !searchable && query.value.isEmpty,
       close: t.common.close,
-      footer: selected == null
+      footer: selected == null || selected.active
           ? null
           : FilledButton(
               key: const ValueKey('simple_use_for_vpn'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 52), shape: const StadiumBorder()),
               onPressed: saving.value ? null : activate,
               child: SimpleLabel(labels.useForVpn, center: true),
             ),
       slivers: [
-        if (profiles.isNotEmpty)
+        if (searchable || query.value.isNotEmpty)
           SliverToBoxAdapter(
             child: _ChoiceSearch(
               controller: search,
@@ -519,40 +516,42 @@ class _SubscriptionChoices extends HookConsumerWidget {
         if (failed.value) _SheetText(labels.failure, live: true),
         if (source.hasError) _SheetText(labels.loadFailed, live: true),
         if (filtered.isEmpty && profiles.isNotEmpty) _SheetText(labels.noMatchingSubscriptions, live: true),
-        _choiceRows(filtered, (profile) {
-          final name = names[profile.id]!;
-          final colors = Theme.of(context).colorScheme;
-          final remaining = expiry(profile);
+        _choiceRows(filtered, (entry) {
+          final profile = entry.profile;
+          final term = entry.term;
           return _ChoiceRow(
             key: ValueKey(profile.id),
-            selected: picked.value == null ? profile.active : picked.value == profile.id,
-            title: name,
-            subtitle: profile.active ? t.pages.profiles.cabinet.active : null,
-            leading: CircleAvatar(
-              radius: 19,
-              backgroundColor: colors.primary,
-              foregroundColor: colors.onPrimary,
-              child: FittedBox(fit: BoxFit.scaleDown, child: Text(name.characters.first.toUpperCase())),
-            ),
-            detail: remaining == null ? null : SimpleLabel(remaining),
+            selected: selected == null ? profile.active : selected.id == profile.id,
+            title: entry.listTitle,
+            detail: term == null
+                ? null
+                : SimpleLabel(
+                    term,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  ),
             onTap: saving.value
                 ? null
                 : () {
-                    picked.value = profile.id;
+                    final next = profile.active ? null : profile.id;
+                    if (next != picked.value) ref.read(hapticServiceProvider.notifier).selectionClick();
+                    picked.value = next;
                     failed.value = false;
                     FocusScope.of(context).unfocus();
                   },
           );
         }),
-        if (profiles.any((profile) => profile is RemoteProfileEntity))
-          _SheetButton(
-            key: const ValueKey('simple_cabinet'),
-            label: t.pages.profiles.cabinet.title,
-            onPressed: saving.value ? null : () => Navigator.pop(context, _ProfileAction.cabinet),
+        const SliverToBoxAdapter(child: Divider(indent: 24, endIndent: 24, height: 24)),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: TextButton.icon(
+              key: const ValueKey('simple_add_subscription'),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              icon: const Icon(Icons.add_rounded, size: 22),
+              label: SimpleLabel(t.pages.home.addSubscription, center: true),
+              onPressed: saving.value ? null : () => Navigator.pop(context, _ProfileAction.add),
+            ),
           ),
-        _SheetButton(
-          label: t.pages.home.addSubscription,
-          onPressed: saving.value ? null : () => Navigator.pop(context, _ProfileAction.add),
         ),
       ],
     );
@@ -566,12 +565,20 @@ SliverList _choiceRows<T>(List<T> rows, Widget Function(T) buildRow) => SliverLi
 );
 
 class _ChoiceSheet extends StatelessWidget {
-  const _ChoiceSheet({required this.title, this.subtitle, required this.close, required this.slivers, this.footer});
+  const _ChoiceSheet({
+    required this.title,
+    this.subtitle,
+    required this.close,
+    required this.slivers,
+    this.compact = false,
+    this.footer,
+  });
 
   final String title;
   final String? subtitle;
   final String close;
   final List<Widget> slivers;
+  final bool compact;
   final Widget? footer;
 
   @override
@@ -580,12 +587,15 @@ class _ChoiceSheet extends StatelessWidget {
     final colors = theme.colorScheme;
     return SafeArea(
       top: false,
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .81,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .81),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
+            Flexible(
               child: CustomScrollView(
+                shrinkWrap: compact,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
@@ -598,14 +608,26 @@ class _ChoiceSheet extends StatelessWidget {
                               Expanded(
                                 child: Semantics(
                                   header: true,
-                                  child: SimpleLabel(title, style: theme.textTheme.headlineSmall),
+                                  child: SimpleLabel(
+                                    title,
+                                    style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
                                 ),
                               ),
-                              IconButton.filledTonal(
-                                onPressed: () => Navigator.pop(context),
-                                tooltip: close,
-                                icon: const Icon(Icons.close_rounded),
-                              ),
+                              if (BlizzardPresentation.isActive(context))
+                                const BlizzardSheetCloseButton()
+                              else
+                                IconButton(
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size.square(44),
+                                    backgroundColor: colors.surfaceContainerHigh,
+                                    foregroundColor: colors.onSurface,
+                                    shape: const CircleBorder(),
+                                  ),
+                                  onPressed: () => Navigator.pop(context),
+                                  tooltip: close,
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
                             ],
                           ),
                           if (subtitle case final name?)
@@ -657,8 +679,8 @@ class _ChoiceSearch extends StatelessWidget {
         onChanged: onChanged,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          labelText: label,
-          floatingLabelBehavior: FloatingLabelBehavior.never,
+          hintText: label,
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
           prefixIcon: const Icon(Icons.search_rounded, size: 22),
           suffixIcon: onClear == null
               ? null
@@ -700,7 +722,7 @@ class _SheetText extends StatelessWidget {
 }
 
 class _SheetButton extends StatelessWidget {
-  const _SheetButton({super.key, required this.label, required this.onPressed});
+  const _SheetButton({required this.label, required this.onPressed});
   final String label;
   final VoidCallback? onPressed;
 
@@ -717,7 +739,7 @@ class _ChoiceRow extends StatelessWidget {
   const _ChoiceRow({
     super.key,
     required this.title,
-    required this.leading,
+    this.leading,
     required this.selected,
     required this.onTap,
     this.subtitle,
@@ -726,7 +748,7 @@ class _ChoiceRow extends StatelessWidget {
   });
   final String title;
   final String? subtitle;
-  final Widget leading;
+  final Widget? leading;
   final Widget? detail;
   final Widget? action;
   final bool selected;
@@ -739,10 +761,10 @@ class _ChoiceRow extends StatelessWidget {
     final radius = BorderRadius.circular(18);
     final enlarged = MediaQuery.textScalerOf(context).scale(16) > 21;
     return Material(
-      color: selected ? colors.surfaceContainerHigh : Colors.transparent,
+      color: selected ? colors.primary.withValues(alpha: .10) : Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: selected ? BorderSide(color: colors.primary.withValues(alpha: .52)) : BorderSide.none,
+        side: selected && MediaQuery.highContrastOf(context) ? BorderSide(color: colors.primary) : BorderSide.none,
       ),
       child: Row(
         children: [
@@ -759,11 +781,11 @@ class _ChoiceRow extends StatelessWidget {
                     padding: const EdgeInsetsDirectional.fromSTEB(15, 8, 12, 8),
                     child: Row(
                       children: [
-                        if (!enlarged) ...[
+                        if (!enlarged && leading != null) ...[
                           ExcludeSemantics(
                             child: IconTheme.merge(
                               data: IconThemeData(color: colors.primary),
-                              child: leading,
+                              child: leading!,
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -791,12 +813,23 @@ class _ChoiceRow extends StatelessWidget {
                           ),
                         ),
                         if (!enlarged && detail != null)
-                          Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: detail),
-                        if (selected || (onTap != null && action == null))
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 8),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .36),
+                              child: detail,
+                            ),
+                          ),
+                        // Reserve the check's column so terms stay aligned as the selection moves.
+                        if (leading == null || selected || (onTap != null && action == null))
                           Padding(
                             padding: const EdgeInsetsDirectional.only(start: 8),
                             child: Icon(
-                              selected ? Icons.check_rounded : Icons.chevron_right_rounded,
+                              selected
+                                  ? Icons.check_rounded
+                                  : leading == null
+                                  ? null
+                                  : Icons.chevron_right_rounded,
                               color: selected ? colors.primary : colors.onSurfaceVariant,
                               size: 19,
                             ),

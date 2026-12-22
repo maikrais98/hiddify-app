@@ -10,6 +10,7 @@ import 'package:hiddify/features/app_based_routing/overview/app_list_share_modal
 import 'package:hiddify/features/connection/widget/connection_health_sheet.dart';
 import 'package:hiddify/features/log/overview/logs_modals.dart';
 import 'package:hiddify/features/profile/add/add_profile_modal.dart';
+import 'package:hiddify/features/profile/add/import_confirmation.dart';
 import 'package:hiddify/features/profile/add/profile_files.dart';
 import 'package:hiddify/features/profile/overview/profiles_modal.dart';
 import 'package:hiddify/utils/link_parsers.dart';
@@ -36,13 +37,18 @@ class BottomSheetsNotifier extends _$BottomSheetsNotifier {
     );
   }
 
+  bool get _mobileSheet {
+    final context = rootNavKey.currentContext;
+    return context != null && BlizzardPresentation.isActive(context);
+  }
+
   /// The host the deep link would actually fetch from, for the confirmation
   /// message. [url] is the deep link itself (`hiddify://import/?url=...`), so
   /// its own host is always `import` — unwrap it to the subscription link first.
   String _deepLinkHost(String url) {
     final target = LinkParser.parse(url)?.url ?? url;
     final host = Uri.tryParse(target)?.host ?? '';
-    return host.isNotEmpty ? host : target;
+    return host.isNotEmpty ? host : Uri.tryParse(target)?.scheme.toUpperCase() ?? '';
   }
 
   /// [paste] adds what the clipboard holds as the sheet opens: a link, a config, or a QR code's image.
@@ -50,12 +56,18 @@ class BottomSheetsNotifier extends _$BottomSheetsNotifier {
     if (url != null && triggeredByDeepLink) {
       // Preventing Zero-click SSRF
       final t = ref.watch(translationsProvider).requireValue;
-      final isConfirmed = await ref
-          .read(dialogNotifierProvider.notifier)
-          .showConfirmation(
-            title: t.dialogs.confirmation.addProfileByDeepLinkWarning.title,
-            message: t.dialogs.confirmation.addProfileByDeepLinkWarning.message(host: _deepLinkHost(url)),
-          );
+      final isConfirmed = _mobileSheet
+          ? await _show<bool>(
+                  child: ImportConfirmation(sources: [_deepLinkHost(url)], files: false),
+                  isScrollControlled: true,
+                ) ==
+                true
+          : await ref
+                .read(dialogNotifierProvider.notifier)
+                .showConfirmation(
+                  title: t.dialogs.confirmation.addProfileByDeepLinkWarning.title,
+                  message: t.dialogs.confirmation.addProfileByDeepLinkWarning.message(host: _deepLinkHost(url)),
+                );
       if (isConfirmed) {
         await _show(isScrollControlled: true, child: AddProfileModal(url: url));
       }
@@ -72,14 +84,20 @@ class BottomSheetsNotifier extends _$BottomSheetsNotifier {
   Future<void> showAddProfileFiles(List<ProfileFile> files) async {
     if (files.isEmpty) return;
     final t = ref.read(translationsProvider).requireValue;
-    final isConfirmed = await ref
-        .read(dialogNotifierProvider.notifier)
-        .showConfirmation(
-          title: t.dialogs.confirmation.addProfileFromFilesWarning.title,
-          message: t.dialogs.confirmation.addProfileFromFilesWarning.message(
-            names: files.map((f) => f.name).join("\n"),
-          ),
-        );
+    final isConfirmed = _mobileSheet
+        ? await _show<bool>(
+                child: ImportConfirmation(sources: files.map((f) => f.name).toList(), files: true),
+                isScrollControlled: true,
+              ) ==
+              true
+        : await ref
+              .read(dialogNotifierProvider.notifier)
+              .showConfirmation(
+                title: t.dialogs.confirmation.addProfileFromFilesWarning.title,
+                message: t.dialogs.confirmation.addProfileFromFilesWarning.message(
+                  names: files.map((f) => f.name).join("\n"),
+                ),
+              );
     if (isConfirmed) {
       await _show(isScrollControlled: true, child: AddProfileModal(files: files));
     }

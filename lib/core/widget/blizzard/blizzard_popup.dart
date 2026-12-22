@@ -67,6 +67,11 @@ class BlizzardAlertDialog extends StatelessWidget {
       ),
     );
 
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = applied && width < 600;
+    // Keep the native alert focus and scrolling model. On iPhone let the
+    // surface use the available width, even for a one-line title.
+    final margins = compact ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10) : insetPadding;
     return _BlizzardAlertLayout(
       applied: applied,
       icon: icon,
@@ -86,12 +91,14 @@ class BlizzardAlertDialog extends StatelessWidget {
                   ),
             ]
           : actions,
-      titlePadding: titlePadding,
-      contentPadding: contentPadding,
-      insetPadding: insetPadding,
-      actionsPadding: actionsPadding,
+      titlePadding: titlePadding ?? (compact ? const EdgeInsets.fromLTRB(20, 22, 20, 0) : null),
+      contentPadding: contentPadding ?? (compact ? const EdgeInsets.fromLTRB(20, 14, 20, 20) : null),
+      insetPadding: margins,
+      actionsPadding: actionsPadding ?? (compact ? const EdgeInsets.fromLTRB(12, 0, 12, 12) : null),
       actionsOverflowButtonSpacing: actionsOverflowButtonSpacing,
-      constraints: constraints,
+      constraints: compact
+          ? BoxConstraints.tightFor(width: (width - margins!.horizontal).clamp(0.0, 560.0))
+          : constraints,
       scrollable: scrollable,
     );
   }
@@ -132,7 +139,7 @@ class _BlizzardAlertLayout extends AlertDialog {
       insetPadding: material.insetPadding,
       clipBehavior: material.clipBehavior,
       shape: material.shape,
-      alignment: material.alignment,
+      alignment: MediaQuery.sizeOf(context).width < 600 ? Alignment.bottomCenter : material.alignment,
       constraints: material.constraints,
       semanticsRole: material.semanticsRole,
       child: BlizzardSceneGlass(
@@ -157,7 +164,7 @@ class BlizzardDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false;
     return Dialog(
-      insetPadding: insetPadding,
+      insetPadding: active ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10) : insetPadding,
       clipBehavior: active ? Clip.none : clipBehavior,
       shape: active ? null : shape,
       elevation: active ? 0 : null,

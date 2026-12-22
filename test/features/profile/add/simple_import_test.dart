@@ -52,13 +52,23 @@ void main() {
         expect(find.text(t.pages.configEditor.manual.entry), wizard);
         expect(find.text(t.pages.configEditor.manual.entryHint), wizard);
         expect(find.text(t.pages.configEditor.manual.subscriptionTitle), findsOneWidget);
+        expect(find.text(t.common.manually), simple ? findsNothing : findsOneWidget);
+        expect(find.byType(BackButton), findsOneWidget);
+        expect(find.byType(Slider), findsOneWidget);
 
         const url = 'https://example.com/subscription';
         final fields = find.byType(TextFormField);
         expect(fields, findsNWidgets(2));
+        final add = find.widgetWithText(FilledButton, t.common.add);
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        expect(find.text(t.pages.profileDetails.form.emptyName), findsOneWidget);
+        expect(find.text(t.pages.profileDetails.form.subscriptionUrlError), findsOneWidget);
         await tester.enterText(fields.first, 'Example');
         await tester.enterText(fields.last, url);
-        final add = find.widgetWithText(FilledButton, t.common.add);
+        await tester.pumpAndSettle();
+        expect(find.text(t.pages.profileDetails.form.emptyName), findsNothing);
+        expect(find.text(t.pages.profileDetails.form.subscriptionUrlError), findsNothing);
         expect(add.hitTestable(), findsOneWidget);
         await tester.tap(add);
         await tester.pumpAndSettle();

@@ -18,7 +18,6 @@ import 'package:hiddify/features/proxy/widget/upload_test_dialog.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:protobuf/protobuf.dart';
 
 /// How the picker's list is ordered.
 enum _Sort { profile, ping, download, upload }
@@ -127,7 +126,8 @@ class KeepTagsDialog extends HookConsumerWidget {
     );
 
     final selected = useState<Set<String>>({...profile.keepTags.where(tags.contains)});
-    final query = useState('');
+    final query = useTextEditingController();
+    useListenable(query);
     final sort = useState(_Sort.profile);
     final countryFilter = useState(<String>{});
     final protocolFilter = useState(<String>{});
@@ -219,7 +219,7 @@ class KeepTagsDialog extends HookConsumerWidget {
       _Status.paused => paused(tag),
     };
 
-    final needle = query.value.trim().toLowerCase();
+    final needle = query.text.trim().toLowerCase();
     // whether [tag] passes the search and every filter but [skip]'s, so a filter's counts say what
     // ticking it would show
     bool passes(String tag, {_Facet? skip}) {
@@ -412,6 +412,197 @@ class KeepTagsDialog extends HookConsumerWidget {
     // a group of rare countries by their flags: "🇬🇧 🇹🇼 🇮🇹 🇰🇷"
     String groupLabel(String group) => countryGroups[group]!.map(flagOf).join('  ');
 
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+    final countPill = KeepTopCountPill(running: n, total: tags.length);
+    final header = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 12, 0),
+      child: Row(
+        children: [
+          Expanded(child: Text(text.title, style: theme.textTheme.headlineSmall)),
+          if (!largeText) ...[const Gap(8), countPill],
+          IconButton(
+            tooltip: t.common.close,
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
+      ),
+    );
+    final controls = <Widget>[
+      if (largeText) ...[
+        header,
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 0),
+          child: Align(alignment: AlignmentDirectional.centerStart, child: countPill),
+        ),
+      ],
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 0),
+        child: Text(text.hint, style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant)),
+      ),
+      // search, sort, and the test panel's switch
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: query,
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  hintText: text.search,
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                ),
+              ),
+            ),
+            const Gap(8),
+            BlizzardMenuAnchor(
+              builder: (context, controller, _) => IconButton.filledTonal(
+                tooltip: text.sort,
+                onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+                icon: const Icon(Icons.sort_rounded),
+              ),
+              menuChildren: [
+                for (final (value, label, icon) in [
+                  (_Sort.profile, text.sortProfile, Icons.format_list_numbered_rounded),
+                  (_Sort.ping, text.sortPing, Icons.signal_cellular_alt_rounded),
+                  (_Sort.download, text.sortDownload, Icons.arrow_downward_rounded),
+                  (_Sort.upload, text.sortUpload, Icons.arrow_upward_rounded),
+                ])
+                  MenuItemButton(
+                    leadingIcon: Icon(icon, size: 20),
+                    trailingIcon: sort.value == value
+                        ? Icon(Icons.check_rounded, size: 18, color: s.primary)
+                        : const SizedBox(width: 18),
+                    onPressed: () => setSort(value),
+                    child: Text(label),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      // the quick filters
+      const Gap(10),
+      _FilterRow(
+        children: [
+          _Chip(
+            label: Text('${text.statusChosen} · ${selected.value.length}'),
+            icon: Icons.check_circle_outline_rounded,
+            selected: showChosen.value,
+            onSelected: () => showChosen.value = !showChosen.value,
+          ),
+          for (final (status, label, icon) in [
+            if (connected) (_Status.answering, text.statusAnswering, Icons.signal_cellular_alt_rounded),
+            if (pausedCount > 0) (_Status.paused, text.statusPaused, Icons.bedtime_outlined),
+          ])
+            _Chip(
+              label: Text('$label · ${statusCounts[status]}'),
+              icon: icon,
+              selected: statusFilter.value.contains(status),
+              onSelected: () => flipStatus(status),
+            ),
+          if (protocolCounts.isNotEmpty)
+            _FacetButton(
+              label: text.protocol,
+              any: text.anyProtocol,
+              icon: Icons.lan_outlined,
+              options: [for (final (protocol, count) in protocolCounts) (protocol, protocol, count)],
+              selected: protocolFilter.value,
+              onChanged: (value) => protocolFilter.value = value,
+            ),
+          if (transportCounts.isNotEmpty)
+            _FacetButton(
+              label: text.transport,
+              any: text.anyTransport,
+              icon: Icons.swap_horiz_rounded,
+              options: [for (final (transport, count) in transportCounts) (transport, transport, count)],
+              selected: transportFilter.value,
+              onChanged: (value) => transportFilter.value = value,
+            ),
+          if (countryCounts.isNotEmpty)
+            _FacetButton(
+              label: text.country,
+              any: text.anyCountry,
+              icon: Icons.public_rounded,
+              options: [
+                for (final (code, count) in countryCounts)
+                  if (!code.startsWith(_countryGroup) && code != _otherCountries)
+                    (code, '${flagOf(code)}  ${countryName(code, t.$meta.locale.languageCode)}', count),
+                // then the groups of rare countries, by their flags, and the proxies of no country
+                for (final (code, count) in countryCounts)
+                  if (code.startsWith(_countryGroup)) (code, groupLabel(code), count),
+                for (final (code, count) in countryCounts)
+                  if (code == _otherCountries) (code, text.otherCountries, count),
+              ],
+              selected: countryFilter.value,
+              onChanged: (value) => countryFilter.value = value,
+              // a country by its code or name; a group by those of its countries
+              searchTerms: (entry) => [
+                for (final code in countryGroups[entry] ?? [entry])
+                  '$code ${countryName(code, 'ru')} ${countryNames[code] ?? ''}',
+              ].join(' ').replaceAll('ё', 'е'),
+            ),
+        ],
+      ),
+      // choose many at once
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TextButton(
+              onPressed: shown.isEmpty ? null : () => selected.value = {...selected.value, ...shown},
+              child: Text(text.all),
+            ),
+            if (connected)
+              TextButton(
+                onPressed: () => selected.value = {...fastestOf(shown)},
+                child: Text(text.selectFastest(n: _fastest)),
+              ),
+            if (n > 0) TextButton(onPressed: () => selected.value = {}, child: Text(text.none)),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 2, 20, 4),
+        child: Text(
+          text.shown(n: shown.length),
+          style: theme.textTheme.labelMedium?.copyWith(color: s.onSurfaceVariant),
+        ),
+      ),
+      // why some rows have no ping
+      if (!connected)
+        const _ConnectCard()
+      else if (pausedCount > 0 && !woke.value)
+        _Banner(
+          icon: Icons.bedtime_outlined,
+          text: text.paused(n: pausedCount),
+          action: TextButton.icon(
+            onPressed: wake,
+            icon: const Icon(Icons.wb_sunny_outlined, size: 18),
+            label: Text(text.wake),
+          ),
+        ),
+      const Gap(6),
+      const Divider(height: 1),
+    ];
+
+    // The expanded summary scrolls with the controls so the list and confirmation stay reachable.
+    final chosenTray = _ChosenTray(
+      count: n,
+      tags: [
+        for (final tag in tags)
+          if (selected.value.contains(tag) && !shownSet.contains(tag)) tag,
+      ],
+      info: info,
+      paused: paused,
+      onRemove: toggle,
+      largeText: largeText,
+    );
+
     return PopScope(
       // dismissed: the proxies run as they did before the picker woke them
       onPopInvokedWithResult: (didPop, result) {
@@ -426,270 +617,78 @@ class KeepTagsDialog extends HookConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 820, maxHeight: 920),
           child: Column(
             children: [
-              // the title, and how many are chosen
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 16, 0),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [s.primary.withValues(alpha: .28), s.primary.withValues(alpha: .12)],
-                        ),
-                      ),
-                      child: Icon(Icons.checklist_rounded, color: s.primary, size: 22),
-                    ),
-                    const Gap(12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(text.title, style: theme.textTheme.titleLarge),
-                          Text(text.hint, style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant)),
-                        ],
-                      ),
-                    ),
-                    KeepTopCountPill(running: n, total: tags.length),
-                  ],
-                ),
-              ),
-              // search, sort, and the test panel's switch
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        onChanged: (value) => query.value = value,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          filled: true,
-                          hintText: text.search,
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const Gap(8),
-                    BlizzardMenuAnchor(
-                      builder: (context, controller, _) => IconButton.filledTonal(
-                        tooltip: text.sort,
-                        onPressed: () => controller.isOpen ? controller.close() : controller.open(),
-                        icon: const Icon(Icons.sort_rounded),
-                      ),
-                      menuChildren: [
-                        for (final (value, label, icon) in [
-                          (_Sort.profile, text.sortProfile, Icons.format_list_numbered_rounded),
-                          (_Sort.ping, text.sortPing, Icons.signal_cellular_alt_rounded),
-                          (_Sort.download, text.sortDownload, Icons.arrow_downward_rounded),
-                          (_Sort.upload, text.sortUpload, Icons.arrow_upward_rounded),
-                        ])
-                          MenuItemButton(
-                            leadingIcon: Icon(icon, size: 20),
-                            trailingIcon: sort.value == value
-                                ? Icon(Icons.check_rounded, size: 18, color: s.primary)
-                                : const SizedBox(width: 18),
-                            onPressed: () => setSort(value),
-                            child: Text(label),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              // the quick filters
-              const Gap(10),
-              _FilterRow(
-                children: [
-                  _Chip(
-                    label: Text('${text.statusChosen} · ${selected.value.length}'),
-                    icon: Icons.check_circle_outline_rounded,
-                    selected: showChosen.value,
-                    onSelected: () => showChosen.value = !showChosen.value,
-                  ),
-                  for (final (status, label, icon) in [
-                    if (connected) (_Status.answering, text.statusAnswering, Icons.signal_cellular_alt_rounded),
-                    if (pausedCount > 0) (_Status.paused, text.statusPaused, Icons.bedtime_outlined),
-                  ])
-                    _Chip(
-                      label: Text('$label · ${statusCounts[status]}'),
-                      icon: icon,
-                      selected: statusFilter.value.contains(status),
-                      onSelected: () => flipStatus(status),
-                    ),
-                  if (protocolCounts.isNotEmpty)
-                    _FacetButton(
-                      label: text.protocol,
-                      any: text.anyProtocol,
-                      icon: Icons.lan_outlined,
-                      options: [for (final (protocol, count) in protocolCounts) (protocol, protocol, count)],
-                      selected: protocolFilter.value,
-                      onChanged: (value) => protocolFilter.value = value,
-                    ),
-                  if (transportCounts.isNotEmpty)
-                    _FacetButton(
-                      label: text.transport,
-                      any: text.anyTransport,
-                      icon: Icons.swap_horiz_rounded,
-                      options: [for (final (transport, count) in transportCounts) (transport, transport, count)],
-                      selected: transportFilter.value,
-                      onChanged: (value) => transportFilter.value = value,
-                    ),
-                  if (countryCounts.isNotEmpty)
-                    _FacetButton(
-                      label: text.country,
-                      any: text.anyCountry,
-                      icon: Icons.public_rounded,
-                      options: [
-                        for (final (code, count) in countryCounts)
-                          if (!code.startsWith(_countryGroup) && code != _otherCountries)
-                            (code, '${flagOf(code)}  ${countryName(code, t.$meta.locale.languageCode)}', count),
-                        // then the groups of rare countries, by their flags, and the proxies of no country
-                        for (final (code, count) in countryCounts)
-                          if (code.startsWith(_countryGroup)) (code, groupLabel(code), count),
-                        for (final (code, count) in countryCounts)
-                          if (code == _otherCountries) (code, text.otherCountries, count),
-                      ],
-                      selected: countryFilter.value,
-                      onChanged: (value) => countryFilter.value = value,
-                      // a country by its code or name; a group by those of its countries
-                      searchTerms: (entry) => [
-                        for (final code in countryGroups[entry] ?? [entry])
-                          '$code ${countryName(code, 'ru')} ${countryNames[code] ?? ''}',
-                      ].join(' ').replaceAll('ё', 'е'),
-                    ),
-                ],
-              ),
-              // choose many at once
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
-                child: Row(
-                  children: [
-                    TextButton(
-                      onPressed: shown.isEmpty ? null : () => selected.value = {...selected.value, ...shown},
-                      child: Text(text.all),
-                    ),
-                    if (connected)
-                      TextButton(
-                        onPressed: () => selected.value = {...fastestOf(shown)},
-                        child: Text(text.selectFastest(n: _fastest)),
-                      ),
-                    TextButton(onPressed: n == 0 ? null : () => selected.value = {}, child: Text(text.none)),
-                    const Spacer(),
-                    Text(
-                      text.shown(n: shown.length),
-                      style: theme.textTheme.labelMedium?.copyWith(color: s.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              // why some rows have no ping
-              if (!connected)
-                const _ConnectCard()
-              else if (pausedCount > 0 && !woke.value)
-                _Banner(
-                  icon: Icons.bedtime_outlined,
-                  text: text.paused(n: pausedCount),
-                  action: TextButton.icon(
-                    onPressed: wake,
-                    icon: const Icon(Icons.wb_sunny_outlined, size: 18),
-                    label: Text(text.wake),
-                  ),
-                ),
-              const Gap(6),
-              const Divider(height: 1),
+              if (!largeText) header,
               Expanded(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: shown.isEmpty
-                          ? Center(
-                              child: Text(
-                                text.noMatch,
-                                style: theme.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant),
+                child: CustomScrollView(
+                  key: const ValueKey('keep_tags_scroll'),
+                  slivers: [
+                    SliverList.list(children: controls),
+                    if (largeText && chosenTray.tags.isNotEmpty) SliverToBoxAdapter(child: chosenTray),
+                    if (shown.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Text(
+                            text.noMatch,
+                            style: theme.textTheme.bodyMedium?.copyWith(color: s.onSurfaceVariant),
+                          ),
+                        ),
+                      )
+                    else
+                      SliverLayoutBuilder(
+                        builder: (context, constraints) {
+                          final columns = constraints.crossAxisExtent < 600 ? 1 : 2;
+                          final textGrowth = MediaQuery.textScalerOf(context).scale(16) - 16;
+                          return SliverPadding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
+                            sliver: SliverGrid.builder(
+                              itemCount: shown.length,
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                mainAxisExtent: 72 + textGrowth.clamp(0, double.infinity) * 3,
+                                mainAxisSpacing: 4,
+                                crossAxisSpacing: 4,
                               ),
-                            )
-                          : LayoutBuilder(
-                              builder: (context, constraints) {
-                                final columns = constraints.maxWidth < 600 ? 1 : 2;
-                                return GridView.builder(
-                                  // room under the last rows for the test buttons
-                                  padding: EdgeInsets.only(top: 6, bottom: connected ? 140 : 6),
-                                  itemCount: shown.length,
-                                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: columns,
-                                    mainAxisExtent: 72,
-                                  ),
-                                  itemBuilder: (context, index) {
-                                    final tag = shown[index];
-                                    return _PickRow(
-                                      key: ValueKey(tag),
-                                      proxy: info(tag),
-                                      checked: selected.value.contains(tag),
-                                      paused: paused(tag),
-                                      live: live.containsKey(tag),
-                                      testing: beingPinged(tag),
-                                      onTap: () => toggle(tag),
-                                    );
-                                  },
+                              itemBuilder: (context, index) {
+                                final tag = shown[index];
+                                return _PickRow(
+                                  key: ValueKey(tag),
+                                  proxy: info(tag),
+                                  checked: selected.value.contains(tag),
+                                  paused: paused(tag),
+                                  live: live.containsKey(tag),
+                                  testing: beingPinged(tag),
+                                  onTap: () => toggle(tag),
                                 );
                               },
                             ),
-                    ),
-                    // the tests, as on the proxy page: the speed test over the ping
-                    if (connected)
-                      PositionedDirectional(
-                        end: 16,
-                        bottom: 16,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            FloatingActionButton.small(
-                              heroTag: 'keep-tags-speed-test',
-                              onPressed: shownLive.isEmpty && chosenLive.isEmpty ? null : speedTest,
-                              tooltip: t.pages.proxies.speedTest.title,
-                              child: const Icon(Icons.speed_rounded),
-                            ),
-                            const Gap(12),
-                            FloatingActionButton(
-                              heroTag: 'keep-tags-ping',
-                              onPressed: shownLive.isEmpty ? null : ping,
-                              tooltip: t.pages.proxies.testDelay,
-                              child: const Icon(Icons.bolt_rounded),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                   ],
                 ),
               ),
               const Divider(height: 1),
-              // at the bottom, by the run button: the chosen proxies the filters hide; with the ones lit in
-              // the list, all always in sight
-              _ChosenTray(
-                count: n,
-                tags: [
-                  for (final tag in tags)
-                    if (selected.value.contains(tag) && !shownSet.contains(tag)) tag,
-                ],
-                info: info,
-                paused: paused,
-                onRemove: toggle,
-              ),
+              if (!largeText && chosenTray.tags.isNotEmpty) chosenTray,
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
-                    TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t.common.cancel)),
-                    const Gap(8),
+                    if (connected) ...[
+                      IconButton(
+                        tooltip: t.pages.proxies.speedTest.title,
+                        onPressed: shownLive.isEmpty && chosenLive.isEmpty ? null : speedTest,
+                        icon: const Icon(Icons.speed_rounded),
+                      ),
+                      IconButton(
+                        tooltip: t.pages.proxies.testDelay,
+                        onPressed: shownLive.isEmpty ? null : ping,
+                        icon: const Icon(Icons.bolt_rounded),
+                      ),
+                    ],
                     FilledButton.icon(
                       onPressed: n == 0
                           ? null
@@ -764,7 +763,11 @@ class _FacetButton extends HookWidget {
         avatar: selected.isEmpty ? Icon(icon, size: 16) : null,
         label: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [Text(title), const Gap(2), const Icon(Icons.arrow_drop_down_rounded, size: 18)],
+          children: [
+            Flexible(child: Text(title)),
+            const Gap(2),
+            const Icon(Icons.arrow_drop_down_rounded, size: 18),
+          ],
         ),
         selected: selected.isNotEmpty,
         showCheckmark: false,
@@ -860,7 +863,9 @@ class _PickRow extends StatelessWidget {
           opacity: paused && !checked ? .55 : 1,
           // its own surface: the lit row's color stays in the list as it scrolls, not on the dialog
           child: Material(
-            type: MaterialType.transparency,
+            color: s.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
             // a tap anywhere chooses it; the tests are the buttons', never a stray tap's
             // not running (paused, or not connected): no ping is coming, so none shows
             child: ProxyTile(
@@ -910,6 +915,7 @@ class _ChosenTray extends ConsumerWidget {
     required this.info,
     required this.paused,
     required this.onRemove,
+    required this.largeText,
   });
 
   final int count;
@@ -917,6 +923,7 @@ class _ChosenTray extends ConsumerWidget {
   final OutboundInfo Function(String tag) info;
   final bool Function(String tag) paused;
   final ValueChanged<String> onRemove;
+  final bool largeText;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -931,6 +938,86 @@ class _ChosenTray extends ConsumerWidget {
       _ => dark ? Colors.redAccent : Colors.red,
     };
 
+    final textGrowth = (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, double.infinity);
+    final summary = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          count == 0 ? Icons.radio_button_unchecked_rounded : Icons.check_circle_rounded,
+          size: 18,
+          color: s.primary,
+        ),
+        const Gap(8),
+        Flexible(
+          child: Text(
+            '${text.statusChosen} · $count',
+            style: theme.textTheme.labelLarge?.copyWith(color: s.primary, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+    final details = tags.isEmpty
+        ? Text(
+            count == 0 ? text.chosenHint : text.allShown,
+            style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
+          )
+        : SizedBox(
+            height: 34 + textGrowth,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              // the first: what the chips are
+              itemCount: tags.length + 1,
+              separatorBuilder: (_, _) => const Gap(6),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Center(
+                    child: Text(text.notShown, style: theme.textTheme.labelMedium?.copyWith(color: s.onSurfaceVariant)),
+                  );
+                }
+                final tag = tags[index - 1];
+                final proxy = info(tag);
+                final delay = proxy.urlTestDelay;
+                final answers = delay > 0 && delay < 65000;
+                return Opacity(
+                  opacity: paused(tag) ? .6 : 1,
+                  child: InputChip(
+                    key: ValueKey(tag),
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              proxy.tagDisplay.isEmpty ? tag : proxy.tagDisplay,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (answers) ...[
+                            const Gap(6),
+                            Text(
+                              '$delay',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: pingColor(delay),
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    onDeleted: () => onRemove(tag),
+                    deleteIcon: const Icon(Icons.close_rounded, size: 16),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const StadiumBorder(),
+                  ),
+                );
+              },
+            ),
+          );
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       width: double.infinity,
@@ -941,88 +1028,15 @@ class _ChosenTray extends ConsumerWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: s.primary.withValues(alpha: count == 0 ? .08 : .22)),
       ),
-      child: Row(
-        children: [
-          Icon(
-            count == 0 ? Icons.radio_button_unchecked_rounded : Icons.check_circle_rounded,
-            size: 18,
-            color: s.primary,
-          ),
-          const Gap(8),
-          Text(
-            '${text.statusChosen} · $count',
-            style: theme.textTheme.labelLarge?.copyWith(color: s.primary, fontWeight: FontWeight.w600),
-          ),
-          const Gap(10),
-          Expanded(
-            child: tags.isEmpty
-                ? Text(
-                    count == 0 ? text.chosenHint : text.allShown,
-                    style: theme.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
-                  )
-                : SizedBox(
-                    height: 34,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      // the first: what the chips are
-                      itemCount: tags.length + 1,
-                      separatorBuilder: (_, _) => const Gap(6),
-                      itemBuilder: (context, index) {
-                        if (index == 0) {
-                          return Center(
-                            child: Text(
-                              text.notShown,
-                              style: theme.textTheme.labelMedium?.copyWith(color: s.onSurfaceVariant),
-                            ),
-                          );
-                        }
-                        final tag = tags[index - 1];
-                        final proxy = info(tag);
-                        final delay = proxy.urlTestDelay;
-                        final answers = delay > 0 && delay < 65000;
-                        return Opacity(
-                          opacity: paused(tag) ? .6 : 1,
-                          child: InputChip(
-                            key: ValueKey(tag),
-                            label: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 200),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      proxy.tagDisplay.isEmpty ? tag : proxy.tagDisplay,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (answers) ...[
-                                    const Gap(6),
-                                    Text(
-                                      '$delay',
-                                      style: theme.textTheme.labelSmall?.copyWith(
-                                        color: pingColor(delay),
-                                        fontWeight: FontWeight.w700,
-                                        fontFeatures: const [FontFeature.tabularFigures()],
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            onDeleted: () => onRemove(tag),
-                            deleteIcon: const Icon(Icons.close_rounded, size: 16),
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            shape: const StadiumBorder(),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-          ),
-        ],
-      ),
+      child: largeText
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [summary, const Gap(6), details])
+          : Row(
+              children: [
+                summary,
+                const Gap(10),
+                Expanded(child: details),
+              ],
+            ),
     );
   }
 }

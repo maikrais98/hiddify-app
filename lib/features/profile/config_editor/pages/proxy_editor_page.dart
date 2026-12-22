@@ -3,13 +3,19 @@ import 'dart:convert';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_document.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
 import 'package:hiddify/features/profile/config_editor/model/field_docs.dart';
+import 'package:hiddify/features/profile/config_editor/widgets/editor_heading.dart';
 import 'package:hiddify/features/profile/config_editor/widgets/protocol_avatar.dart';
 import 'package:hiddify/features/profile/config_editor/widgets/schema_fields.dart';
 import 'package:hiddify/features/proxy/widget/insecure_proxy.dart';
@@ -62,6 +68,7 @@ class ProxyEditorPage extends HookConsumerWidget {
     final draft = useMemoized(() => deepCopy(item)! as Map<String, dynamic>);
     final dirty = useState(isNew);
     final jsonView = useState(false);
+    final jsonValid = useState(true);
     // bumped when the JSON view replaced the item, so the form's fields start again from its values
     final generation = useState(0);
     // the fields change the draft in place; this rebuilds the page around them
@@ -75,6 +82,11 @@ class ProxyEditorPage extends HookConsumerWidget {
     final type = draft['type'] as String? ?? '';
     final info = docs.protocol(type);
     final title = isNew ? s.newItem(protocol: info.displayName) : (draft['tag'] as String? ?? s.editItem);
+    final aurora = BlizzardPresentation.isActive(context);
+    final summary = protocolSummary(draft, docs);
+    final formAvailable = data.value?.schema.protocol(kind, type) != null;
+    final tag = draft['tag'];
+    final tagTaken = tag is String && otherTags.contains(tag);
 
     Future<void> close() async {
       if (!dirty.value || await _confirmDiscard(context, t)) {
@@ -89,41 +101,60 @@ class ProxyEditorPage extends HookConsumerWidget {
       },
       child: BlizzardPage(
         appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.close_rounded),
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: close,
+          leading: Center(
+            child: BlizzardGlass(
+              active: aurora,
+              radius: BlizzardRadii.sheet,
+              child: SizedBox.square(dimension: 48, child: CloseButton(onPressed: close)),
+            ),
           ),
+          centerTitle: false,
           titleSpacing: 0,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text(
-                protocolSummary(draft, docs),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
+          title: aurora
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      summary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
           actions: [
-            IconButton(
-              tooltip: jsonView.value ? s.formView : s.jsonView,
-              isSelected: jsonView.value,
-              icon: const Icon(Icons.data_object_rounded),
-              onPressed: () {
-                if (jsonView.value) generation.value++;
-                jsonView.value = !jsonView.value;
-              },
-            ),
+            if (formAvailable)
+              ...blizzardToolbarActions(context, [
+                IconButton(
+                  tooltip: jsonView.value ? s.formView : s.jsonView,
+                  isSelected: jsonView.value,
+                  icon: const Icon(Icons.data_object_rounded),
+                  onPressed: !jsonValid.value
+                      ? null
+                      : () {
+                          if (jsonView.value) generation.value++;
+                          jsonView.value = !jsonView.value;
+                        },
+                ),
+              ]),
             const Gap(4),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(draft),
-              child: Text(isNew ? t.common.add : t.common.done),
-            ),
+            if (aurora && MediaQuery.textScalerOf(context).scale(17) >= 25)
+              ...blizzardToolbarActions(context, [
+                IconButton(
+                  tooltip: isNew ? t.common.add : t.common.done,
+                  icon: const Icon(Icons.check_rounded),
+                  onPressed: jsonValid.value && !tagTaken ? () => Navigator.of(context).pop(draft) : null,
+                ),
+              ])
+            else
+              FilledButton(
+                onPressed: jsonValid.value && !tagTaken ? () => Navigator.of(context).pop(draft) : null,
+                child: Text(isNew ? t.common.add : t.common.done),
+              ),
             const Gap(12),
           ],
         ),
@@ -135,7 +166,11 @@ class ProxyEditorPage extends HookConsumerWidget {
               child: jsonView.value || data.schema.protocol(kind, type) == null
                   ? _ItemJson(
                       item: draft,
-                      onChanged: changed,
+                      heading: aurora ? EditorHeading(s.jsonView, subtitle: title) : null,
+                      onEdited: (valid) {
+                        jsonValid.value = valid;
+                        changed();
+                      },
                       t: t,
                       note: jsonView.value ? null : s.unknownProtocol(type: type),
                     )
@@ -143,6 +178,7 @@ class ProxyEditorPage extends HookConsumerWidget {
                       key: ValueKey(generation.value),
                       child: _ItemForm(
                         kind: kind,
+                        heading: aurora ? EditorHeading(title, subtitle: summary == title ? null : summary) : null,
                         item: draft,
                         node: data.schema.protocol(kind, type)!,
                         scope: FormScope(type: type, docs: data.docs, tags: otherTags, onChanged: changed, t: t),
@@ -178,6 +214,7 @@ Future<bool> _confirmDiscard(BuildContext context, Translations t) async =>
 class _ItemForm extends StatelessWidget {
   const _ItemForm({
     required this.kind,
+    required this.heading,
     required this.item,
     required this.node,
     required this.scope,
@@ -187,6 +224,7 @@ class _ItemForm extends StatelessWidget {
   });
 
   final ConfigItemKind kind;
+  final Widget? heading;
   final Map<String, dynamic> item;
   final SchemaNode node;
   final FormScope scope;
@@ -213,9 +251,11 @@ class _ItemForm extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       children: [
+        if (heading != null) heading!,
         _ProtocolHeader(kind: kind, info: info, item: item, persian: persian, t: scope.t),
         _SectionTitle(s.general),
         SectionCard(
+          padding: const EdgeInsets.symmetric(horizontal: BlizzardSpacing.s16, vertical: BlizzardSpacing.s8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -325,10 +365,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(4, 20, 4, 8),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
-    ),
+    child: Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.titleSmall)),
   );
 }
 
@@ -354,6 +391,73 @@ class _ProtocolHeader extends StatelessWidget {
     final scheme = theme.colorScheme;
     final uri = info.docUri(persian: persian);
     final reason = insecureReason(item);
+    final aurora = BlizzardPresentation.isActive(context);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ProtocolAvatar(type: info.type, label: info.displayName, size: 48),
+            const Gap(14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(info.displayName, style: theme.textTheme.titleLarge),
+                      if (kind == ConfigItemKind.endpoint) _Badge(t.pages.configEditor.endpointBadge),
+                    ],
+                  ),
+                  if (info.description != null) ...[const Gap(4), FieldDescription(info.description!, maxLines: 3)],
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (reason != null) ...[
+          const Gap(12),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: scheme.errorContainer.withValues(alpha: .7),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lock_open_rounded, size: 18, color: scheme.onErrorContainer),
+                const Gap(8),
+                Expanded(
+                  child: Text(
+                    insecureReasonText(t, reason),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (uri != null)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: () => UriUtils.tryLaunch(uri),
+              icon: const Icon(Icons.menu_book_rounded, size: 18),
+              label: Text(t.pages.configEditor.learnMore),
+            ),
+          ),
+      ],
+    );
+    if (aurora) {
+      return BlizzardSurface(
+        padding: const EdgeInsets.all(BlizzardSpacing.s16),
+        child: Material(type: MaterialType.transparency, child: content),
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(16),
@@ -365,66 +469,7 @@ class _ProtocolHeader extends StatelessWidget {
           colors: [scheme.primaryContainer.withValues(alpha: .55), scheme.tertiaryContainer.withValues(alpha: .35)],
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ProtocolAvatar(type: info.type, label: info.displayName, size: 48),
-              const Gap(14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(info.displayName, style: theme.textTheme.titleLarge),
-                        if (kind == ConfigItemKind.endpoint) _Badge(t.pages.configEditor.endpointBadge),
-                      ],
-                    ),
-                    if (info.description != null) ...[const Gap(4), FieldDescription(info.description!, maxLines: 3)],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (reason != null) ...[
-            const Gap(12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: scheme.errorContainer.withValues(alpha: .7),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.lock_open_rounded, size: 18, color: scheme.onErrorContainer),
-                  const Gap(8),
-                  Expanded(
-                    child: Text(
-                      insecureReasonText(t, reason),
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (uri != null)
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                onPressed: () => UriUtils.tryLaunch(uri),
-                icon: const Icon(Icons.menu_book_rounded, size: 18),
-                label: Text(t.pages.configEditor.learnMore),
-              ),
-            ),
-        ],
-      ),
+      child: content,
     );
   }
 }
@@ -447,32 +492,45 @@ class _Badge extends StatelessWidget {
 
 /// The item as JSON text; a valid object replaces the item.
 class _ItemJson extends HookWidget {
-  const _ItemJson({required this.item, required this.onChanged, required this.t, this.note});
+  const _ItemJson({required this.item, required this.onEdited, required this.t, this.heading, this.note});
 
   final Map<String, dynamic> item;
-  final VoidCallback onChanged;
+  final ValueChanged<bool> onEdited;
   final Translations t;
+  final Widget? heading;
   final String? note;
 
   @override
   Widget build(BuildContext context) {
     final controller = useTextEditingController(text: const JsonEncoder.withIndent('  ').convert(item));
     final error = useState<String?>(null);
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.all(16),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final aurora = BlizzardPresentation.isActive(context);
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.all(BlizzardMetrics.screenMargin),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (heading != null) heading!,
           if (note != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(note!)),
           Expanded(
             child: TextField(
               controller: controller,
               expands: true,
               maxLines: null,
+              autocorrect: false,
+              enableSuggestions: false,
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              textDirection: TextDirection.ltr,
               textAlignVertical: TextAlignVertical.top,
-              style: const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo', 'Consolas'], fontSize: 13),
+              style: aurora
+                  ? BlizzardTheme.codeStyle(theme).copyWith(height: 1.45)
+                  : const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo', 'Consolas'], fontSize: 13),
               decoration: InputDecoration(
+                contentPadding: const EdgeInsets.all(BlizzardSpacing.s16),
                 errorText: error.value,
                 errorMaxLines: 3,
                 filled: true,
@@ -484,15 +542,17 @@ class _ItemJson extends HookWidget {
                   final parsed = jsonDecode(text);
                   if (parsed is! Map<String, dynamic>) {
                     error.value = t.pages.configEditor.notAnObject;
+                    onEdited(false);
                     return;
                   }
                   error.value = null;
                   item
                     ..clear()
                     ..addAll(parsed);
-                  onChanged();
+                  onEdited(true);
                 } on FormatException catch (e) {
                   error.value = t.pages.configEditor.invalidJson(error: e.message);
+                  onEdited(false);
                 }
               },
             ),

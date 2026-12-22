@@ -24,6 +24,8 @@ class SettingDetailChips<T extends Object> extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = scrollController ?? useScrollController();
+    final labelSize = Theme.of(context).textTheme.labelMedium?.fontSize ?? 12;
+    final chipHeight = (MediaQuery.textScalerOf(context).scale(labelSize) * 1.25 + 16).clamp(32.0, double.infinity);
     final showStartBtn = useState(false);
     final showEndBtn = useState(true);
 
@@ -56,6 +58,7 @@ class SettingDetailChips<T extends Object> extends HookConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted || !controller.hasClients) return;
           if (controller.position.maxScrollExtent <= 0) {
             showStartBtn.value = false;
             showEndBtn.value = false;
@@ -66,7 +69,7 @@ class SettingDetailChips<T extends Object> extends HookConsumerWidget {
         });
         return Container(
           padding: const EdgeInsets.only(bottom: 8),
-          height: 32,
+          height: chipHeight,
           child: PlatformUtils.isDesktop
               ? Stack(
                   children: [

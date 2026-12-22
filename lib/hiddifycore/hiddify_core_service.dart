@@ -343,6 +343,16 @@ class HiddifyCoreService with InfraLogger {
 
   Future<void> refreshVpnStatus() => _inFrontOrder(core.refreshVpnStatus);
 
+  /// Use the same persisted settings as Connect, without starting a tunnel,
+  /// replacing the current session's options or sending anything to bgClient.
+  Future<void> prepareSystemVpn(SingboxConfigOption options) => _inFrontOrder(() async {
+    if (!_frontUp || core.frontNeedsSetup) throw StateError('Foreground core unavailable');
+    final response = await core.fgClient.changeHiddifySettings(
+      ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
+    );
+    if (response.messageType != MessageType.EMPTY) throw StateError('System VPN settings rejected');
+  });
+
   /// Sends [options] to the core. [forConnection] is false for the options a profile is only checked
   /// with (ProfileRepository.validateConfig): the connection keeps the route of its own options.
   TaskEither<String, Unit> changeOptions(
@@ -380,6 +390,7 @@ class HiddifyCoreService with InfraLogger {
         return left(e.toString());
       }
       if (isCancelled?.call() == true) return right(unit);
+      if (PlatformUtils.isIOS && !forConnection) return right(unit);
       // Validation can use the app's own core without touching an unverified VPN session.
       if (currentState case CoreVpnStatusUnavailable(:final message)) {
         return forConnection ? left(message ?? 'VPN status unavailable') : right(unit);

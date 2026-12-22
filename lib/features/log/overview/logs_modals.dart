@@ -134,7 +134,7 @@ class _LogsRecentModalState extends ConsumerState<LogsRecentModal> {
     final matches = logRing.view(minLevel: _minLevel, category: _category, text: _text);
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(4, 20, 4, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -157,7 +157,9 @@ class _LogsRecentModalState extends ConsumerState<LogsRecentModal> {
                 children: [
                   Text(t.pages.logs.linesMatch(count: matches.length), style: Theme.of(context).textTheme.labelMedium),
                   const SizedBox(height: 12),
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
                       FilledButton.icon(
                         onPressed: () async {
@@ -167,7 +169,6 @@ class _LogsRecentModalState extends ConsumerState<LogsRecentModal> {
                         icon: const Icon(Icons.copy_rounded, size: 18),
                         label: Text(t.common.addToClipboard),
                       ),
-                      const SizedBox(width: 10),
                       OutlinedButton.icon(
                         onPressed: () async {
                           Navigator.of(context).pop();

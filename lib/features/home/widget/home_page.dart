@@ -23,10 +23,10 @@ import 'package:hiddify/features/profile/widget/profile_tile.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_card.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
 import 'package:hiddify/features/settings/widget/design_picker.dart';
 import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/features/simple/simple_home.dart';
-import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -365,15 +365,15 @@ class HomeTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return const Row(
       children: [
         // Both sides: bootstrap precaches the SVG (#2800), but when that fails or times out it is
         // decoded after the first frame, and until then flutter_svg lays out an empty box of the
         // given size. With the height alone that box had no width, so the title moved right when
         // the logo arrived (#2789).
-        Assets.images.lumaMark.svg(width: 24, height: 24),
-        const Gap(8),
-        const Text.rich(
+        LumaMark(size: 24),
+        Gap(8),
+        Text.rich(
           TextSpan(
             children: [
               TextSpan(text: Constants.appName),

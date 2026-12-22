@@ -1,5 +1,7 @@
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/features/route_rules/widget/routing_presentation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:protobuf/protobuf.dart';
@@ -33,20 +35,57 @@ class SettingCheckbox extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final aurora = BlizzardPresentation.isActive(context);
+    final strings = ref.watch(translationsProvider).requireValue;
     return ListTile(
+      trailing: aurora ? const Icon(Icons.chevron_right_rounded) : null,
       title: Text(title),
       subtitle: Text(textWithTranslation(selectedValues, ref)),
       onTap: () async {
-        final result = await ref
-            .read(dialogNotifierProvider.notifier)
-            .showSettingCheckbox(
-              title: title,
-              values: values,
-              selectedValues: selectedValues,
-              defaultValue: defaultValue,
-              t: t,
-            );
-        if (result is List<ProtobufEnum>) setValue(result);
+        final selected = selectedValues.toSet();
+        final result = aurora
+            ? await showRoutingSheet<List<ProtobufEnum>>(
+                context: context,
+                title: title,
+                rows: (context) => [
+                  for (final option in values)
+                    StatefulBuilder(
+                      builder: (context, setState) => RoutingSheetRow(
+                        title: t?['$option'] ?? '$option',
+                        selected: selected.contains(option),
+                        multiSelect: true,
+                        onTap: () => setState(() {
+                          if (!selected.remove(option)) selected.add(option);
+                        }),
+                      ),
+                    ),
+                ],
+                footer: (context) => Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  children: [
+                    if (defaultValue != null)
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(defaultValue),
+                        child: Text(strings.common.reset),
+                      ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pop(selected.toList()),
+                      child: Text(strings.common.done),
+                    ),
+                  ],
+                ),
+              )
+            : await ref
+                  .read(dialogNotifierProvider.notifier)
+                  .showSettingCheckbox(
+                    title: title,
+                    values: values,
+                    selectedValues: selectedValues,
+                    defaultValue: defaultValue,
+                    t: t,
+                  );
+        if (context.mounted && result != null) setValue(result);
       },
     );
   }

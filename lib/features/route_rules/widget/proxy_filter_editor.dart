@@ -1,7 +1,9 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/route_rules/model/proxy_filter.dart';
+import 'package:hiddify/features/route_rules/widget/routing_presentation.dart';
 import 'package:hiddify/utils/validators.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +25,7 @@ class ProxyFilterEditor extends HookConsumerWidget {
     final strings = t.pages.settings.routing.routeRule.rule;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final aurora = BlizzardPresentation.isActive(context);
 
     final initial = useMemoized(() => ProxyFilter.parse(value));
     final mode = useState(initial.mode);
@@ -84,46 +87,81 @@ class ProxyFilterEditor extends HookConsumerWidget {
                 ],
               ),
               const Gap(12),
-              LayoutBuilder(
-                builder: (context, box) {
-                  // four labels do not fit one line on a phone: two by two there, one segmented bar elsewhere
-                  if (box.maxWidth >= 480) {
-                    return SegmentedButton<ProxyFilterMode>(
-                      showSelectedIcon: false,
-                      segments: [
+              if (aurora)
+                OutlinedButton(
+                  onPressed: () async {
+                    final next = await showRoutingSheet<ProxyFilterMode>(
+                      context: context,
+                      title: strings.proxyFilterTitle,
+                      rows: (context) => [
                         for (final option in ProxyFilterMode.values)
-                          ButtonSegment(value: option, label: Text(label(option)), icon: Icon(iconOf(option), size: 18)),
+                          RoutingSheetRow(
+                            leading: Icon(iconOf(option)),
+                            title: label(option),
+                            selected: option == mode.value,
+                            onTap: () => Navigator.of(context).pop(option),
+                          ),
                       ],
-                      selected: {mode.value},
-                      onSelectionChanged: (selection) => pick(selection.first),
                     );
-                  }
-                  Widget chip(ProxyFilterMode option) => Expanded(
-                    child: ChoiceChip(
-                      showCheckmark: false,
-                      avatar: Icon(iconOf(option), size: 18),
-                      label: SizedBox(width: double.infinity, child: Text(label(option), overflow: TextOverflow.ellipsis)),
-                      selected: mode.value == option,
-                      onSelected: (_) => pick(option),
-                    ),
-                  );
-                  const modes = ProxyFilterMode.values;
-                  return Column(
+                    if (context.mounted && next != null && next != mode.value) pick(next);
+                  },
+                  child: Row(
                     children: [
-                      for (var i = 0; i < modes.length; i += 2) ...[
-                        if (i > 0) const Gap(8),
-                        Row(
-                          children: [
-                            chip(modes[i]),
-                            const Gap(8),
-                            if (i + 1 < modes.length) chip(modes[i + 1]) else const Spacer(),
-                          ],
-                        ),
-                      ],
+                      Icon(iconOf(mode.value), size: 18),
+                      const Gap(8),
+                      Expanded(child: Text(label(mode.value))),
+                      const Icon(Icons.chevron_right_rounded, size: 20),
                     ],
-                  );
-                },
-              ),
+                  ),
+                )
+              else
+                LayoutBuilder(
+                  builder: (context, box) {
+                    // four labels do not fit one line on a phone: two by two there, one segmented bar elsewhere
+                    if (box.maxWidth >= 480) {
+                      return SegmentedButton<ProxyFilterMode>(
+                        showSelectedIcon: false,
+                        segments: [
+                          for (final option in ProxyFilterMode.values)
+                            ButtonSegment(
+                              value: option,
+                              label: Text(label(option)),
+                              icon: Icon(iconOf(option), size: 18),
+                            ),
+                        ],
+                        selected: {mode.value},
+                        onSelectionChanged: (selection) => pick(selection.first),
+                      );
+                    }
+                    Widget chip(ProxyFilterMode option) => Expanded(
+                      child: ChoiceChip(
+                        showCheckmark: false,
+                        avatar: Icon(iconOf(option), size: 18),
+                        label: SizedBox(
+                          width: double.infinity,
+                          child: Text(label(option), overflow: TextOverflow.ellipsis),
+                        ),
+                        selected: mode.value == option,
+                        onSelected: (_) => pick(option),
+                      ),
+                    );
+                    const modes = ProxyFilterMode.values;
+                    return Column(
+                      children: [
+                        for (var i = 0; i < modes.length; i += 2) ...[
+                          if (i > 0) const Gap(8),
+                          Row(
+                            children: [
+                              chip(modes[i]),
+                              const Gap(8),
+                              if (i + 1 < modes.length) chip(modes[i + 1]) else const Spacer(),
+                            ],
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
               AnimatedSize(
                 duration: const Duration(milliseconds: 180),
                 alignment: Alignment.topCenter,

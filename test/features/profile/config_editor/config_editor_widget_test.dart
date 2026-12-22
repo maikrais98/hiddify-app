@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/features/profile/config_editor/config_editor_data.dart';
 import 'package:hiddify/features/profile/config_editor/model/config_schema.dart';
 import 'package:hiddify/features/profile/config_editor/model/field_docs.dart';
@@ -12,6 +15,7 @@ import 'package:hiddify/features/profile/config_editor/pages/proxy_wizard_page.d
 import 'package:hiddify/features/profile/config_editor/widgets/config_editor.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   final data = ConfigEditorData(
@@ -19,8 +23,14 @@ void main() {
     FieldDocs.decode(File('assets/config_editor/config_field_docs.json').readAsStringSync()),
   );
 
-  Future<void> pump(WidgetTester tester, Widget child) async {
-    tester.view.physicalSize = const Size(1000, 1800);
+  late SharedPreferences preferences;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    preferences = await SharedPreferences.getInstance();
+  });
+
+  Future<void> pump(WidgetTester tester, Widget child, {Size size = const Size(1000, 1800)}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -28,6 +38,7 @@ void main() {
         overrides: [
           translationsProvider.overrideWith((ref) => AppLocale.en.buildSync()),
           configEditorDataProvider.overrideWith((ref) => data),
+          sharedPreferencesProvider.overrideWith((ref) => preferences),
         ],
         child: MaterialApp(home: child),
       ),
@@ -176,7 +187,71 @@ void main() {
     expect(find.text('WireGuard'), findsWidgets);
   });
 
+  testWidgets('a compact protocol picker shows an empty result and clears the query', (tester) async {
+    final t = AppLocale.en.buildSync();
+    final s = t.pages.configEditor;
+    await pump(tester, ProtocolPickerPage(data: data), size: const Size(390, 844));
+    expect(find.byType(SliverGrid), findsNothing);
+    await tester.enterText(find.byType(SearchBar), 'missing-demo-protocol');
+    await tester.pumpAndSettle();
+    expect(find.text(s.noMatch(query: 'missing-demo-protocol')), findsOneWidget);
+    await tester.tap(find.byTooltip(t.common.clear));
+    await tester.pumpAndSettle();
+    expect(find.text('VLESS'), findsOneWidget);
+    expect(find.text(s.noMatch(query: 'missing-demo-protocol')), findsNothing);
+  });
+
+  testWidgets('the protocol picker accepts only one tap while selection feedback is pending', (tester) async {
+    final effect = Completer<void>();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var selections = 0;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        selections++;
+        await effect.future;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async {
+              final picked = await ProtocolPickerPage.open(context, data);
+              if (picked != null && context.mounted) {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => Scaffold(body: Text(picked.type))),
+                );
+              }
+            },
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('VLESS'));
+    await tester.pump();
+    await tester.tap(find.text('VMess'));
+    await tester.pump();
+    expect(selections, 1);
+    effect.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('vless'), findsOneWidget);
+    expect(find.byType(ProtocolPickerPage), findsNothing);
+  });
+
   testWidgets('the wizard makes a VLESS draft with WebSocket and REALITY', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final haptics = <Object?>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     Map<String, dynamic>? draft;
     await pump(
       tester,
@@ -208,6 +283,13 @@ void main() {
 
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(1), 'example.com');
+    await tester.enterText(fields.at(2), '99999');
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    final t = AppLocale.en.buildSync();
+    expect(find.text(t.pages.configEditor.outOfRange(min: '0', max: '65535')), findsOneWidget);
+    expect(find.text('Step 1 of 5'), findsOneWidget);
+    expect(haptics, isEmpty);
     await tester.enterText(fields.at(2), '443');
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
@@ -219,6 +301,9 @@ void main() {
     expect(find.text('Step 3 of 5'), findsOneWidget);
     await tester.tap(find.text('WS'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('WS'));
+    await tester.pumpAndSettle();
+    expect(haptics, ['HapticFeedbackType.selectionClick']);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
@@ -232,6 +317,7 @@ void main() {
     expect(find.text('VLESS · WS · REALITY'), findsOneWidget);
     await tester.tap(find.text('Create draft'));
     await tester.pumpAndSettle();
+    expect(haptics, ['HapticFeedbackType.selectionClick', 'HapticFeedbackType.selectionClick']);
     expect(draft?['tag'], 'vless-2');
     expect(draft?['server'], 'example.com');
     expect(draft?['server_port'], 443);

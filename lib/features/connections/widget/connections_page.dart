@@ -3,6 +3,7 @@ import 'package:gap/gap.dart';
 import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
@@ -55,7 +56,21 @@ class ConnectionsPage extends HookConsumerWidget {
         title: Text(c.title),
         actions: [
           if (list != null && list.connections.isNotEmpty)
-            IconButton(tooltip: c.closeAll, icon: const Icon(Icons.clear_all_rounded), onPressed: () => close(null)),
+            IconButton(
+              tooltip: c.closeAll,
+              icon: const Icon(Icons.clear_all_rounded),
+              onPressed: () async {
+                final confirmed = await ref
+                    .read(dialogNotifierProvider.notifier)
+                    .showConfirmation(
+                      title: c.closeAll,
+                      message: c.confirmCloseAll(count: list.connections.length),
+                      destructive: true,
+                      positiveBtnTxt: c.closeAll,
+                    );
+                if (confirmed && context.mounted) await close(null);
+              },
+            ),
           const Gap(8),
         ],
       ),
@@ -114,7 +129,7 @@ class ConnectionsPage extends HookConsumerWidget {
                   sliver: SliverToBoxAdapter(child: RouteTestCard(query: tested.value)),
                 ),
               // iOS cannot tell which app opened a connection
-              if (!PlatformUtils.isIOS)
+              if (!PlatformUtils.usesIOSLayout)
                 SliverToBoxAdapter(
                   child: SwitchListTile.adaptive(
                     title: Text(c.showPrograms),

@@ -62,7 +62,7 @@ void main() {
     expect(find.text(strings.categories.streaming), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
     // no second check while one runs
-    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, strings.checkAgain)).onPressed, isNull);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, strings.checkAgain)).onPressed, isNull);
 
     reports.add(
       ServiceCheckReport(
@@ -88,7 +88,7 @@ void main() {
     expect(find.text(strings.details.originalsOnly), findsOneWidget);
     expect(find.text('US'), findsOneWidget);
     expect(find.textContaining('104.28.215.142'), findsOneWidget);
-    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, strings.checkAgain)).onPressed, isNotNull);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, strings.checkAgain)).onPressed, isNotNull);
   });
 
   testWidgets('a service opens how it was checked, request by request', (tester) async {
@@ -156,11 +156,20 @@ void main() {
         status: ServiceStatus.SERVICE_STATUS_AVAILABLE,
         region: 'FR',
         steps: [
-          ServiceCheckStep(url: 'https://grok.com/', code: 200, durationMs: Int64(553), size: Int64(10), found: ['countryCode']),
+          ServiceCheckStep(
+            url: 'https://grok.com/',
+            code: 200,
+            durationMs: Int64(553),
+            size: Int64(10),
+            found: ['countryCode'],
+          ),
         ],
       ),
     );
-    expect(text, 'Grok (grok): SERVICE_STATUS_AVAILABLE FR\nGET https://grok.com/ → 200 · 553 ms · 10 B\n  found: countryCode');
+    expect(
+      text,
+      'Grok (grok): SERVICE_STATUS_AVAILABLE FR\nGET https://grok.com/ → 200 · 553 ms · 10 B\n  found: countryCode',
+    );
   });
 
   testWidgets('the address the services see heads the list, and opens in full', (tester) async {
@@ -220,7 +229,13 @@ void main() {
     expect(find.descendant(of: sheet, matching: find.text('AS12876 · Scaleway SAS')), findsOneWidget);
     expect(find.descendant(of: sheet, matching: find.text('Europe/Paris')), findsOneWidget);
     expect(find.descendant(of: sheet, matching: find.text('0 / 100 · ${a.riskLow}')), findsOneWidget);
-    expect(find.descendant(of: sheet, matching: find.text(a.source(source: 'ipquery.io'))), findsOneWidget);
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.text(a.source(source: 'ipquery.io')),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a check that cannot run says why', (tester) async {

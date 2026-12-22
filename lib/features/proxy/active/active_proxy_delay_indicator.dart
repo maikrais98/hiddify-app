@@ -95,17 +95,10 @@ class ActiveProxyDelayIndicator extends HookConsumerWidget with InfraLogger {
         children: [
           if (!inline) ...[const Icon(Icons.wifi_rounded, size: 20), const Gap(6)],
           if (isValid)
-            Text.rich(
+            Text(
+              t.pages.proxies.delay.value(delay: delay),
+              style: bold,
               semanticsLabel: t.pages.proxies.delay.result(delay: delay),
-              TextSpan(
-                children: [
-                  TextSpan(text: delay.toString(), style: bold),
-                  TextSpan(
-                    text: " ms",
-                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
             )
           else
             Semantics(label: t.pages.proxies.delay.testing, child: const ShimmerSkeleton(width: 44, height: 16)),

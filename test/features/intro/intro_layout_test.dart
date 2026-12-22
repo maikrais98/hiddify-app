@@ -59,8 +59,13 @@ void main() {
       final page = tester.getRect(find.byType(SingleChildScrollView));
       expect(button.overlaps(page), isFalse, reason: 'button $button lies over the page $page');
       expect(button.bottom, lessThanOrEqualTo(size.height));
-      // it stays at the end, where it was
+      // Both forms retain the safe-area margin.
       expect(button.right, closeTo(size.width - 16, 1));
+      if (size.width < 400) {
+        expect(button.left, closeTo(page.left, 1));
+        expect(button.right, closeTo(page.right, 1));
+        expect(page.left, closeTo(16, 1));
+      }
     });
   }
 }

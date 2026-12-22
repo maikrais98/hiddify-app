@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:hiddify/features/profile/data/profile_parser.dart';
@@ -69,44 +70,132 @@ class SubscriptionCabinetData {
   }
 }
 
-final _addressInName = RegExp(r'://|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b[\da-f]{8}-[\da-f]{4}-', caseSensitive: false);
-final _protocolInName = RegExp(
-  r'\b(?:vless|vmess|trojan|shadowsocks|ss|hysteria2?|wireguard|tuic|socks5?|tcp|udp|grpc|xtls-rprx-vision|xtls|tls|reality|ws|websocket|vision)\b',
+final _addressInName = RegExp(
+  r':\s*/\s*/|\?\s*\S|[?&#][\w.%~-]+=|\S@\S|'
+  r'\b(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|'
+  r'\b[\da-f]{8}-[\da-f]{4}-|\b(?:data|file|javascript|mailto):|'
+  r'::[\da-f]|[\da-f]::|\b(?:[\da-f]{1,4}:){7}[\da-f]{1,4}\b',
   caseSensitive: false,
 );
-final _inlineLink = RegExp(r'\bwww\.|[^\s]+@[^\s]+|\b[^\s/]+\.[a-z]{2,}/\S', caseSensitive: false);
-final _nameEdges = RegExp(r'^[\s|/·:,+()\[\]_-]+|[\s|/·:,+()\[\]_-]+$');
+final _protocolInName = RegExp(
+  r'\b(?:vless|vmess|trojan|shadowsocks|ss|hysteria2?|wireguard|tuic|socks5?|tcp|udp|grpc|xtls-rprx-vision|xtls|tls|ws|websocket|(?:reality|vision)(?!\s+vpn\b))\b',
+  caseSensitive: false,
+);
+final _nameEdges = RegExp(r'^[\s|/·:,+_-]+|[\s|/·:,+_-]+$');
 final _duplicateSuffix = RegExp(r'\s+\(\d+\)$');
+final _legacyFilenameExtension = RegExp(r'\.(json|yaml|yml|txt)[\s\S]*');
+final _spacesInName = RegExp(r'\s+');
+final _percentEncoded = RegExp(r'(?:%[\da-fA-F]{2})+');
+// Keep ZWNJ and ZWJ for natural writing and emoji. Drop invisible formatting and bidi directives.
+final _controlsInName = RegExp(
+  r'[\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]',
+);
 
-String? cabinetProfileName(RemoteProfileEntity profile) {
-  final name = profile.name.trim();
-  final source = profile.url.trim();
-  final label = _cabinetName(name);
-  if (label == null || name == source || label == source) return null;
-  if (Uri.tryParse(source) case final uri?) {
-    try {
-      final titles = {
-        for (final value in [name, label]) value.replaceFirst(_duplicateSuffix, ''),
-      };
-      if (uri.pathSegments.any(titles.contains) ||
-          uri.queryParametersAll.values.expand((values) => values).any(titles.contains) ||
-          uri.userInfo.split(':').map(Uri.decodeComponent).any(titles.contains) ||
-          titles.contains(Uri.decodeComponent(uri.fragment))) {
+String profileDisplayName(ProfileEntity profile, {required String fallback}) => cabinetProfileName(profile) ?? fallback;
+
+/// Assign identical labels by ID across the full list, before filtering it for display.
+Map<String, String> profileDisplayNames(Iterable<ProfileEntity> profiles, {required String fallback}) {
+  final names = <String, String>{};
+  final groups = <String, List<String>>{};
+  for (final profile in profiles) {
+    final name = profileDisplayName(profile, fallback: fallback);
+    names[profile.id] = name;
+    (groups[name] ??= []).add(profile.id);
+  }
+  final used = groups.keys.toSet();
+  for (final entry in groups.entries) {
+    if (entry.value.length < 2) continue;
+    var number = 1;
+    for (final id in entry.value..sort()) {
+      var label = '${number++} · ${entry.key}';
+      while (!used.add(label)) {
+        label = '${number++} · ${entry.key}';
+      }
+      names[id] = label;
+    }
+  }
+  return names;
+}
+
+String? cabinetProfileName(ProfileEntity profile) {
+  final alias = userProfileDisplayName(profile);
+  if (alias != null) return alias;
+  final stored = _safeProfileName(profile, profile.name);
+  // The importer used this English placeholder when no name was provided.
+  if (profile is RemoteProfileEntity && stored?.replaceFirst(_duplicateSuffix, '') == 'Remote Profile') {
+    return providerProfileDisplayName(profile);
+  }
+  return stored ?? providerProfileDisplayName(profile);
+}
+
+String? userProfileDisplayName(ProfileEntity profile) {
+  final name = _safeProfileName(profile, profile.userOverride?.name, stripProtocols: false);
+  if (name == null) return null;
+  // Keep the existing copy number when the saved name was derived from this alias.
+  final stored = _safeProfileName(profile, profile.name, stripProtocols: false);
+  return stored?.replaceFirst(_duplicateSuffix, '') == name ? stored : name;
+}
+
+String? providerProfileDisplayName(ProfileEntity profile) {
+  final header = profile.populatedHeaders?['profile-title'];
+  if (header is! String) return null;
+  final title = header.startsWith('base64:') ? ProfileParser.decodeBase64Title(header.substring(7)) : header;
+  return _safeProfileName(profile, title);
+}
+
+String _singleLine(String value) => value.replaceAll(_controlsInName, '').replaceAll(_spacesInName, ' ').trim();
+
+String _decodedName(String value) {
+  if (!value.contains('%')) return value;
+  // Decode byte runs only. A title can mix Unicode, escaped URL text and a literal percent sign.
+  return _singleLine(
+    value.replaceAllMapped(_percentEncoded, (match) {
+      final escaped = match[0]!;
+      final bytes = [
+        for (var index = 0; index < escaped.length; index += 3)
+          int.parse(escaped.substring(index + 1, index + 3), radix: 16),
+      ];
+      return utf8.decode(bytes, allowMalformed: true);
+    }),
+  );
+}
+
+String? _safeProfileName(ProfileEntity profile, String? raw, {bool stripProtocols = true}) {
+  if (raw == null) return null;
+  final name = _singleLine(raw);
+  final decoded = _decodedName(name);
+  if (name.isEmpty || _addressInName.hasMatch(decoded)) return null;
+  final label = stripProtocols && _protocolInName.hasMatch(name)
+      ? _singleLine(name.replaceAll(_protocolInName, '').replaceAll(_nameEdges, ''))
+      : name;
+  if (label.isEmpty || _addressInName.hasMatch(_decodedName(label))) return null;
+
+  if (profile case RemoteProfileEntity(:final url)) {
+    final titles = {
+      for (final value in [decoded, _decodedName(label)]) ...[value, value.replaceFirst(_duplicateSuffix, '')],
+    };
+    if (titles.contains(_decodedName(url.trim()))) return null;
+    final uri = Uri.tryParse(url.trim());
+    if (uri != null) {
+      try {
+        // ProfileParser.parse can save the last part of the URL with its extension removed.
+        final legacySource = uri.userInfo.isEmpty ? url : uri.replace(userInfo: '').toString();
+        final legacyTail = legacySource.substring(legacySource.lastIndexOf('/') + 1);
+        final legacyName = _decodedName(_singleLine(legacyTail.replaceFirst(_legacyFilenameExtension, '')));
+        if (titles.contains(uri.host) ||
+            titles.contains(legacyName) ||
+            uri.pathSegments.map(_singleLine).any(titles.contains) ||
+            uri.queryParametersAll.values.expand((values) => values).map(_singleLine).any(titles.contains) ||
+            uri.userInfo.split(':').map(_decodedName).any(titles.contains) ||
+            titles.contains(_decodedName(uri.fragment))) {
+          return null;
+        }
+      } on FormatException {
         return null;
       }
-    } on FormatException {
-      return null;
     }
   }
   return label;
-}
-
-String? cabinetLocalProfileName(LocalProfileEntity profile) => _cabinetName(profile.name.trim());
-
-String? _cabinetName(String name) {
-  if (name.isEmpty || _addressInName.hasMatch(name) || _inlineLink.hasMatch(name)) return null;
-  final label = name.replaceAll(_protocolInName, '').replaceAll(_nameEdges, '').replaceAll(RegExp(r'\s+'), ' ');
-  return label.isEmpty ? null : label;
 }
 
 final _hostLabel = RegExp(r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$');

@@ -101,6 +101,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
         return p != null && p.keepsTop && p.keepTopPinned.contains(proxy.tag);
       }),
     );
+    final groupTarget = proxy.isGroup ? proxy.groupNowDisplay(t) : '';
     final word = switch (state) {
       ProxyRowState.connecting => t.pages.proxies.status.connecting,
       ProxyRowState.registering => t.pages.proxies.status.registering,
@@ -161,11 +162,15 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
           )
         : null;
     Widget tile(Widget? trailing) => ListTile(
-      contentPadding: showDetailsButton ? const EdgeInsetsDirectional.only(start: 8) : null,
+      contentPadding: showDetailsButton ? const EdgeInsetsDirectional.only(start: 12) : null,
       title: Text(
         proxy.displayName(t),
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: faded ? theme.colorScheme.onSurface.withValues(alpha: _fadedAlpha) : null),
+        style: showDetailsButton
+            ? theme.textTheme.titleSmall?.copyWith(
+                color: faded ? theme.colorScheme.onSurface.withValues(alpha: _fadedAlpha) : theme.colorScheme.onSurface,
+              )
+            : TextStyle(color: faded ? theme.colorScheme.onSurface.withValues(alpha: _fadedAlpha) : null),
       ),
       leading: Padding(
         padding: const EdgeInsetsDirectional.only(end: 8),
@@ -188,6 +193,17 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
                 top: -3,
                 child: BlizzardTooltip(message: t.dialogs.proxyInfo.keepLoaded, child: const _PinBadge()),
               ),
+            if (selected && showDetailsButton)
+              PositionedDirectional(
+                end: -4,
+                top: -3,
+                child: CircleAvatar(
+                  radius: 8,
+                  backgroundColor: theme.colorScheme.primary,
+                  foregroundColor: theme.colorScheme.onPrimary,
+                  child: const Icon(Icons.check_rounded, size: 11),
+                ),
+              ),
           ],
         ),
       ),
@@ -209,10 +225,7 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
               Flexible(
                 child: ProxyTypeLabel(
                   proxy.typeWithoutStatus,
-                  suffix: [
-                    if (proxy.isGroup)
-                      TextSpan(text: ' (${proxy.groupNowDisplay(t)})', style: theme.textTheme.bodySmall),
-                  ],
+                  suffix: [if (groupTarget.isNotEmpty) TextSpan(text: groupTarget, style: theme.textTheme.bodySmall)],
                   style: faded
                       ? TextStyle(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: _fadedAlpha))
                       : null,
@@ -284,7 +297,9 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
     return _Quiet(
       quiet: still,
       child: Material(
-        color: selected ? theme.colorScheme.primaryContainer : Colors.transparent,
+        color: selected ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(BlizzardRadii.row),
+        clipBehavior: Clip.antiAlias,
         child: LayoutBuilder(
           builder: (context, constraints) {
             if (stackActions(MediaQuery.textScalerOf(context), constraints.maxWidth)) {
@@ -293,10 +308,13 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
                 children: [
                   Flexible(child: tile(null)),
                   Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 12),
+                    padding: const EdgeInsetsDirectional.only(end: BlizzardSpacing.s8),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
-                      children: [if (delayControl != null) delayControl, const Gap(8), details],
+                      children: [
+                        if (delayControl != null) ...[Flexible(child: delayControl), const Gap(BlizzardSpacing.s4)],
+                        details,
+                      ],
                     ),
                   ),
                 ],
@@ -305,9 +323,9 @@ class ProxyTile extends HookConsumerWidget with PresLogger {
             return Row(
               children: [
                 Expanded(child: tile(delayControl)),
-                const Gap(8),
+                const Gap(4),
                 details,
-                const Gap(12),
+                const Gap(4),
               ],
             );
           },
@@ -720,6 +738,19 @@ class _FlagSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
+    if (proxy.isGroup) {
+      return SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: Container(
+            width: inner,
+            height: inner,
+            decoration: BoxDecoration(color: s.primary.withValues(alpha: .12), borderRadius: BorderRadius.circular(8)),
+            child: Icon(Icons.account_tree_outlined, size: 20, color: s.primary),
+          ),
+        ),
+      );
+    }
     final shown = proxy.flagCountries(mode);
     final ip = shown.main;
     final flag = proxyCountryFlag(shown, size: size, radius: BlizzardRadii.control / 2);

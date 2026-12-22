@@ -1,6 +1,10 @@
 part of 'simple_subscription_page.dart';
 
-class _ExpiryCard extends StatelessWidget {
+enum AuroraCardArt { curtains, horizon, prism, corona }
+
+final auroraCardArtProvider = Provider((ref) => AuroraCardArt.curtains);
+
+class _ExpiryCard extends ConsumerWidget {
   const _ExpiryCard({super.key, required this.style, required this.label, required this.word, this.number, this.unit});
 
   final _StatsStyle style;
@@ -13,17 +17,20 @@ class _ExpiryCard extends StatelessWidget {
   static const _artGap = 6.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final design = style.design;
+    final aurora = design == LumaDesign.aurora;
+    final art = aurora ? ref.watch(auroraCardArtProvider) : AuroraCardArt.curtains;
+    final pearl = art == AuroraCardArt.prism;
     final opaque = BlizzardEnvironment.opaqueOf(context);
     final foreground = switch (design) {
-      LumaDesign.aurora => const Color(0xFF07121F),
+      LumaDesign.aurora => pearl ? const Color(0xFF07121F) : _StatsStyle.ink,
       LumaDesign.spectrum => const Color(0xFF101010),
       LumaDesign.orbit => _StatsStyle.ink,
     };
-    final highlight = design == LumaDesign.orbit ? design.accent : foreground;
+    final highlight = design == LumaDesign.orbit || (aurora && !pearl) ? design.accent : foreground;
     final background = switch (design) {
-      LumaDesign.aurora => const Color(0xFFC9F7EE),
+      LumaDesign.aurora => pearl ? const Color(0xFFD7FFF8) : const Color(0xFF071522),
       LumaDesign.spectrum => const Color(0xFFFFF9EF),
       LumaDesign.orbit => const Color(0xFF030A0E),
     };
@@ -36,8 +43,12 @@ class _ExpiryCard extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 222),
         decoration: BoxDecoration(
           color: background,
-          gradient: !opaque && design == LumaDesign.aurora
-              ? const LinearGradient(colors: [Color(0xFFE5FFF8), Color(0xFFB7EEE6)])
+          gradient: !opaque && aurora && !pearl
+              ? RadialGradient(
+                  center: art == AuroraCardArt.corona ? Alignment.centerRight : Alignment.bottomCenter,
+                  radius: 1.15,
+                  colors: const [Color(0xFF174252), Color(0xFF071522)],
+                )
               : null,
         ),
         foregroundDecoration: design == LumaDesign.spectrum
@@ -54,7 +65,7 @@ class _ExpiryCard extends StatelessWidget {
                 right: 0,
                 bottom: 0,
                 height: _artHeight,
-                child: _ExpiryArtwork(key: const ValueKey('simple_subscription_expiry_art'), design: design),
+                child: _ExpiryArtwork(key: const ValueKey('simple_subscription_expiry_art'), design: design, art: art),
               ),
             // Reserve the entire artwork band after layout, including at large type.
             Padding(
@@ -95,7 +106,8 @@ class _ExpiryCard extends StatelessWidget {
 }
 
 class _ExpiryArtwork extends StatelessWidget {
-  const _ExpiryArtwork({super.key, required this.design});
+  const _ExpiryArtwork({super.key, required this.design, required this.art});
+  final AuroraCardArt art;
 
   final LumaDesign design;
 
@@ -112,7 +124,7 @@ class _ExpiryArtwork extends StatelessWidget {
             stops: [0, .17],
           ).createShader(bounds),
           child: switch (design) {
-            LumaDesign.aurora => const CustomPaint(painter: _AuroraExpiryArt()),
+            LumaDesign.aurora => CustomPaint(painter: _AuroraExpiryArt(art)),
             LumaDesign.spectrum => const _SpectrumExpiryArt(),
             LumaDesign.orbit => const _OrbitExpiryArt(),
           },
@@ -142,90 +154,122 @@ class _SpectrumExpiryArt extends StatelessWidget {
 }
 
 class _AuroraExpiryArt extends CustomPainter {
-  const _AuroraExpiryArt();
+  const _AuroraExpiryArt(this.art);
+  final AuroraCardArt art;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.scale(size.width / 346, size.height / 222);
-    const bounds = Rect.fromLTWH(0, 0, 346, 222);
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFE5FFF8), Color(0xFFABECE4), Color(0xFF63DCCB), Color(0xFF082035)],
-          stops: [0, .46, .63, 1],
-        ).createShader(bounds),
-    );
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment(-1, -.75),
-          end: Alignment(1, .75),
-          colors: [Color(0xE5F2FFF9), Color(0x4DA2EBDC), Color(0xDB8173F3)],
-          stops: [0, .58, 1],
-        ).createShader(bounds),
-    );
-
-    void ribbon(Path path, List<Color> colors, List<double> stops, double blur) {
-      final gradient = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: colors,
-        stops: stops,
-      );
-      canvas.drawPath(
-        path,
-        Paint()
-          ..shader = gradient.createShader(path.getBounds())
-          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, blur),
-      );
+    canvas.scale(size.width / 350, size.height / 76);
+    const mint = Color(0xFF66FFE2);
+    const jade = Color(0xFF29E59C);
+    const violet = Color(0xFFAEA2FF);
+    const ice = Color(0xFFAEFFFA);
+    void glow(Path path, Color color, double stroke, double sigma) {
+      final pen = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke;
+      if (sigma > 0) pen.maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, sigma);
+      canvas.drawPath(path, pen);
     }
 
-    ribbon(
-      Path()
-        ..moveTo(-12, 103)
-        ..cubicTo(42, 160, 148, 169, 225, 112)
-        ..cubicTo(282, 71, 314, 38, 362, 36)
-        ..lineTo(362, 234)
-        ..lineTo(-12, 234)
-        ..close(),
-      const [Color(0xFF9988FF), Color(0xFF8271E8), Color(0xFF4865D2), Color(0xFF043655)],
-      const [0, .37, .75, 1],
-      5.5,
-    );
-    ribbon(
-      Path()
-        ..moveTo(-12, 116)
-        ..cubicTo(58, 194, 155, 183, 226, 127)
-        ..cubicTo(279, 85, 310, 57, 361, 54)
-        ..lineTo(361, 234)
-        ..lineTo(-12, 234)
-        ..close(),
-      const [Color(0xFF80EDDF), Color(0xFF52FFD6), Color(0xFF19C8BD), Color(0xFF064F71)],
-      const [0, .48, .76, 1],
-      4,
-    );
-    ribbon(
-      Path()
-        ..moveTo(-12, 134)
-        ..cubicTo(67, 204, 171, 199, 256, 126)
-        ..cubicTo(302, 86, 322, 79, 361, 76)
-        ..lineTo(361, 234)
-        ..lineTo(-12, 234)
-        ..close(),
-      const [Color(0xFF34467B), Color(0xFF1A5868), Color(0xFF0C3F54), Color(0xFF061528)],
-      const [0, .4, .69, 1],
-      7.5,
-    );
+    switch (art) {
+      case AuroraCardArt.curtains:
+        // The uneven luminous columns share one undulating lower edge.
+        for (var i = -10; i < 366; i++) {
+          final x = i.toDouble();
+          final t = x / 350;
+          final wave = 46 + 13 * math.sin(t * 7.8) - 9 * math.sin(t * 13);
+          final peak = 24 + 28 * math.pow(math.sin(t * 6.4), 2) + 6 * math.sin(i * 1.73);
+          final color = Color.lerp(jade, violet, .5 + .5 * math.sin(t * 9 - 1.6))!;
+          canvas.drawLine(
+            Offset(x - 12, wave - peak),
+            Offset(x + 3, wave + 12),
+            Paint()
+              ..strokeWidth = 1.8
+              ..shader = LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  color.withValues(alpha: 0),
+                  color.withValues(alpha: .36),
+                  color.withValues(alpha: .84),
+                  color.withValues(alpha: 0),
+                ],
+                stops: const [0, .64, .80, 1],
+              ).createShader(Rect.fromLTRB(x - 12, wave - peak, x + 3, wave + 12)),
+          );
+        }
+        glow(
+          Path()
+            ..moveTo(-5, 44)
+            ..cubicTo(79, 48, 110, 82, 183, 39)
+            ..cubicTo(240, 6, 296, 43, 355, 49),
+          mint.withValues(alpha: .38),
+          13,
+          13,
+        );
+      case AuroraCardArt.horizon:
+        final edge = Path()
+          ..moveTo(-35, 100)
+          ..quadraticBezierTo(175, -46, 385, 100);
+        glow(edge, violet, 26, 22);
+        glow(edge, jade, 12, 8);
+        glow(edge, ice, 2, 1);
+        canvas.drawPath(
+          edge..close(),
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF237974), Color(0xFF071522)],
+            ).createShader(const Rect.fromLTWH(0, 27, 350, 48)),
+        );
+        for (var i = 0; i < 40; i++) {
+          canvas.drawCircle(
+            Offset((i * 89.0) % 345, (i * 71.0) % 26),
+            i % 4 == 0 ? 1 : .5,
+            Paint()..color = ice.withValues(alpha: .7),
+          );
+        }
+      case AuroraCardArt.prism:
+        for (var i = 0; i < 36; i++) {
+          final y = i.toDouble();
+          final ribbon = Path()
+            ..moveTo(-10, 12 + y * 1.6)
+            ..cubicTo(130, 136 - y, 187, -40 + 2 * y, 368, 24 + 1.6 * y);
+          glow(
+            ribbon,
+            Color.lerp(const Color(0xFF6553CD), const Color(0xFF00887B), i / 36)!,
+            i == 0 ? 8 : 1.25,
+            i == 0 ? 8 : 0,
+          );
+        }
+      case AuroraCardArt.corona:
+        for (var i = 0; i < 3; i++) {
+          final arc = Path()
+            ..addOval(
+              Rect.fromCenter(center: Offset(262 - i * 25.0, 89), width: 192 + i * 36.0, height: 145 - i * 14.0),
+            );
+          final color = [violet, mint, jade][i];
+          glow(arc, color, 10, 9);
+          glow(arc, color, 1.8, 1);
+        }
+        glow(
+          Path()
+            ..moveTo(-10, 36)
+            ..quadraticBezierTo(65, 80, 155, 72),
+          mint,
+          18,
+          18,
+        );
+    }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _AuroraExpiryArt oldDelegate) => false;
+  bool shouldRepaint(_AuroraExpiryArt oldDelegate) => oldDelegate.art != art;
 }
 
 class _OrbitExpiryArt extends StatelessWidget {

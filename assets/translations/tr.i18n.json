@@ -1058,14 +1058,6 @@
       "msg": "Bağlantı kalitesini etkileyebilecek ve beklenmedik hatalara neden olabilecek bazı deneysel özellikleri etkinleştirdiniz. Bu seçenekleri istediğiniz zaman Ayarlar'dan değiştirebilir veya sıfırlayabilirsiniz.",
       "disable": "Tekrar gösterme"
     },
-    "noActiveProfile": {
-      "title": "Bir profil seçin",
-      "msg": "Başlayalım. VPN sunucu bilgilerinizle bir bağlantı profili ekleyin.\n\nHenüz sunucunuz yok mu? Sorun değil. Aşağıdaki rehber ücretsiz bir tane kurmayı gösteriyor.",
-      "helpBtn": {
-        "label": "Nasıl yapıldığını göster",
-        "url": "https://hiddify.com/manager/"
-      }
-    },
     "unknownDomainsWarning": {
       "title": "Önce bu bağlantıyı kontrol edin",
       "cannotVerify": "Bu bağlantı doğrulanmamış",

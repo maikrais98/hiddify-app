@@ -3,10 +3,13 @@ import 'dart:io' show Directory;
 
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' show Unit, unit;
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/db/db.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/fallback_localizations.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
@@ -14,6 +17,7 @@ import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/router/adaptive_layout/blizzard_dock.dart';
 import 'package:hiddify/core/router/adaptive_layout/my_adaptive_layout.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/theme/app_theme.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
@@ -25,6 +29,7 @@ import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/orbit/design_scene.dart';
 import 'package:hiddify/features/home/orbit/orbit_city.dart';
 import 'package:hiddify/features/home/widget/home_page.dart';
+import 'package:hiddify/features/profile/add/add_profile_modal.dart';
 import 'package:hiddify/features/profile/data/profile_data_mapper.dart';
 import 'package:hiddify/features/profile/data/profile_parser.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
@@ -142,13 +147,14 @@ class _Proxies extends ProxiesOverviewNotifier {
 }
 
 class _Card extends ActiveProxyCard {
-  _Card(this.extraSecurity);
+  _Card(this.extraSecurity, this.activeServer);
 
   final bool extraSecurity;
+  final OutboundInfo? activeServer;
 
   @override
   ActiveProxyCardData build() => ActiveProxyCardData(
-    server: _server,
+    server: activeServer ?? _server,
     group: null,
     hop: extraSecurity ? _hop : null,
     chain: extraSecurity ? ChainStatus.extraSecurity : ChainStatus.off,
@@ -205,11 +211,13 @@ Future<ProviderContainer> mount(
   double scale = 1,
   LumaDesign design = LumaDesign.aurora,
   bool simple = true,
+  bool realSheets = false,
   RemoteProfileEntity? subscription,
   bool empty = false,
   bool singleConfig = false,
   bool hold = false,
   bool extraSecurity = false,
+  OutboundInfo? activeServer,
   ServiceMode mode = ServiceMode.tun,
   ConnectionStatus status = const Connected(),
   bool light = false,
@@ -228,13 +236,13 @@ Future<ProviderContainer> mount(
     overrides: [
       translationsProvider.overrideWith((ref) => t),
       appliedServiceModeProvider.overrideWithValue(mode),
-      activeProxyCardProvider.overrideWith(() => _Card(extraSecurity)),
+      activeProxyCardProvider.overrideWith(() => _Card(extraSecurity, activeServer)),
       activeProxyNotifierProvider.overrideWith(_Proxy.new),
       connectionHealthProvider.overrideWith((ref) => null),
       connectionNotifierProvider.overrideWith(() => Session(status)),
       activeProfileProvider.overrideWith(() => _Active(empty, subscription)),
       profilesNotifierProvider.overrideWith(() => _Profiles(subscription, singleConfig)),
-      bottomSheetsNotifierProvider.overrideWith(_Sheets.new),
+      if (!realSheets) bottomSheetsNotifierProvider.overrideWith(_Sheets.new),
       hasAnyProfileProvider.overrideWith((ref) => Stream.value(!empty)),
       profileProxyListProvider(
         'first',
@@ -258,6 +266,7 @@ Future<ProviderContainer> mount(
   await container.read(sharedPreferencesProvider.future);
   await container.read(Preferences.reduceAnimations.notifier).update(userReduceMotion);
   final router = GoRouter(
+    navigatorKey: realSheets ? rootNavKey : null,
     initialLocation: simple ? '/home' : '/settings',
     routes: [
       StatefulShellRoute.indexedStack(
@@ -368,6 +377,27 @@ Future<RemoteProfileEntity> storedSubscription({String? userInfo}) async {
 }
 
 void main() {
+  for (final state in const <ConnectionStatus>[
+    Waiting(),
+    NoAvailableProxies(),
+    HotReloading(),
+    Disconnected(ConnectionFailure.invalidConfig()),
+    Connecting(),
+    Disconnecting(),
+  ]) {
+    testWidgets('Orbit keeps subscription choice above the home indicator during $state', (tester) async {
+      tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+      tester.view.viewPadding = const FakeViewPadding(top: 47, bottom: 34);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      await mount(tester, status: state, design: LumaDesign.orbit, highContrast: false);
+      final action = find.byKey(const ValueKey('simple_config'));
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getBottomRight(action).dy, lessThanOrEqualTo(844 - 34));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('Open the active subscription from simple Home with persisted provider headers', (tester) async {
     final subscription = (await tester.runAsync(storedSubscription))!;
     final c = await mount(tester, subscription: subscription);
@@ -383,6 +413,65 @@ void main() {
     expect(stats, findsNothing);
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.byType(SimpleHome), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Connected selectors show the country and service with concise VoiceOver labels', (tester) async {
+    final stored = (await tester.runAsync(
+      () => storedSubscription(userInfo: 'upload=0; download=0; total=100; expire=0'),
+    ))!;
+    final profile = stored.copyWith(userOverride: const UserOverride(name: 'Личный'));
+    final c = await mount(tester, subscription: profile);
+    final t = c.read(translationsProvider).requireValue;
+    final labels = t.pages.settings.general.interfaceMode;
+    final location = find.byKey(const ValueKey('simple_location'));
+    final subscription = find.byKey(const ValueKey('simple_subscription'));
+    Finder inRow(Finder row, Finder target) => find.descendant(of: row, matching: target);
+
+    await tester.ensureVisible(subscription);
+    await tester.pumpAndSettle();
+    expect(inRow(location, find.text('Финляндия')), findsOneWidget);
+    expect(inRow(location, find.byType(IPCountryFlag)), findsOneWidget);
+    expect(tester.widget<SimpleLatency>(inRow(location, find.byType(SimpleLatency))).delayMs, 24);
+    expect(inRow(subscription, find.text('Akonit Premium')), findsOneWidget);
+    expect(inRow(subscription, find.text(t.pages.profiles.cabinet.stats.perpetual)), findsOneWidget);
+    expect(inRow(subscription, find.byIcon(Icons.layers_outlined)), findsOneWidget);
+
+    for (final (row, action, value, extra) in [
+      (location, labels.location, 'Финляндия', 'Хельсинки'),
+      (subscription, labels.subscription, 'Akonit Premium', 'Личный'),
+    ]) {
+      final chevron = inRow(row, find.byIcon(Icons.chevron_right_rounded));
+      expect(chevron, findsOneWidget);
+      expect(tester.getCenter(chevron).dy, closeTo(tester.getCenter(row).dy, 1));
+      expect(inRow(row, find.textContaining(action)), findsNothing);
+      expect(inRow(row, find.textContaining(extra)), findsNothing);
+      final node = tester.getSemantics(row).getSemanticsData();
+      expect(node.label.split('\n').where((label) => label == action), hasLength(1));
+      expect(node.label, contains(value));
+      expect(node.label, isNot(contains(extra)));
+      expect(node.hasAction(SemanticsAction.tap), isTrue);
+    }
+    await tap(tester, location);
+    final sheet = find.byType(BottomSheet);
+    expect(inRow(sheet, find.text('Akonit Premium')), findsOneWidget);
+    expect(inRow(sheet, find.textContaining('Личный')), findsNothing);
+    expect(inRow(sheet, find.textContaining('Хельсинки')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Connected location falls back to the city without a flag when the country is unknown', (tester) async {
+    await mount(
+      tester,
+      activeServer: OutboundInfo(
+        tag: 'Unknown',
+        ipinfo: IpInfo(city: 'Тестовый город'),
+      ),
+    );
+    final row = find.byKey(const ValueKey('simple_location'));
+    expect(find.descendant(of: row, matching: find.text('Тестовый город')), findsOneWidget);
+    expect(find.descendant(of: row, matching: find.byType(IPCountryFlag)), findsNothing);
+    expect(find.descendant(of: row, matching: find.byIcon(Icons.public_rounded)), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -429,7 +518,7 @@ void main() {
   for (final design in LumaDesign.values) {
     testWidgets('Compact ${design.name} 320pt at 200% keeps one control and both selectors', (tester) async {
       final c = await mount(tester, width: 320, scale: 2, design: design);
-      expect(find.textContaining('Хельсинки'), findsOneWidget);
+      expect(find.textContaining('Хельсинки'), findsNothing);
       expect(find.text('Финляндия'), findsOneWidget);
       expect(find.byKey(const ValueKey('home_quick_settings')), findsNothing);
       expect(find.textContaining('VLESS'), findsNothing);
@@ -449,7 +538,7 @@ void main() {
       await tap(tester, find.byKey(const ValueKey('home_connection_button')));
       expect((c.read(connectionNotifierProvider.notifier) as Session).toggles, 1);
       await tester.ensureVisible(find.byKey(const ValueKey('simple_location')));
-      expect(find.text('Подключитесь для выбора'), findsOneWidget);
+      expect(find.text('Подключитесь для выбора'), findsOneWidget);
       expect(find.byType(SimpleLatency), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -531,6 +620,50 @@ void main() {
     expect((c.read(bottomSheetsNotifierProvider.notifier) as _Sheets).imports, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  for (final viaSelector in [false, true]) {
+    testWidgets('Simple import via ${viaSelector ? "VPN picker" : "plus"} reaches the same manual form', (
+      tester,
+    ) async {
+      await mount(tester, realSheets: true, status: const Disconnected());
+      if (viaSelector) {
+        await tap(tester, find.byKey(const ValueKey('simple_config')));
+        await tap(tester, find.byKey(const ValueKey('simple_add_subscription')));
+      } else {
+        await tap(tester, find.byKey(const ValueKey('simple_import')));
+      }
+      expect(find.byType(AddProfileOptions), findsOneWidget);
+      expect(find.byKey(const ValueKey('free')), findsNothing);
+      expect(find.byKey(const ValueKey('help')), findsNothing);
+      expect(find.byKey(const ValueKey('add_by_qr_code_button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('add_from_other_device_button')), findsNothing);
+      await tap(tester, find.byKey(const ValueKey('add_manually_button')));
+      expect(find.byType(AddProfileManual), findsOneWidget);
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      await tap(tester, find.byType(BackButton));
+      expect(find.byType(AddProfileOptions), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('Appearance clicks once on mode change and respects disabled feedback', (tester) async {
+    final c = await mount(tester);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final feedback = <Object?>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') feedback.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tap(tester, find.byKey(const ValueKey('simple_settings')));
+    await tap(tester, find.byKey(const ValueKey('pick_simple')));
+    expect(feedback, isEmpty);
+    await tap(tester, find.byKey(const ValueKey('pick_advanced')));
+    expect(feedback, ['HapticFeedbackType.selectionClick']);
+    await c.read(hapticServiceProvider.notifier).updatePreference(false);
+    await tap(tester, find.byKey(const ValueKey('pick_simple')));
+    expect(feedback, hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('One configuration keeps subscription stats accessible and hides the configuration switcher', (
     tester,
   ) async {
@@ -571,7 +704,7 @@ void main() {
   });
   testWidgets('Offline locations can be browsed without switching a server or starting the VPN', (tester) async {
     final c = await mount(tester, status: const Disconnected());
-    expect(find.text('Подключитесь для выбора'), findsOneWidget);
+    expect(find.text('Подключитесь для выбора'), findsOneWidget);
     expect(find.byType(IPCountryFlag), findsNothing);
     await tap(tester, find.byKey(const ValueKey('simple_location')));
     expect(find.byType(BottomSheet), findsOneWidget);

@@ -10,6 +10,7 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
 import 'package:hiddify/features/profile/notifier/profiles_update_notifier.dart';
 import 'package:hiddify/features/profile/notifier/profiles_update_run.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
@@ -52,55 +53,61 @@ class ProfilesUpdateDialog extends HookConsumerWidget {
     // the run was closed elsewhere (its summary dismissed from the pill): nothing left to show
     if (run == null) return const SizedBox.shrink();
 
+    final names = profileDisplayNames((run.items ?? const []).map((item) => item.profile), fallback: t.common.profile);
     final finished = run.finished;
     final failed = run.failures.length;
     final current = run.current;
 
     final subtitle = switch (run) {
       ProfilesUpdateRun(items: null) => strings.preparing,
-      _ when finished => strings.progress(done: run.done, total: run.total),
-      _ => current?.profile.name ?? strings.progress(done: run.done, total: run.total),
+      _ when !finished && current != null => names[current.profile.id]!,
+      _ => strings.progress(done: run.done, total: run.total),
     };
 
     return BlizzardAlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
-      content: ConstrainedBox(
-        constraints: AlertDialogConst.boxConstraints,
+      // Bound the width before the alert can measure the lazy progress list.
+      content: SizedBox(
+        width: AlertDialogConst.maxWidth,
         child: AnimatedSize(
           duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ProgressRing(run: run),
-              const SizedBox(height: 16),
-              _Swap(
-                child: Text(
-                  finished ? strings.doneTitle : strings.title,
-                  key: ValueKey(finished),
-                  style: theme.textTheme.titleLarge,
-                  textAlign: TextAlign.center,
+          child: CustomScrollView(
+            // Start the summary at the top when progress finishes.
+            key: ValueKey(finished),
+            primary: false,
+            shrinkWrap: true,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ProgressRing(run: run),
+                    const SizedBox(height: 16),
+                    _Swap(
+                      child: Text(
+                        finished ? strings.doneTitle : strings.title,
+                        key: ValueKey(finished),
+                        style: theme.textTheme.titleLarge,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    _Swap(
+                      child: Text(
+                        subtitle,
+                        key: ValueKey(subtitle),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
                 ),
               ),
-              const SizedBox(height: 4),
-              _Swap(
-                child: Text(
-                  subtitle,
-                  key: ValueKey(subtitle),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Flexible(
-                child: _Swap(
-                  child: finished
-                      ? _Summary(key: const ValueKey('summary'), run: run)
-                      : _Steps(key: const ValueKey('steps'), run: run),
-                ),
-              ),
+              if (finished) _Summary(run: run, names: names) else _Steps(run: run, names: names),
             ],
           ),
         ),
@@ -167,14 +174,6 @@ class _ProgressRing extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // a soft glow in the ring's color
-          AnimatedContainer(
-            duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(colors: [color.withValues(alpha: .18), color.withValues(alpha: 0)]),
-            ),
-          ),
           if (progress == null)
             CircularProgressIndicator(strokeWidth: 6, strokeCap: StrokeCap.round, color: color)
           else
@@ -219,7 +218,9 @@ class _ProgressRing extends StatelessWidget {
 
 /// Each subscription with where it is, while the run goes on.
 class _Steps extends ConsumerWidget {
-  const _Steps({super.key, required this.run});
+  const _Steps({required this.run, required this.names});
+
+  final Map<String, String> names;
 
   final ProfilesUpdateRun run;
 
@@ -228,8 +229,7 @@ class _Steps extends ConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final items = run.items ?? const [];
     final theme = Theme.of(context);
-    return ListView.builder(
-      shrinkWrap: true,
+    return SliverList.builder(
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
@@ -251,13 +251,8 @@ class _Steps extends ConsumerWidget {
                 child: _StepIcon(step: item.step, color: color),
               ),
             ),
-            title: Text(item.profile.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              status,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: color),
-            ),
+            title: Text(names[item.profile.id]!),
+            subtitle: Text(status, style: TextStyle(color: color)),
           ),
         );
       },
@@ -294,7 +289,9 @@ class _StepIcon extends StatelessWidget {
 /// What the run did: how many were updated, could not be (files), or failed; and the subscriptions
 /// failing for days, checked, to delete them here.
 class _Summary extends HookConsumerWidget {
-  const _Summary({super.key, required this.run});
+  const _Summary({required this.run, required this.names});
+
+  final Map<String, String> names;
 
   final ProfilesUpdateRun run;
 
@@ -327,29 +324,35 @@ class _Summary extends HookConsumerWidget {
       if (context.mounted) deleting.value = false;
     }
 
-    return SingleChildScrollView(
+    return SliverToBoxAdapter(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              _Stat(count: run.updated, label: strings.stat.updated, icon: Icons.cloud_done_rounded, color: _success),
-              const SizedBox(width: 8),
-              _Stat(
-                count: run.localCount,
-                label: strings.stat.files,
-                icon: Icons.description_rounded,
-                color: theme.colorScheme.outline,
-              ),
-              const SizedBox(width: 8),
-              _Stat(
-                count: failures.length,
-                label: strings.stat.failed,
-                icon: Icons.cloud_off_rounded,
-                color: theme.colorScheme.error,
-              ),
-            ],
+          Material(
+            color: theme.colorScheme.surfaceContainer,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Stat(count: run.updated, label: strings.stat.updated, icon: Icons.cloud_done_rounded, color: _success),
+                const Divider(height: 1, indent: 12, endIndent: 12),
+                _Stat(
+                  count: run.localCount,
+                  label: strings.stat.files,
+                  icon: Icons.description_rounded,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const Divider(height: 1, indent: 12, endIndent: 12),
+                _Stat(
+                  count: failures.length,
+                  label: strings.stat.failed,
+                  icon: Icons.cloud_off_rounded,
+                  color: theme.colorScheme.error,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           if (run.total == 0)
@@ -367,13 +370,8 @@ class _Summary extends HookConsumerWidget {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.error_rounded, color: theme.colorScheme.error),
-                title: Text(item.profile.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(
-                  t.presentShortError(item.error!),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                title: Text(names[item.profile.id]!),
+                subtitle: Text(t.presentShortError(item.error!), style: TextStyle(color: theme.colorScheme.error)),
               ),
           if (stale.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -413,15 +411,13 @@ class _Summary extends HookConsumerWidget {
                             : (value) => checked.value = value ?? false
                                   ? {...checked.value, item.profile.id}
                                   : ({...checked.value}..remove(item.profile.id)),
-                        title: Text(item.profile.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        title: Text(names[item.profile.id]!),
                         subtitle: Text(
                           [
                             if (item.failingSince case final since?)
                               strings.stale.since(date: localizations.formatMediumDate(since)),
                             t.presentShortError(item.error!),
                           ].join(' · '),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     Align(
@@ -465,41 +461,31 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dim = count == 0;
-    return Expanded(
-      child: AnimatedOpacity(
-        duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
-        opacity: dim ? .5 : 1,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [color.withValues(alpha: .16), color.withValues(alpha: .06)],
+    return AnimatedOpacity(
+      duration: BlizzardEnvironment.reduceDecorationOf(context) ? Duration.zero : _motion,
+      opacity: dim ? .7 : 1,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(label, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurface)),
             ),
-          ),
-          child: Column(
-            children: [
-              Icon(icon, color: color, size: 22),
-              const SizedBox(height: 4),
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: count.toDouble()),
-                duration: const Duration(milliseconds: 700),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, _) => Text(
-                  '${value.round()}',
-                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: color),
-                ),
+            const SizedBox(width: 8),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: count.toDouble()),
+              duration: BlizzardEnvironment.reduceDecorationOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 700),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => Text(
+                '${value.round()}',
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: color),
               ),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

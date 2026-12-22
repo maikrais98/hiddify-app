@@ -21,6 +21,7 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
     this.optionalAction,
     this.icon,
     this.digitsOnly = false,
+    this.groupSuggestions = false,
   });
 
   final String title;
@@ -34,6 +35,7 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
   final (String text, VoidCallback)? optionalAction;
   final IconData? icon;
   final bool digitsOnly;
+  final bool groupSuggestions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,11 +53,12 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
       return () => textController.removeListener(clear);
     }, [textController]);
     final inputKey = useMemoized(GlobalKey.new);
+    useValueListenable(textController);
     final filter = useState('');
     final choices = [for (final value in possibleValues ?? <T>[]) valueFormatter?.call(value) ?? value.toString()];
     final hasChoices = choices.isNotEmpty;
     final query = filter.value.toLowerCase();
-    final suggestions = choices.where((value) => value.toLowerCase().contains(query));
+    final suggestions = choices.where((value) => value.toLowerCase().contains(query)).toList();
     final inputFormatters = [
       FilteringTextInputFormatter.singleLineFormatter,
       if (digitsOnly) FilteringTextInputFormatter.digitsOnly,
@@ -79,6 +82,22 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
             },
             child: Text(t.common.reset),
           );
+    Widget suggestionRow(String suggestion) => ListTile(
+      contentPadding: groupSuggestions ? const EdgeInsets.symmetric(horizontal: 14) : EdgeInsets.zero,
+      minTileHeight: 48,
+      title: Text(suggestion, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.bodySmall),
+      trailing: groupSuggestions && textController.text == suggestion ? const Icon(Icons.check_rounded) : null,
+      onTap: () {
+        textController.value = TextEditingValue(
+          text: suggestion,
+          selection: TextSelection.collapsed(offset: suggestion.length),
+        );
+        filter.value = '';
+        final input = inputKey.currentContext;
+        if (input != null) Scrollable.ensureVisible(input);
+      },
+    );
+
     final actions = [
       if (optionalAction != null)
         TextButton(
@@ -88,7 +107,7 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
           },
           child: Text(optionalAction!.$1.toUpperCase()),
         ),
-      if (!hasChoices && reset != null) reset,
+      if ((!hasChoices || groupSuggestions) && reset != null) reset,
       TextButton(
         onPressed: () => context.pop(),
         child: Text(hasChoices ? t.common.cancel : localizations.cancelButtonLabel.toUpperCase()),
@@ -146,27 +165,25 @@ class SettingInputDialog<T> extends HookConsumerWidget with PresLogger {
                   ),
                 ),
               ),
-            if (hasChoices)
-              for (final suggestion in suggestions)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  minTileHeight: 48,
-                  title: Text(
-                    suggestion,
-                    textDirection: TextDirection.ltr,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  onTap: () {
-                    textController.value = TextEditingValue(
-                      text: suggestion,
-                      selection: const TextSelection.collapsed(offset: 0),
-                    );
-                    filter.value = '';
-                    final input = inputKey.currentContext;
-                    if (input != null) Scrollable.ensureVisible(input);
-                  },
+            if (groupSuggestions && suggestions.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Material(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (final (index, suggestion) in suggestions.indexed) ...[
+                      if (index != 0) const Divider(height: 1, indent: 14, endIndent: 14),
+                      suggestionRow(suggestion),
+                    ],
+                  ],
                 ),
-            if (hasChoices && reset != null) Align(alignment: AlignmentDirectional.centerStart, child: reset),
+              ),
+            ] else if (hasChoices)
+              for (final suggestion in suggestions) suggestionRow(suggestion),
+            if (hasChoices && !groupSuggestions && reset != null)
+              Align(alignment: AlignmentDirectional.centerStart, child: reset),
           ],
         ),
       ),

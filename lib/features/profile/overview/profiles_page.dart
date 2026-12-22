@@ -11,9 +11,11 @@ import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/core/widget/blizzard/design_banner.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
+import 'package:hiddify/features/profile/overview/profiles_sort_sheet.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -22,9 +24,10 @@ import 'package:material_ui/material_ui.dart';
 class ProfilesPage extends HookConsumerWidget {
   const ProfilesPage({super.key});
 
-  Future<void> _removeInactive(WidgetRef ref) async {
+  Future<void> _removeInactive(BuildContext context, WidgetRef ref) async {
     final notifier = ref.read(profilesNotifierProvider.notifier);
     final inactive = await notifier.findInactive();
+    if (!context.mounted) return;
     if (inactive.isEmpty) {
       final t = ref.read(translationsProvider).requireValue;
       ref.read(inAppNotificationControllerProvider).showInfoToast(t.pages.profiles.removeInactive.none);
@@ -42,6 +45,7 @@ class ProfilesPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final alternate = BlizzardEligibility.designOf(context) != LumaDesign.aurora;
+    final compact = hasCompactSubscriptionCabinet(context);
     final asyncProfiles = ref.watch(profilesNotifierProvider);
 
     ref.listen(hasAnyProfileProvider, (_, next) {
@@ -61,12 +65,12 @@ class ProfilesPage extends HookConsumerWidget {
             tooltip: t.pages.profiles.updateSubscriptions,
           ),
           IconButton(
-            onPressed: () => _removeInactive(ref),
+            onPressed: () => _removeInactive(context, ref),
             icon: const Icon(Icons.delete_sweep_rounded),
             tooltip: t.pages.profiles.removeInactive.action,
           ),
           IconButton(
-            onPressed: () => ref.read(dialogNotifierProvider.notifier).showSortProfiles(),
+            onPressed: () => showProfilesSortSheet(context),
             icon: const Icon(Icons.sort_rounded),
             tooltip: t.common.sort,
           ),
@@ -80,8 +84,8 @@ class ProfilesPage extends HookConsumerWidget {
       ),
       body: asyncProfiles.when(
         data: (data) {
+          final names = profileDisplayNames(data, fallback: t.common.profile);
           final current = data.where((profile) => profile.active).firstOrNull;
-          final info = current is RemoteProfileEntity ? current.subInfo : null;
           final labels = t.pages.settings.general.design;
           if (alternate && data.isEmpty) {
             return Center(
@@ -96,14 +100,30 @@ class ProfilesPage extends HookConsumerWidget {
             );
           }
           return ReorderableListView.builder(
-            header: alternate && current != null
+            header: compact && data.isNotEmpty
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surfaceContainer,
+                      borderRadius: BorderRadius.circular(18),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        minTileHeight: 54,
+                        leading: const Icon(Icons.insights_rounded),
+                        title: Text(t.pages.profiles.cabinet.title),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => showSubscriptionCabinet(context),
+                      ),
+                    ),
+                  )
+                : alternate && current != null
                 ? Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: DesignBanner(
-                      caption: info == null
-                          ? labels.activeProfile
-                          : ProfileSubscriptionInfo(info).remainingText(t, Theme.of(context)).$1,
-                      title: current.name,
+                      caption: current is RemoteProfileEntity && current.subInfo != null
+                          ? ProfileSubscriptionInfo(current).remainingText(t, Theme.of(context)).$1
+                          : labels.activeProfile,
+                      title: names[current.id]!,
                       onTap: current is RemoteProfileEntity && hasCompactSubscriptionCabinet(context)
                           ? () => showSubscriptionCabinet(context, profile: current)
                           : null,
@@ -119,7 +139,12 @@ class ProfilesPage extends HookConsumerWidget {
               // the gap a separated list would put between items, kept on the item itself
               key: ValueKey(data[index].id),
               padding: EdgeInsets.only(bottom: index < data.length - 1 ? 12 : 0),
-              child: ProfileTile(profile: data[index], dragIndex: index),
+              child: ProfileTile(
+                profile: data[index],
+                displayName: names[data[index].id],
+                dragIndex: index,
+                compactList: compact,
+              ),
             ),
             itemCount: data.length,
           );

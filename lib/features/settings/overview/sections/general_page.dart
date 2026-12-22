@@ -31,6 +31,7 @@ class GeneralPage extends HookConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
 
     final aurora = BlizzardPresentation.isActive(context);
+    final ios = PlatformUtils.usesIOSLayout;
     final motion = SwitchListTile.adaptive(
       applyCupertinoTheme: aurora ? true : null,
       title: Text(t.pages.settings.general.reduceAnimations),
@@ -45,7 +46,7 @@ class GeneralPage extends HookConsumerWidget {
       if (aurora) motion,
       const LocalePrefTile(),
       if (aurora) const MenuStylePrefTile(),
-      const ThemeModePrefTile(),
+      if (!ios) const ThemeModePrefTile(),
     ];
     final privacy = <Widget>[
       const EnableAnalyticsPrefTile(),
@@ -58,6 +59,8 @@ class GeneralPage extends HookConsumerWidget {
           value: ref.watch(Preferences.dynamicNotification),
           onChanged: ref.read(Preferences.dynamicNotification.notifier).update,
         ),
+      ],
+      if (PlatformUtils.isAndroid || ios)
         SwitchListTile.adaptive(
           applyCupertinoTheme: aurora ? true : null,
           title: Text(t.pages.settings.general.hapticFeedback),
@@ -65,8 +68,7 @@ class GeneralPage extends HookConsumerWidget {
           value: ref.watch(hapticServiceProvider),
           onChanged: ref.read(hapticServiceProvider.notifier).updatePreference,
         ),
-      ],
-      if (PlatformUtils.isIOS)
+      if (ios)
         SwitchListTile.adaptive(
           applyCupertinoTheme: aurora ? true : null,
           title: Text(t.pages.settings.general.alwaysOnVpn),
@@ -83,7 +85,7 @@ class GeneralPage extends HookConsumerWidget {
             }
           },
         ),
-      if (PlatformUtils.isDesktop) ...[
+      if (!ios && PlatformUtils.isDesktop) ...[
         const ClosingPrefTile(),
         SwitchListTile.adaptive(
           applyCupertinoTheme: aurora ? true : null,
@@ -112,7 +114,7 @@ class GeneralPage extends HookConsumerWidget {
       ],
       if (PlatformUtils.isAndroid) const BatteryOptimizationWidget(),
       // iOS ends a VPN that outgrows its memory budget: the limit is always on there
-      if (!PlatformUtils.isIOS)
+      if (!ios)
         SwitchListTile.adaptive(
           applyCupertinoTheme: aurora ? true : null,
           title: Text(t.pages.settings.general.memoryLimit),
@@ -210,7 +212,7 @@ class GeneralPage extends HookConsumerWidget {
               children: [
                 ...appearance, ...privacy, ...connection,
                 // last: it has a header of its own, which the tiles after it would seem to be under
-                if (PlatformUtils.isDesktop) const HotkeysSection(),
+                if (!ios && PlatformUtils.isDesktop) const HotkeysSection(),
               ],
             ),
     );

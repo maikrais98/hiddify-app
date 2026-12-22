@@ -1,24 +1,36 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui show BlurStyle, MaskFilter;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/model/trusted_links.dart';
+import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/cabinet/simple_subscription_data.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet_traffic.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
+import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
+import 'package:hiddify/features/profile/notifier/profiles_update_run.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
+import 'package:hiddify/features/settings/overview/sections/subscription_page.dart';
 import 'package:hiddify/features/simple/simple_label.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 part 'simple_subscription_art.dart';
 part 'simple_subscription_picker.dart';
+part 'subscription_cabinet_style.dart';
 
 const _statsInset = 22.0;
 
@@ -32,9 +44,10 @@ final _serverCountProvider = FutureProvider.autoDispose.family<int?, ProfileEnti
 });
 
 class SimpleSubscriptionPage extends HookConsumerWidget {
-  const SimpleSubscriptionPage({super.key, this.profileId});
+  const SimpleSubscriptionPage({super.key, this.profileId, this.showManagement = false});
 
   final String? profileId;
+  final bool showManagement;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,6 +59,7 @@ class SimpleSubscriptionPage extends HookConsumerWidget {
     final entries = cabinetStatsEntries(profiles, t);
     final initial = useRef(profileId);
     final picked = useState<String?>(null);
+    final updateResults = useState(<String, bool>{});
     final scroll = useScrollController(keepScrollOffset: false);
     initial.value ??= (profiles.where((profile) => profile.active).firstOrNull ?? profiles.firstOrNull)?.id;
     final id = picked.value ?? initial.value;
@@ -56,34 +70,85 @@ class SimpleSubscriptionPage extends HookConsumerWidget {
       if (!context.mounted || selected == null || selected == id) return;
       if (scroll.hasClients) scroll.jumpTo(0);
       picked.value = selected;
+      ref.read(hapticServiceProvider.notifier).selectionClick();
+    }
+
+    Future<void> refresh(RemoteProfileEntity profile) async {
+      final update = updateProfileNotifierProvider(profile.id);
+      if (ref.read(update).isLoading || ref.read(profilesUpdateRunProvider)?.finished == false) return;
+      updateResults.value = {...updateResults.value}..remove(profile.id);
+      final keep = ref.listenManual(update, (_, _) {});
+      try {
+        await ref.read(update.notifier).updateProfile(profile, reportResult: false);
+        if (context.mounted) {
+          final status = ref.read(update);
+          updateResults.value = {...updateResults.value, profile.id: !status.hasError && status.value != null};
+        }
+      } catch (_) {
+        if (context.mounted) updateResults.value = {...updateResults.value, profile.id: false};
+      } finally {
+        keep.close();
+      }
     }
 
     final content = source.when(
+      skipLoadingOnRefresh: !showManagement,
       data: (_) => [
         if (entries.isNotEmpty)
           _StatsSelector(
             style: style,
             label: entry?.title ?? cabinet.stats.pickerTitle,
-            selectedKey: entry?.keyName,
             onPressed: entries.length > 1 || entry == null ? pick : null,
           ),
         if (entry != null) ...[
           const SizedBox(height: 18),
           _StatsDetails(key: ValueKey(entry.profile.id), profile: entry.profile, t: t, style: style),
+          if (showManagement) ...[
+            const SizedBox(height: 20),
+            _StatsManagement(
+              key: ValueKey('management_${entry.profile.id}'),
+              profile: entry.profile,
+              style: style,
+              updateResult: updateResults.value[entry.profile.id],
+              onRefresh: refresh,
+            ),
+          ],
         ] else
           _StatsMessage(
             style: style,
             text: id == null ? cabinet.noSubscription : cabinet.removed,
             icon: id == null ? Icons.layers_outlined : Icons.link_off_rounded,
           ),
+        if (showManagement && entries.isEmpty && id == null)
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(t.pages.home.addSubscription)),
       ],
-      error: (_, _) => [_StatsMessage(style: style, text: cabinet.loadFailed, icon: Icons.error_outline_rounded)],
+      error: (_, _) => [
+        _StatsMessage(style: style, text: cabinet.loadFailed, icon: Icons.error_outline_rounded),
+        if (showManagement)
+          FilledButton(onPressed: () => ref.invalidate(profilesNotifierProvider), child: Text(cabinet.retry)),
+      ],
       loading: () => [_StatsMessage(style: style, text: cabinet.loading)],
+    );
+
+    final scrollHeader = MediaQuery.textScalerOf(context).scale(16) > 21 || MediaQuery.sizeOf(context).height < 400;
+    Widget heading(double side) => Padding(
+      padding: EdgeInsets.fromLTRB(side, 10, side, 24),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(header: true, child: SimpleLabel(cabinet.heading, style: style.heading)),
+          ),
+          const SizedBox(width: 12),
+          _StatsClose(style: style),
+        ],
+      ),
     );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
+        // Search belongs to the modal, which handles the keyboard inset itself.
+        resizeToAvoidBottomInset: false,
         backgroundColor: style.design.background,
         body: SafeArea(
           child: Center(
@@ -91,24 +156,13 @@ class SimpleSubscriptionPage extends HookConsumerWidget {
               constraints: BottomSheetConst.boxConstraints,
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(_statsInset, 10, _statsInset, 24),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Semantics(header: true, child: SimpleLabel(cabinet.heading, style: style.heading)),
-                        ),
-                        const SizedBox(width: 12),
-                        _StatsClose(style: style),
-                      ],
-                    ),
-                  ),
+                  if (!scrollHeader) heading(_statsInset),
                   Expanded(
                     child: ListView(
                       key: const ValueKey('simple_subscription_scroll'),
                       controller: scroll,
                       padding: const EdgeInsets.fromLTRB(_statsInset, 0, _statsInset, 24),
-                      children: content,
+                      children: [if (scrollHeader) heading(0), ...content],
                     ),
                   ),
                 ],
@@ -139,14 +193,19 @@ class _StatsDetails extends ConsumerWidget {
     final expiration = data.expires?.toLocal();
     final days = cabinetDaysLeft(expiration, now);
     final serverCount = ref.watch(_serverCountProvider(profile)).asData?.value;
-    final used = data.used;
     final limit = data.limit;
-    final usedLabel = used == null ? null : formatCabinetTraffic(used, t);
-    final limitLabel = limit == null ? null : formatCabinetTraffic(limit, t);
-    final remaining = data.remaining;
-    final showRemaining = remaining != null && !expired;
-    final amount = !expired && remaining != null ? formatCabinetTraffic(remaining, t, zeroUnitFrom: limit) : usedLabel;
-    final ratio = data.usageRatio;
+    final remaining = expired ? null : data.remaining;
+    final unlimited = !expired && data.unlimited;
+    final ratio = remaining == null || limit == null ? null : remaining / limit;
+    // Compare bytes before rounding the display. Avoid overflowing large quotas.
+    final low = remaining != null && limit != null && remaining <= (limit - 1) ~/ 10;
+    final color = low ? _StatsStyle.lowTraffic : _StatsStyle.available;
+    final amount = switch (remaining) {
+      _ when expired => stats.trafficInactive,
+      _ when unlimited => stats.noLimit,
+      null => stats.noData,
+      final bytes => formatCabinetTraffic(bytes, t, zeroUnitFrom: limit),
+    };
     final localeName = Intl.verifiedLocale(
       t.$meta.locale.flutterLocale.toLanguageTag(),
       DateFormat.localeExists,
@@ -188,53 +247,52 @@ class _StatsDetails extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _StatsPair(
-                label: t.components.stats.traffic,
-                value: data.unlimited
-                    ? stats.noLimit
-                    : limitLabel == null
-                    ? null
-                    : stats.trafficLimit(amount: limitLabel),
+                label: expired ? t.components.stats.traffic : cabinet.trafficLeft,
+                value: limit == null || expired ? null : stats.trafficLimit(amount: formatCabinetTraffic(limit, t)),
                 style: style,
                 mutedValue: true,
               ),
               const SizedBox(height: 10),
-              _StatsPair(
-                label: amount ?? stats.noData,
-                value: amount == null
-                    ? null
-                    : showRemaining
-                    ? stats.remaining
-                    : stats.used,
-                style: style,
-                prominent: true,
-                noAmount: amount == null,
-                mutedValue: true,
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                spacing: 10,
+                overflowSpacing: 4,
+                children: [
+                  Text(
+                    amount,
+                    key: const ValueKey('simple_subscription_traffic_amount'),
+                    style: style.label.copyWith(
+                      fontSize: remaining == null && !unlimited ? 24 : 38,
+                      color: remaining == null && !unlimited ? _StatsStyle.muted : color,
+                      letterSpacing: -.9,
+                    ),
+                  ),
+                  if (ratio != null)
+                    Text(
+                      remaining == 0
+                          ? cabinet.exhausted
+                          : low
+                          ? stats.lowTraffic
+                          : NumberFormat.percentPattern(localeName).format(ratio),
+                      style: style.caption.copyWith(color: low ? color : _StatsStyle.muted),
+                    ),
+                ],
               ),
-              if (ratio != null) ...[
-                const SizedBox(height: 22),
+              const SizedBox(height: 18),
+              if (ratio != null)
                 LinearProgressIndicator(
                   key: const ValueKey('simple_subscription_traffic_progress'),
-                  value: expired ? ratio : 1 - ratio,
+                  value: ratio,
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(3),
-                  color: style.design.accent,
+                  color: color,
                   backgroundColor: style.search,
-                  semanticsLabel: expired
-                      ? t.components.subscriptionInfo.remainingTrafficSemanticLabel(
-                          consumed: usedLabel!,
-                          total: limitLabel!,
-                        )
-                      : cabinet.trafficLeft,
-                ),
-              ] else ...[
-                const SizedBox(height: 22),
+                  semanticsLabel: cabinet.trafficLeft,
+                  // Default whole-percent rounding can announce 10% during a low-traffic warning.
+                  semanticsValue: low && ratio > 0 ? '${(ratio * 1000).floor() / 10}%' : null,
+                )
+              else
                 Divider(color: style.separator, height: 1),
-              ],
-              if (status == SubscriptionCabinetStatus.exhausted)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Text(cabinet.exhausted, style: style.caption.copyWith(color: _StatsStyle.warning)),
-                ),
               if (expiration != null)
                 _StatsDetailRow(
                   label: expired ? cabinet.expired : stats.validUntil,
@@ -258,8 +316,6 @@ class _StatsPair extends StatelessWidget {
     required this.label,
     required this.style,
     this.value,
-    this.prominent = false,
-    this.noAmount = false,
     this.mutedValue = false,
     this.warning = false,
   });
@@ -267,8 +323,6 @@ class _StatsPair extends StatelessWidget {
   final String label;
   final String? value;
   final _StatsStyle style;
-  final bool prominent;
-  final bool noAmount;
   final bool mutedValue;
   final bool warning;
 
@@ -278,10 +332,7 @@ class _StatsPair extends StatelessWidget {
     spacing: 10,
     overflowSpacing: 4,
     children: [
-      Text(
-        label,
-        style: prominent ? style.label.copyWith(fontSize: noAmount ? 24 : 38, letterSpacing: -.9) : style.caption,
-      ),
+      Text(label, style: style.caption),
       if (value case final content?)
         Text(
           content,
@@ -353,6 +404,8 @@ class _StatsStyle {
   final LumaDesign design;
   static const ink = Color(0xFFF7F9FA);
   static const muted = Color(0xFFB6C2CC);
+  static const available = Color(0xFF63DFAB);
+  static const lowTraffic = Color(0xFFFF797F);
   static const warning = Color(0xFFFFC782);
 
   Color get panel => switch (design) {
@@ -366,8 +419,15 @@ class _StatsStyle {
     LumaDesign.orbit => const Color(0xFF1E3034),
   };
   Color get separator => const Color(0x24FFFFFF);
-  TextStyle get heading =>
-      const TextStyle(color: ink, fontSize: 32, fontWeight: FontWeight.w600, height: 1.18, letterSpacing: -1);
-  TextStyle get label => const TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w600, height: 1.28);
-  TextStyle get caption => const TextStyle(color: muted, fontSize: 15, height: 1.3);
+  TextStyle get heading => const TextStyle(
+    fontFamily: '.SF Pro Display',
+    color: ink,
+    fontSize: 32,
+    fontWeight: FontWeight.w600,
+    height: 1.18,
+    letterSpacing: -1,
+  );
+  TextStyle get label =>
+      const TextStyle(fontFamily: '.SF Pro Text', color: ink, fontSize: 17, fontWeight: FontWeight.w600, height: 1.28);
+  TextStyle get caption => const TextStyle(fontFamily: '.SF Pro Text', color: muted, fontSize: 15, height: 1.3);
 }

@@ -61,12 +61,14 @@ class DownloadFailureDialog extends HookConsumerWidget {
     }
 
     return Dialog(
+      insetPadding: aurora ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10) : null,
+      alignment: aurora ? Alignment.bottomCenter : null,
       // the card is drawn below: the icon stands half out of its top edge
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: SingleChildScrollView(
+        child: Padding(
           // room for the icon's glow above it
           padding: const EdgeInsets.only(top: 12),
           child: Stack(
@@ -95,177 +97,202 @@ class DownloadFailureDialog extends HookConsumerWidget {
                           ),
                         ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(24, _Badge.size / 2 + 16, 24, 20),
+                        padding: EdgeInsets.fromLTRB(aurora ? 18 : 24, _Badge.size / 2 + 16, aurora ? 18 : 24, 20),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (action != null) ...[
-                              Text(
-                                action!,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.labelLarge!.copyWith(
-                                  color: tone.accent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const Gap(6),
-                            ],
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                text.title,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w700, height: 1.25),
-                              ),
-                            ),
-                            const Gap(14),
-                            Center(
-                              child: _CodeChip(code: code, label: t.errors.download.errorCode, tone: tone),
-                            ),
-                            const Gap(16),
-                            Center(
-                              child: Container(
-                                width: 36,
-                                height: 3,
-                                decoration: BoxDecoration(
-                                  color: tone.accent.withValues(alpha: .35),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                            ),
-                            const Gap(14),
-                            Text(
-                              text.why,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium!.copyWith(color: colors.onSurfaceVariant, height: 1.5),
-                            ),
-                            const Gap(18),
-                            _Path(problem: failure.problem, tone: tone),
-                            const Gap(20),
-                            Row(
-                              children: [
-                                Icon(Icons.lightbulb_outline_rounded, size: 16, color: colors.primary),
-                                const Gap(6),
-                                Text(
-                                  t.errors.download.whatToTry,
-                                  style: theme.textTheme.labelLarge!.copyWith(color: colors.primary, letterSpacing: .3),
-                                ),
-                              ],
-                            ),
-                            const Gap(8),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: colors.surface.withValues(alpha: .6),
-                                border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Column(
-                                children: [
-                                  for (final (index, tip) in text.tips.indexed) ...[
-                                    if (index > 0)
-                                      Divider(
-                                        height: 1,
-                                        thickness: 1,
-                                        color: colors.outlineVariant.withValues(alpha: .5),
+                            Flexible(
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (action != null) ...[
+                                      Text(
+                                        action!,
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.labelLarge!.copyWith(
+                                          color: tone.accent,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                      const Gap(6),
+                                    ],
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        text.title,
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.titleLarge!.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                    ),
+                                    const Gap(14),
+                                    Center(
+                                      child: _CodeChip(code: code, label: t.errors.download.errorCode, tone: tone),
+                                    ),
+                                    const Gap(16),
+                                    Center(
+                                      child: Container(
+                                        width: 36,
+                                        height: 3,
+                                        decoration: BoxDecoration(
+                                          color: tone.accent.withValues(alpha: .35),
+                                          borderRadius: BorderRadius.circular(3),
+                                        ),
+                                      ),
+                                    ),
+                                    const Gap(14),
+                                    Text(
+                                      text.why,
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodyMedium!.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                        height: 1.5,
+                                      ),
+                                    ),
+                                    const Gap(18),
+                                    _Path(problem: failure.problem, tone: tone),
+                                    const Gap(20),
+                                    Row(
+                                      children: [
+                                        Icon(Icons.lightbulb_outline_rounded, size: 16, color: colors.primary),
+                                        const Gap(6),
+                                        Flexible(
+                                          child: Text(
+                                            t.errors.download.whatToTry,
+                                            style: theme.textTheme.labelLarge!.copyWith(
+                                              color: colors.primary,
+                                              letterSpacing: .3,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const Gap(8),
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: colors.surface.withValues(alpha: .6),
+                                        border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Column(
                                         children: [
-                                          Container(
-                                            width: 22,
-                                            height: 22,
-                                            alignment: Alignment.center,
-                                            decoration: BoxDecoration(
-                                              color: colors.primary.withValues(alpha: .12),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: Text(
-                                              '${index + 1}',
-                                              style: theme.textTheme.labelSmall!.copyWith(
-                                                color: colors.primary,
-                                                fontWeight: FontWeight.w700,
+                                          for (final (index, tip) in text.tips.indexed) ...[
+                                            if (index > 0)
+                                              Divider(
+                                                height: 1,
+                                                thickness: 1,
+                                                color: colors.outlineVariant.withValues(alpha: .5),
+                                              ),
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                              child: Row(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Container(
+                                                    width: 22,
+                                                    height: 22,
+                                                    alignment: Alignment.center,
+                                                    decoration: BoxDecoration(
+                                                      color: colors.primary.withValues(alpha: .12),
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                    child: Text(
+                                                      '${index + 1}',
+                                                      style: theme.textTheme.labelSmall!.copyWith(
+                                                        color: colors.primary,
+                                                        fontWeight: FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const Gap(12),
+                                                  Expanded(
+                                                    child: Padding(
+                                                      padding: const EdgeInsets.only(top: 1),
+                                                      child: Text(
+                                                        tip,
+                                                        style: theme.textTheme.bodyMedium!.copyWith(height: 1.4),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                          ),
-                                          const Gap(12),
-                                          Expanded(
-                                            child: Padding(
-                                              padding: const EdgeInsets.only(top: 1),
-                                              child: Text(
-                                                tip,
-                                                style: theme.textTheme.bodyMedium!.copyWith(height: 1.4),
-                                              ),
-                                            ),
-                                          ),
+                                          ],
                                         ],
                                       ),
                                     ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const Gap(6),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => detailsOpen.value = !detailsOpen.value,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.code_rounded, size: 16, color: colors.onSurfaceVariant),
-                                    const Gap(8),
-                                    Expanded(
-                                      child: Text(
-                                        t.errors.download.technicalDetails,
-                                        style: theme.textTheme.labelLarge!.copyWith(color: colors.onSurfaceVariant),
+                                    const Gap(6),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: () => detailsOpen.value = !detailsOpen.value,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.code_rounded, size: 16, color: colors.onSurfaceVariant),
+                                            const Gap(8),
+                                            Expanded(
+                                              child: Text(
+                                                t.errors.download.technicalDetails,
+                                                style: theme.textTheme.labelLarge!.copyWith(
+                                                  color: colors.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ),
+                                            AnimatedRotation(
+                                              turns: detailsOpen.value ? .5 : 0,
+                                              duration: const Duration(milliseconds: 200),
+                                              child: Icon(
+                                                Icons.expand_more_rounded,
+                                                size: 20,
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                    AnimatedRotation(
-                                      turns: detailsOpen.value ? .5 : 0,
+                                    AnimatedSize(
                                       duration: const Duration(milliseconds: 200),
-                                      child: Icon(Icons.expand_more_rounded, size: 20, color: colors.onSurfaceVariant),
+                                      alignment: Alignment.topCenter,
+                                      child: detailsOpen.value
+                                          ? Container(
+                                              width: double.infinity,
+                                              padding: const EdgeInsets.all(12),
+                                              decoration: BoxDecoration(
+                                                color: colors.surfaceContainerHighest,
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                              child: SelectableText(
+                                                detail,
+                                                textDirection: TextDirection.ltr,
+                                                style: theme.textTheme.bodySmall!.copyWith(
+                                                  fontFamily: 'monospace',
+                                                  fontFamilyFallback: const ['Menlo', 'Consolas', 'Roboto Mono'],
+                                                  color: colors.onSurfaceVariant,
+                                                  height: 1.5,
+                                                ),
+                                              ),
+                                            )
+                                          : const SizedBox(width: double.infinity),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 200),
-                              alignment: Alignment.topCenter,
-                              child: detailsOpen.value
-                                  ? Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: colors.surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: SelectableText(
-                                        detail,
-                                        textDirection: TextDirection.ltr,
-                                        style: theme.textTheme.bodySmall!.copyWith(
-                                          fontFamily: 'monospace',
-                                          fontFamilyFallback: const ['Menlo', 'Consolas', 'Roboto Mono'],
-                                          color: colors.onSurfaceVariant,
-                                          height: 1.5,
-                                        ),
-                                      ),
-                                    )
-                                  : const SizedBox(width: double.infinity),
-                            ),
-                            const Gap(16),
+                            const Gap(12),
                             Row(
                               children: [
                                 Expanded(
-                                  // the wider of the two: its label is the longer one
-                                  flex: 3,
                                   child: OutlinedButton.icon(
                                     style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size.fromHeight(44),
-                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      minimumSize: const Size(96, 44),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                                     ),
                                     // everything the dialog says and the technical details, for a report
                                     onPressed: () async {
@@ -276,22 +303,20 @@ class DownloadFailureDialog extends HookConsumerWidget {
                                         shown.message ?? '',
                                       ].join('\n\n');
                                       await Clipboard.setData(ClipboardData(text: report));
+                                      if (!context.mounted) return;
                                       ref
                                           .read(inAppNotificationControllerProvider)
                                           .showSuccessToast(t.common.msg.export.clipboard.success);
                                     },
                                     icon: const Icon(Icons.copy_rounded, size: 18),
-                                    label: Text(t.errors.download.copyDetails, overflow: TextOverflow.ellipsis),
+                                    label: Text(t.errors.download.copyDetails, textAlign: TextAlign.center),
                                   ),
                                 ),
-                                const Gap(12),
-                                Expanded(
-                                  flex: 2,
-                                  child: FilledButton(
-                                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                                    onPressed: () => context.pop(),
-                                    child: Text(t.common.ok),
-                                  ),
+                                const Gap(10),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+                                  onPressed: () => context.pop(),
+                                  child: Text(t.common.ok),
                                 ),
                               ],
                             ),
@@ -569,14 +594,16 @@ class _CodeChip extends StatelessWidget {
             Icon(Icons.error_rounded, size: 15, color: tone.accent),
             const Gap(6),
             // left to right in every language: a code, not a sentence
-            Text(
-              'ERROR $code',
-              textDirection: TextDirection.ltr,
-              style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                color: tone.onContainer,
-                fontWeight: FontWeight.w700,
-                letterSpacing: .8,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            Flexible(
+              child: Text(
+                'ERROR $code',
+                textDirection: TextDirection.ltr,
+                style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                  color: tone.onContainer,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .8,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ],

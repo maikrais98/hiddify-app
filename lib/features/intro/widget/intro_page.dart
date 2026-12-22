@@ -15,8 +15,9 @@ import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/features/common/general_pref_tiles.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
+import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
 import 'package:hiddify/features/settings/widget/preference_tile.dart';
-import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/utils.dart';
@@ -97,124 +98,139 @@ class IntroPage extends HookConsumerWidget with PresLogger {
     }, []);
 
     return BlizzardPage(
-      body: Center(
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth > IntroConst.maxwidth
-                          ? IntroConst.maxwidth
-                          : constraints.maxWidth;
-                      final size = width * 0.4;
-                      return Assets.images.lumaMark.svg(width: size, height: size);
-                    },
-                  ),
-                  const Gap(16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    // wraps: in most languages the line is longer than a phone is wide, and was cut with "…"
-                    child: Text(t.intro.banner, style: theme.textTheme.bodyLarge, textAlign: TextAlign.center),
-                  ),
-                  const Gap(24),
-                  LocalePrefTile(
-                    // the language sets the region, even one guessed from the time zone, until the user picks one
-                    onChanged: (locale) async {
-                      if (_regionChosenByUser) return;
-                      final region = regionForLocale(locale, ref.read(ConfigOptions.region));
-                      if (region != null) await _setRegion(ref, region);
-                    },
-                  ),
-                  ChoicePreferenceWidget(
-                    selected: ref.watch(ConfigOptions.region),
-                    preferences: ref.watch(ConfigOptions.region.notifier),
-                    choices: Region.values,
-                    title: t.pages.settings.routing.region,
-                    showFlag: true,
-                    icon: Icons.place_rounded,
-                    presentChoice: (value) => value.present(t),
-                    // with autoUpdate on, onChanged was never called and the direct DNS kept the old region's
-                    autoUpdate: false,
-                    onChanged: (region) async {
-                      _regionChosenByUser = true;
-                      await _setRegion(ref, region);
-                    },
-                  ),
-                  const EnableAnalyticsPrefTile(),
-                  const Gap(24),
-                  Focus(
-                    focusNode: focusNodes[IntroConst.termsAndConditionsKey],
-                    onKeyEvent: (node, event) => _handleKeyEvent(event, IntroConst.termsAndConditionsKey),
-                    child: Text.rich(
-                      t.intro.termsAndPolicyCaution(
-                        tap: (text) => TextSpan(
-                          text: text,
-                          style: TextStyle(
-                            color: focusStates[IntroConst.termsAndConditionsKey]!.value ? Colors.green : Colors.blue,
-                          ),
-                          recognizer: TapGestureRecognizer()
-                            ..onTap = () async {
-                              await UriUtils.tryLaunch(Uri.parse(Constants.termsAndConditionsUrl));
-                            },
-                        ),
-                      ),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                  const Gap(8),
-                  Focus(
-                    focusNode: focusNodes[IntroConst.privacyPolicyKey],
-                    onKeyEvent: (node, event) => _handleKeyEvent(event, IntroConst.privacyPolicyKey),
-                    child: TextButton.icon(
-                      onPressed: () async {
-                        await UriUtils.tryLaunch(Uri.parse(Constants.privacyPolicyUrl));
+      body: SafeArea(
+        bottom: false,
+        minimum: const EdgeInsets.symmetric(horizontal: 16),
+        child: Center(
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+            child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = constraints.maxWidth > IntroConst.maxwidth
+                            ? IntroConst.maxwidth
+                            : constraints.maxWidth;
+                        final size = (width * .23).clamp(64.0, 96.0);
+                        return LumaMark(size: size);
                       },
-                      icon: const Icon(Icons.privacy_tip_outlined),
-                      label: Text(t.pages.about.privacyPolicy),
                     ),
-                  ),
-                  const Gap(8),
-                  Focus(
-                    focusNode: focusNodes[IntroConst.githubKey],
-                    onKeyEvent: (node, event) => _handleKeyEvent(event, IntroConst.githubKey),
-                    child: Text.rich(
-                      t.intro.info(
-                        tap_source: (text) => TextSpan(
-                          text: text,
-                          style: TextStyle(
-                            color: focusStates[IntroConst.githubKey]!.value ? Colors.green : Colors.blue,
-                          ),
-                          recognizer: TapGestureRecognizer()
-                            ..onTap = () async {
-                              await UriUtils.tryLaunch(Uri.parse(Constants.githubUrl));
-                            },
+                    const Gap(16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      // wraps: in most languages the line is longer than a phone is wide, and was cut with "…"
+                      child: Text(t.intro.banner, style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
+                    ),
+                    const Gap(24),
+                    BlizzardSettingsPanel(
+                      children: [
+                        LocalePrefTile(
+                          // the language sets the region, even one guessed from the time zone, until the user picks one
+                          onChanged: (locale) async {
+                            if (_regionChosenByUser) return;
+                            final region = regionForLocale(locale, ref.read(ConfigOptions.region));
+                            if (region != null) await _setRegion(ref, region);
+                          },
                         ),
-                        tap_license: (text) => TextSpan(
-                          text: text,
-                          style: TextStyle(
-                            color: focusStates[IntroConst.githubKey]!.value ? Colors.green : Colors.blue,
-                          ),
-                          recognizer: TapGestureRecognizer()
-                            ..onTap = () async {
-                              await UriUtils.tryLaunch(Uri.parse(Constants.licenseUrl));
-                            },
+                        ChoicePreferenceWidget(
+                          selected: ref.watch(ConfigOptions.region),
+                          preferences: ref.watch(ConfigOptions.region.notifier),
+                          choices: Region.values,
+                          title: t.pages.settings.routing.region,
+                          showFlag: true,
+                          icon: Icons.place_rounded,
+                          presentChoice: (value) => value.present(t),
+                          // with autoUpdate on, onChanged was never called and the direct DNS kept the old region's
+                          autoUpdate: false,
+                          onChanged: (region) async {
+                            _regionChosenByUser = true;
+                            await _setRegion(ref, region);
+                          },
                         ),
+                      ],
+                    ),
+                    const Gap(14),
+                    const BlizzardSettingsPanel(children: [EnableAnalyticsPrefTile()]),
+                    const Gap(24),
+                    Focus(
+                      focusNode: focusNodes[IntroConst.termsAndConditionsKey],
+                      onKeyEvent: (node, event) => _handleKeyEvent(event, IntroConst.termsAndConditionsKey),
+                      child: Text.rich(
+                        t.intro.termsAndPolicyCaution(
+                          tap: (text) => TextSpan(
+                            text: text,
+                            style: TextStyle(
+                              color: focusStates[IntroConst.termsAndConditionsKey]!.value
+                                  ? Colors.green
+                                  : theme.colorScheme.primary,
+                            ),
+                            recognizer: TapGestureRecognizer()
+                              ..onTap = () async {
+                                await UriUtils.tryLaunch(Uri.parse(Constants.termsAndConditionsUrl));
+                              },
+                          ),
+                        ),
+                        style: theme.textTheme.bodySmall,
                       ),
-                      style: theme.textTheme.bodySmall,
                     ),
-                  ),
-                  // only for managing license node focus
-                  Focus(
-                    focusNode: focusNodes[IntroConst.licenseKey],
-                    onKeyEvent: (node, event) => _handleKeyEvent(event, IntroConst.licenseKey),
-                    child: const Gap(16),
-                  ),
-                ],
+                    const Gap(8),
+                    Focus(
+                      focusNode: focusNodes[IntroConst.privacyPolicyKey],
+                      onKeyEvent: (node, event) => _handleKeyEvent(event, IntroConst.privacyPolicyKey),
+                      child: TextButton.icon(
+                        onPressed: () async {
+                          await UriUtils.tryLaunch(Uri.parse(Constants.privacyPolicyUrl));
+                        },
+                        icon: const Icon(Icons.privacy_tip_outlined),
+                        label: Text(t.pages.about.privacyPolicy),
+                      ),
+                    ),
+                    const Gap(8),
+                    Focus(
+                      focusNode: focusNodes[IntroConst.githubKey],
+                      onKeyEvent: (node, event) => _handleKeyEvent(event, IntroConst.githubKey),
+                      child: Text.rich(
+                        t.intro.info(
+                          tap_source: (text) => TextSpan(
+                            text: text,
+                            style: TextStyle(
+                              color: focusStates[IntroConst.githubKey]!.value
+                                  ? Colors.green
+                                  : theme.colorScheme.primary,
+                            ),
+                            recognizer: TapGestureRecognizer()
+                              ..onTap = () async {
+                                await UriUtils.tryLaunch(Uri.parse(Constants.githubUrl));
+                              },
+                          ),
+                          tap_license: (text) => TextSpan(
+                            text: text,
+                            style: TextStyle(
+                              color: focusStates[IntroConst.githubKey]!.value
+                                  ? Colors.green
+                                  : theme.colorScheme.primary,
+                            ),
+                            recognizer: TapGestureRecognizer()
+                              ..onTap = () async {
+                                await UriUtils.tryLaunch(Uri.parse(Constants.licenseUrl));
+                              },
+                          ),
+                        ),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    // only for managing license node focus
+                    Focus(
+                      focusNode: focusNodes[IntroConst.licenseKey],
+                      onKeyEvent: (node, event) => _handleKeyEvent(event, IntroConst.licenseKey),
+                      child: const Gap(16),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -224,29 +240,40 @@ class IntroPage extends HookConsumerWidget with PresLogger {
       // floating button covered the footer text, which the body can only scroll clear of by hand.
       // The body is now the space above the button.
       bottomNavigationBar: SafeArea(
+        top: false,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Align(
             alignment: AlignmentDirectional.centerEnd,
             heightFactor: 1,
-            child: FloatingActionButton.extended(
-              icon: isStarting.value
-                  ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator())
-                  : const Icon(Icons.rocket_launch),
-              label: Text(t.common.start, style: theme.textTheme.titleMedium),
-              onPressed: () async {
-                if (isStarting.value) return;
-                isStarting.value = true;
-                if (!ref.read(analyticsControllerProvider).requireValue) {
-                  loggy.info("disabling analytics per user request");
-                  try {
-                    await ref.read(analyticsControllerProvider.notifier).disableAnalytics();
-                  } catch (error, stackTrace) {
-                    loggy.error("could not disable analytics", error, stackTrace);
+            child: SizedBox(
+              width: MediaQuery.sizeOf(context).width < IntroConst.maxwidth ? double.infinity : null,
+              child: FloatingActionButton.extended(
+                elevation: 0,
+                shape: const StadiumBorder(),
+                backgroundColor: theme.colorScheme.primary,
+                foregroundColor: theme.colorScheme.onPrimary,
+                icon: isStarting.value
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator())
+                    : const Icon(Icons.arrow_forward_rounded),
+                label: Text(
+                  t.common.start,
+                  style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onPrimary),
+                ),
+                onPressed: () async {
+                  if (isStarting.value) return;
+                  isStarting.value = true;
+                  if (!ref.read(analyticsControllerProvider).requireValue) {
+                    loggy.info("disabling analytics per user request");
+                    try {
+                      await ref.read(analyticsControllerProvider.notifier).disableAnalytics();
+                    } catch (error, stackTrace) {
+                      loggy.error("could not disable analytics", error, stackTrace);
+                    }
                   }
-                }
-                await ref.read(Preferences.introCompleted.notifier).update(true);
-              },
+                  await ref.read(Preferences.introCompleted.notifier).update(true);
+                },
+              ),
             ),
           ),
         ),

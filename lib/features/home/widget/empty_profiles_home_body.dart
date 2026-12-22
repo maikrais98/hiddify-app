@@ -16,39 +16,15 @@ class EmptyProfilesHomeBody extends HookConsumerWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(t.dialogs.noActiveProfile.msg),
+          Text(t.pages.settings.general.interfaceMode.welcomeBody),
           const Gap(16),
           ElevatedButton(
             onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(),
             // icon: const Icon(Icons.add_rounded),
-            child: Text(t.pages.profiles.add),
+            child: Text(t.pages.home.addSubscription),
           ),
         ],
       ),
     );
   }
 }
-
-// class EmptyActiveProfileHomeBody extends HookConsumerWidget {
-//   const EmptyActiveProfileHomeBody({super.key});
-
-//   @override
-//   Widget build(BuildContext context, WidgetRef ref) {
-//     final t = ref.watch(translationsProvider).requireValue;
-
-//     return SliverFillRemaining(
-//       hasScrollBody: false,
-//       child: Column(
-//         mainAxisAlignment: MainAxisAlignment.center,
-//         children: [
-//           Text(t.home.noActiveProfileMsg),
-//           const Gap(16),
-//           OutlinedButton(
-//             onPressed: () => const ProfilesOverviewRoute().push(context),
-//             child: Text(t.profile.overviewPageTitle),
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-// }

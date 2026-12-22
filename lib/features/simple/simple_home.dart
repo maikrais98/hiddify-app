@@ -11,6 +11,7 @@ import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_scene.dart';
 import 'package:hiddify/features/connection/data/connection_data_providers.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
@@ -19,20 +20,19 @@ import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/orbit/design_scene.dart';
 import 'package:hiddify/features/home/orbit/orbit_city.dart';
 import 'package:hiddify/features/home/widget/connection_button.dart';
+import 'package:hiddify/features/profile/cabinet/simple_subscription_data.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
-import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
-import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/active/ip_widget.dart';
 import 'package:hiddify/features/proxy/keep_top/country_names.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
 import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/features/simple/simple_choices.dart';
 import 'package:hiddify/features/simple/simple_label.dart';
 import 'package:hiddify/features/simple/simple_latency.dart';
-import 'package:hiddify/gen/assets.gen.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface_mobile.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -40,7 +40,7 @@ import 'package:material_ui/material_ui.dart';
 
 part 'simple_home_visuals.dart';
 
-class SimpleHome extends ConsumerWidget {
+class SimpleHome extends HookConsumerWidget {
   const SimpleHome({super.key});
 
   @override
@@ -64,10 +64,8 @@ class SimpleHome extends ConsumerWidget {
     final welcome = empty && status is Disconnected && status.connectionFailure == null;
     final running = status?.isRunning ?? false;
     final unknown = status is VpnStatusUnavailable;
-    final multipleConfigs =
-        !empty &&
-        !unknown &&
-        ref.watch(profilesNotifierProvider.select((profiles) => (profiles.asData?.value.length ?? 0) > 1));
+    final profiles = ref.watch(profilesNotifierProvider).asData?.value;
+    final multipleConfigs = !empty && !unknown && (profiles?.length ?? 0) > 1;
     final mode = ref.watch(appliedServiceModeProvider) ?? ref.watch(ConfigOptions.serviceMode);
     final isProxy = mode == ServiceMode.proxy || mode == ServiceMode.systemProxy;
     final health = status is Connected ? ref.watch(connectionHealthProvider) : null;
@@ -88,30 +86,17 @@ class SimpleHome extends ConsumerWidget {
         ? null
         : countryName(code, t.$meta.locale.languageCode);
     final canChooseLocation = profile != null || running;
-    final city = exit == null ? null : locationName(context, t, exit, cities);
-    final location = country ?? city ?? (running ? labels.choose : labels.offline);
-    final locationCaption = country != null && city != null && city != country
-        ? '${labels.location} · $city'
-        : labels.location;
+    final location =
+        country ?? (exit == null ? (running ? labels.choose : labels.offline) : locationName(context, t, exit, cities));
 
     void showAdd() => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile();
     void showCabinet() => showSubscriptionCabinet(context, profile: profile, simple: true);
 
-    final subscription = profile is RemoteProfileEntity ? SubscriptionCabinetData.fromProfile(profile) : null;
-    final now = DateTime.now();
-    final expiry = subscription?.expires?.difference(now);
-    final subscriptionBadge = switch (subscription?.statusAt(now)) {
-      SubscriptionCabinetStatus.expired => cabinet.expired,
-      SubscriptionCabinetStatus.exhausted => cabinet.exhausted,
-      _ when expiry != null && expiry > Duration.zero => t.common.interval.day(
-        n: (expiry.inMicroseconds / Duration.microsecondsPerDay).ceil(),
-      ),
-      _ when subscription?.noExpiry == true => cabinet.noExpiry,
-      _ => null,
-    };
+    final entry = useMemoized(() => cabinetEntryFor(profile, profiles, t), [profiles, profile, t]);
+    final subscriptionBadge = profile == null ? null : simpleSubscriptionTerm(profile, t, DateTime.now());
     final profileName = switch (active) {
       AsyncError() => labels.loadFailed,
-      AsyncData(value: final value?) => simpleProfileName(value, t.common.profile),
+      _ when entry != null => entry.title,
       AsyncData() => cabinet.noSubscription,
       _ => cabinet.loading,
     };
@@ -125,14 +110,15 @@ class SimpleHome extends ConsumerWidget {
             final padding = MediaQuery.paddingOf(context);
             final safeHeight = constraints.maxHeight - padding.vertical;
             final room = ((safeHeight - 510) / 245).clamp(0.0, 1.0);
-            final statusGap = 24 + 40 * room;
+            final needsSpace = status is! Connected || degraded || hopPending || isProxy;
+            final statusGap = needsSpace || largeText ? 16 + 10 * room : 24 + 40 * room;
             final quiet = status is! Connected || degraded || hopPending;
             final ordinaryStatus = !welcome && !unknown;
             final orbitHero = look.design == LumaDesign.orbit && look.showScene && ordinaryStatus;
             // Leave room between the heading and lens for the globe's horizon and both route pins.
-            final routeGap = orbitHero ? 56 - 20 * room : 0.0;
-            final lensGap = 20 + 82 * room + routeGap;
-            final lensSize = 140 + 44 * room;
+            final routeGap = orbitHero ? 56 - (destination == null && multipleConfigs ? 40 : 20) * room : 0.0;
+            final lensGap = 20 + 82 * room + routeGap - (needsSpace ? 46 * room : 0);
+            final lensSize = 140 + (needsSpace ? 18 : 44) * room;
             final lowerGap = orbitHero ? 4 + 10 * room : 18 + 14 * room;
             final sceneTop = padding.top + (ordinaryStatus ? statusGap + 75 : 105);
             // The unmarked globe uses a wider camera, so it needs the full scene height.
@@ -178,7 +164,7 @@ class SimpleHome extends ConsumerWidget {
                               child: _HomeMessage(
                                 title: labels.welcomeTitle,
                                 detail: labels.welcomeBody,
-                                icon: Icons.layers_outlined,
+                                icon: null,
                                 look: look,
                                 gap: statusGap,
                                 primary: _HomePrimaryAction(
@@ -316,10 +302,11 @@ class SimpleHome extends ConsumerWidget {
                                                   _HomeRow(
                                                     key: const ValueKey('simple_location'),
                                                     look: look,
+                                                    showCaption: actual is! Connected,
                                                     icon: code == null
                                                         ? const Icon(Icons.public_rounded, size: 23)
                                                         : IPCountryFlag(countryCode: code, size: 34, radius: 4),
-                                                    caption: locationCaption,
+                                                    caption: labels.location,
                                                     value: location,
                                                     accessory: actual is Connected
                                                         ? SimpleLatency(
@@ -335,6 +322,7 @@ class SimpleHome extends ConsumerWidget {
                                                   _HomeRow(
                                                     key: const ValueKey('simple_subscription'),
                                                     look: look,
+                                                    showCaption: false,
                                                     icon: const Icon(Icons.layers_outlined, size: 24),
                                                     caption: labels.subscription,
                                                     value: empty ? t.pages.home.addSubscription : profileName,

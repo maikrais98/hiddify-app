@@ -3,13 +3,18 @@ import 'dart:async';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_tooltip.dart';
 import 'package:hiddify/features/route_rules/notifier/rule_notifier.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
 import 'package:hiddify/features/route_rules/widget/proxy_filter_editor.dart';
+import 'package:hiddify/features/route_rules/widget/routing_presentation.dart';
 import 'package:hiddify/features/route_rules/widget/setting_checkbox.dart';
 import 'package:hiddify/features/route_rules/widget/setting_divider.dart';
 import 'package:hiddify/features/route_rules/widget/setting_generic_list.dart';
@@ -21,21 +26,19 @@ import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:protobuf/protobuf.dart';
-import 'package:recase/recase.dart';
 
 class RulePage extends HookConsumerWidget {
   const RulePage({super.key, this.ruleListOrder});
 
   final int? ruleListOrder;
 
-  String getTitle(Map<String, String> t, RuleEnum key) => t[key.name.snakeCase] ?? key.name;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final isRuleEdited = ref.watch(isRuleEditedProvider(ruleListOrder));
+    final rule = ref.watch(ruleNotifierProvider(ruleListOrder));
     // a built-in rule is shown as it is: its content comes from the app, so nothing here can be changed
-    final builtin = BuiltinRule.of(ref.watch(ruleNotifierProvider(ruleListOrder)));
+    final builtin = BuiltinRule.of(rule);
     final readOnly = builtin != null;
     // a built-in rule is saved under its key (builtin:…): show the name the list shows
     final region = ref.watch(ConfigOptions.region);
@@ -45,6 +48,12 @@ class RulePage extends HookConsumerWidget {
     void lock() {
       locked.value = true;
       shakes.value++;
+    }
+
+    void setChoice<T>(RuleEnum field, T previous, T value) {
+      if (!context.mounted || value == previous) return;
+      ref.read(ruleNotifierProvider(ruleListOrder).notifier).update<T>(field, value);
+      unawaited(ref.read(hapticServiceProvider.notifier).selectionClick());
     }
 
     useEffect(() {
@@ -61,29 +70,123 @@ class RulePage extends HookConsumerWidget {
       context.pushReplacementNamed('rule', pathParameters: {'orderId': order.toString()});
     }
 
-    final duplicateLabel = t.pages.settings.routing.routeRule.duplicate;
-    final compactActions = MediaQuery.textScalerOf(context).scale(14) >= 21;
+    final strings = t.pages.settings.routing.routeRule;
+    final aurora = BlizzardPresentation.isActive(context);
+    final title = readOnly
+        ? t.pages.settings.routing.builtinRules.tag
+        : ruleListOrder == null && aurora
+        ? strings.add
+        : strings.rule.title;
+    final duplicateLabel = strings.duplicate;
+    final rulePath = {'orderId': ruleListOrder?.toString() ?? 'new'};
+    final notifier = ref.read(ruleNotifierProvider(ruleListOrder).notifier);
+
+    Widget guard(Widget child) => _Guarded(locked: readOnly, onLockedTap: lock, child: child);
+    Widget values(RuleEnum field, List<String> values, {bool useEllipsis = false, bool showPlatformWarning = false}) =>
+        SettingGenericList<String>(
+          title: field.present(t),
+          values: values,
+          expandable: true,
+          useEllipsis: useEllipsis,
+          isPackageName: field == RuleEnum.packageName,
+          showPlatformWarning: showPlatformWarning,
+          onTap: readOnly
+              ? null
+              : () => field == RuleEnum.packageName && PlatformUtils.isAndroid
+                    ? context.pushNamed('packageNames', pathParameters: rulePath)
+                    : context.pushNamed('genericList', pathParameters: {...rulePath, 'ruleEnum': field.name}),
+        );
+
+    final identity = [
+      guard(
+        SettingText(
+          title: RuleEnum.name.present(t),
+          value: builtin?.present(t, region) ?? rule.name,
+          setValue: (value) => notifier.update<String>(RuleEnum.name, value),
+        ),
+      ),
+      guard(
+        SettingRadio<Outbound>(
+          title: RuleEnum.outbound.present(t),
+          values: Outbound.values,
+          value: rule.outbound,
+          setValue: (value) => setChoice(RuleEnum.outbound, rule.outbound, value),
+          defaultValue: Outbound.direct,
+          t: strings.rule.outbound,
+        ),
+      ),
+      if (rule.outbound == Outbound.proxy)
+        guard(
+          ProxyFilterEditor(
+            value: rule.proxyFilter,
+            onChanged: (value) => notifier.update<String>(RuleEnum.proxyFilter, value),
+          ),
+        ),
+    ];
+    final ruleSet = values(RuleEnum.ruleSet, rule.ruleSets, useEllipsis: true);
+    final apps = [
+      values(
+        RuleEnum.packageName,
+        rule.packageNames,
+        showPlatformWarning: !PlatformUtils.isAndroid && !PlatformUtils.isLinux,
+      ),
+      values(RuleEnum.processName, rule.processNames, showPlatformWarning: !PlatformUtils.isDesktop),
+      values(RuleEnum.processPath, rule.processPaths, showPlatformWarning: !PlatformUtils.isDesktop),
+    ];
+    final traffic = [
+      guard(
+        SettingRadio<Network>(
+          title: RuleEnum.network.present(t),
+          values: Network.values,
+          value: rule.network,
+          setValue: (value) => setChoice(RuleEnum.network, rule.network, value),
+          defaultValue: Network.all,
+          t: strings.rule.network,
+        ),
+      ),
+      values(RuleEnum.portRange, rule.portRanges),
+      values(RuleEnum.sourcePortRange, rule.sourcePortRanges),
+      guard(
+        SettingCheckbox(
+          title: RuleEnum.protocol.present(t),
+          values: Protocol.values,
+          selectedValues: rule.protocols,
+          setValue: (value) => notifier.update<List<ProtobufEnum>>(RuleEnum.protocol, value),
+          t: strings.rule.protocol,
+        ),
+      ),
+    ];
+    final addresses = [values(RuleEnum.ipCidr, rule.ipCidrs), values(RuleEnum.sourceIpCidr, rule.sourceIpCidrs)];
+    final domains = [
+      values(RuleEnum.domain, rule.domains),
+      values(RuleEnum.domainSuffix, rule.domainSuffixes),
+      values(RuleEnum.domainKeyword, rule.domainKeywords),
+      values(RuleEnum.domainRegex, rule.domainRegexes),
+    ];
     return BlizzardPage(
       appBar: AppBar(
         leading: blizzardToolbarLeading(context),
-        title: Text(
-          readOnly ? t.pages.settings.routing.builtinRules.tag : t.pages.settings.routing.routeRule.rule.title,
-        ),
+        title: aurora ? null : Text(title),
         actions: [
-          if (readOnly && compactActions)
-            IconButton(tooltip: duplicateLabel, onPressed: duplicate, icon: const Icon(Icons.copy_rounded))
-          else if (readOnly)
-            TextButton.icon(onPressed: duplicate, icon: const Icon(Icons.copy_rounded), label: Text(duplicateLabel)),
-          if (!readOnly)
-            IconButton(
-              onPressed: isRuleEdited
-                  ? () async {
-                      await ref.read(ruleNotifierProvider(ruleListOrder).notifier).save();
-                      if (context.mounted) context.pop();
-                    }
-                  : null,
-              icon: const Icon(Icons.check),
-            ),
+          ...blizzardToolbarActions(context, [
+            if (readOnly)
+              IconButton(
+                tooltip: duplicateLabel,
+                onPressed: duplicate,
+                icon: const Icon(Icons.copy_rounded),
+              ).withBlizzardTooltip()
+            else
+              IconButton(
+                tooltip: t.common.save,
+                onPressed: isRuleEdited
+                    ? () async {
+                        await ref.read(ruleNotifierProvider(ruleListOrder).notifier).save();
+                        if (context.mounted) context.pop();
+                      }
+                    : null,
+                icon: const Icon(Icons.check),
+              ).withBlizzardTooltip(),
+          ]),
           const Gap(8),
         ],
       ),
@@ -97,260 +200,31 @@ class RulePage extends HookConsumerWidget {
             ),
           Expanded(
             child: SingleChildScrollView(
+              padding: aurora
+                  ? const EdgeInsets.fromLTRB(BlizzardMetrics.screenMargin, 12, BlizzardMetrics.screenMargin, 16)
+                  : null,
               child: Column(
                 children: [
-                  _Guarded(
-                    locked: readOnly,
-                    onLockedTap: lock,
-                    child: SettingText(
-                      title: RuleEnum.name.present(t),
-                      value:
-                          builtin?.present(t, region) ??
-                          ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.name)),
-                      setValue: (value) =>
-                          ref.read(ruleNotifierProvider(ruleListOrder).notifier).update<String>(RuleEnum.name, value),
-                    ),
-                  ),
-                  _Guarded(
-                    locked: readOnly,
-                    onLockedTap: lock,
-                    child: SettingRadio<Outbound>(
-                      title: RuleEnum.outbound.present(t),
-                      values: Outbound.values,
-                      value: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.outbound)),
-                      setValue: (value) => ref
-                          .read(ruleNotifierProvider(ruleListOrder).notifier)
-                          .update<Outbound>(RuleEnum.outbound, value),
-                      defaultValue: Outbound.direct,
-                      t: t.pages.settings.routing.routeRule.rule.outbound,
-                    ),
-                  ),
-                  // through the proxy: only the proxies whose name matches, in a group of their own
-                  // (hiddify-core proxy_filter), shown next to the main group on the proxies page
-                  if (ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.outbound)) ==
-                      Outbound.proxy)
-                    _Guarded(
-                      locked: readOnly,
-                      onLockedTap: lock,
-                      child: ProxyFilterEditor(
-                        value: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.proxyFilter)),
-                        onChanged: (value) => ref
-                            .read(ruleNotifierProvider(ruleListOrder).notifier)
-                            .update<String>(RuleEnum.proxyFilter, value),
-                      ),
-                    ),
-                  const SettingDivider(),
-                  SettingGenericList<String>(
-                    title: RuleEnum.ruleSet.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.ruleSets)),
-                    expandable: true,
-                    useEllipsis: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.ruleSet.name,
-                            },
-                          ),
-                  ),
-                  SettingDivider(title: t.pages.settings.routing.routeRule.rule.onlyTunMode),
-                  SettingGenericList<String>(
-                    title: RuleEnum.packageName.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.packageNames)),
-                    expandable: true,
-                    // other platforms can't list the installed apps, so they edit the names as text
-                    onTap: readOnly
-                        ? null
-                        : () => PlatformUtils.isAndroid
-                              ? context.pushNamed(
-                                  'packageNames',
-                                  pathParameters: {'orderId': ruleListOrder?.toString() ?? 'new'},
-                                )
-                              : context.pushNamed(
-                                  'genericList',
-                                  pathParameters: {
-                                    'orderId': ruleListOrder?.toString() ?? 'new',
-                                    'ruleEnum': RuleEnum.packageName.name,
-                                  },
-                                ),
-                    isPackageName: true,
-                    // on Linux the core reads a Flatpak app's id as its package name
-                    showPlatformWarning: !PlatformUtils.isAndroid && !PlatformUtils.isLinux,
-                  ),
-                  SettingGenericList<String>(
-                    title: RuleEnum.processName.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.processNames)),
-                    expandable: true,
-                    showPlatformWarning: !PlatformUtils.isDesktop,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.processName.name,
-                            },
-                          ),
-                  ),
-                  SettingGenericList<String>(
-                    title: RuleEnum.processPath.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.processPaths)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.processPath.name,
-                            },
-                          ),
-                    showPlatformWarning: !PlatformUtils.isDesktop,
-                  ),
-                  const SettingDivider(),
-                  _Guarded(
-                    locked: readOnly,
-                    onLockedTap: lock,
-                    child: SettingRadio<Network>(
-                      title: RuleEnum.network.present(t),
-                      values: Network.values,
-                      value: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.network)),
-                      setValue: (value) => ref
-                          .read(ruleNotifierProvider(ruleListOrder).notifier)
-                          .update<Network>(RuleEnum.network, value),
-                      defaultValue: Network.all,
-                      t: t.pages.settings.routing.routeRule.rule.network,
-                    ),
-                  ),
-                  SettingGenericList<String>(
-                    title: RuleEnum.portRange.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.portRanges)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.portRange.name,
-                            },
-                          ),
-                  ),
-                  SettingGenericList<String>(
-                    title: RuleEnum.sourcePortRange.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.sourcePortRanges)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.sourcePortRange.name,
-                            },
-                          ),
-                  ),
-                  _Guarded(
-                    locked: readOnly,
-                    onLockedTap: lock,
-                    child: SettingCheckbox(
-                      title: RuleEnum.protocol.present(t),
-                      values: Protocol.values,
-                      selectedValues: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.protocols)),
-                      setValue: (value) => ref
-                          .read(ruleNotifierProvider(ruleListOrder).notifier)
-                          .update<List<ProtobufEnum>>(RuleEnum.protocol, value),
-                      t: t.pages.settings.routing.routeRule.rule.protocol,
-                    ),
-                  ),
-                  const SettingDivider(),
-                  SettingGenericList<String>(
-                    title: RuleEnum.ipCidr.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.ipCidrs)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.ipCidr.name,
-                            },
-                          ),
-                  ),
-                  SettingGenericList<String>(
-                    title: RuleEnum.sourceIpCidr.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.sourceIpCidrs)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.sourceIpCidr.name,
-                            },
-                          ),
-                  ),
-                  const SettingDivider(),
-                  SettingGenericList<String>(
-                    title: RuleEnum.domain.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.domains)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.domain.name,
-                            },
-                          ),
-                  ),
-                  SettingGenericList<String>(
-                    title: RuleEnum.domainSuffix.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.domainSuffixes)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.domainSuffix.name,
-                            },
-                          ),
-                  ),
-                  SettingGenericList<String>(
-                    title: RuleEnum.domainKeyword.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.domainKeywords)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.domainKeyword.name,
-                            },
-                          ),
-                  ),
-                  SettingGenericList<String>(
-                    title: RuleEnum.domainRegex.present(t),
-                    values: ref.watch(ruleNotifierProvider(ruleListOrder).select((value) => value.domainRegexes)),
-                    expandable: true,
-                    onTap: readOnly
-                        ? null
-                        : () => context.pushNamed(
-                            'genericList',
-                            pathParameters: {
-                              'orderId': ruleListOrder?.toString() ?? 'new',
-                              'ruleEnum': RuleEnum.domainRegex.name,
-                            },
-                          ),
-                  ),
+                  if (aurora) ...[
+                    RoutingHeading(title),
+                    RoutingSection(children: identity),
+                    RoutingSection(title: strings.rule.conditions, children: [ruleSet, ...traffic]),
+                    RoutingSection(title: strings.rule.addresses, children: addresses),
+                    RoutingSection(title: strings.rule.domains, children: domains),
+                    RoutingSection(title: strings.rule.onlyTunMode, children: apps),
+                  ] else ...[
+                    ...identity,
+                    const SettingDivider(),
+                    ruleSet,
+                    SettingDivider(title: strings.rule.onlyTunMode),
+                    ...apps,
+                    const SettingDivider(),
+                    ...traffic,
+                    const SettingDivider(),
+                    ...addresses,
+                    const SettingDivider(),
+                    ...domains,
+                  ],
                 ],
               ),
             ),

@@ -2,9 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/localization/fallback_localizations.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/router/dialog/widgets/setting_slider_dialog.dart';
+import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
 import 'package:hiddify/features/proxy/data/proxy_data_providers.dart';
 import 'package:hiddify/features/proxy/data/proxy_repository.dart';
@@ -16,7 +20,6 @@ import 'package:hiddify/hiddifycore/generated/v2/config/route_rule.pb.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:humanizer/humanizer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,8 +49,7 @@ void main() {
     return container;
   }
 
-  Map<String, dynamic> sent(ProviderContainer container) =>
-      container.read(ConfigOptions.singboxConfigOptions).toJson();
+  Map<String, dynamic> sent(ProviderContainer container) => container.read(ConfigOptions.singboxConfigOptions).toJson();
 
   test('the core gets fastest and a ten-minute test by default, and no balancer strategy', () async {
     final container = await containerWith({});
@@ -130,7 +132,73 @@ void main() {
     expect(repo.selected.last, ('select', 'lowest'));
   });
 
-  testWidgets('the page lists the goals and shows the gaming default interval', (tester) async {
+  testWidgets('Russian check intervals stay localized on the page and in the slider', (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({'url-test-interval': 90});
+    final t = (await tester.runAsync(AppLocale.ru.build))!;
+    final container = ProviderContainer(overrides: [translationsProvider.overrideWithValue(AsyncData(t))]);
+    addTearDown(container.dispose);
+    await tester.runAsync(() => container.read(sharedPreferencesProvider.future));
+    final router = GoRouter(
+      navigatorKey: rootNavKey,
+      routes: [GoRoute(path: '/', builder: (_, _) => const AutoSelectPage())],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          routerConfig: router,
+          locale: const Locale('ru'),
+          supportedLocales: const [Locale('ru')],
+          localizationsDelegates: appLocalizationsDelegates,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('1,5 мин.'), findsOneWidget);
+
+    final tile = find.text(t.pages.settings.autoSelect.checkInterval);
+    final dialog = find.byType(SettingsSliderDialog);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: dialog, matching: find.text('1,5 мин.')).hitTestable(), findsOneWidget);
+    final confirmation = MaterialLocalizations.of(tester.element(dialog)).okButtonLabel.toUpperCase();
+    await tester.tap(find.descendant(of: dialog, matching: find.widgetWithText(TextButton, confirmation)));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(container.read(ConfigOptions.urlTestInterval), const Duration(seconds: 90));
+
+    await tester.runAsync(
+      () => container.read(ConfigOptions.urlTestInterval.notifier).update(const Duration(seconds: 30)),
+    );
+    await tester.pump();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: dialog, matching: find.text('0,5 мин.')).hitTestable(), findsOneWidget);
+    final slider = find.byType(Slider);
+    await tester.tap(slider);
+    await tester.pumpAndSettle();
+    final widget = tester.widget<Slider>(slider);
+    expect(widget.value, greaterThan(1));
+    expect(
+      find.descendant(of: dialog, matching: find.text('${widget.value.toInt()} мин.')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(widget.semanticFormatterCallback!(60), '60 мин.');
+    await tester.drag(slider, Offset(-tester.getSize(slider).width, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(slider).value, 1);
+    expect(find.descendant(of: dialog, matching: find.text('1 мин.')).hitTestable(), findsOneWidget);
+    await tester.tap(find.descendant(of: dialog, matching: find.widgetWithText(TextButton, confirmation)));
+    await tester.pumpAndSettle();
+    expect(container.read(ConfigOptions.urlTestInterval), const Duration(minutes: 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the goal picker applies a goal and updates the interval on the summary', (tester) async {
     tester.view.physicalSize = const Size(800, 2000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -146,9 +214,7 @@ void main() {
     addTearDown(container.dispose);
     final t = await container.read(translationsProvider.future);
     await tester.runAsync(() => container.read(sharedPreferencesProvider.future));
-    String byDefault(int minutes) => t.pages.settings.autoSelect.checkIntervalDefault(
-      interval: Duration(minutes: minutes).toApproximateTime(isRelativeToNow: false),
-    );
+    String byDefault(int minutes) => t.pages.settings.autoSelect.checkIntervalDefault(interval: '$minutes min.');
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -157,17 +223,29 @@ void main() {
       ),
     );
     await tester.pump();
-    for (final mode in DefaultProxy.values) {
+    expect(find.text(DefaultProxy.gaming.present(t)), findsNothing);
+    await tester.tap(find.text(DefaultProxy.lowest.present(t)));
+    await tester.pumpAndSettle();
+    for (final mode in DefaultProxy.values.where((mode) => mode != DefaultProxy.lowest)) {
       expect(find.text(mode.present(t)), findsOneWidget);
     }
-    expect(find.text(byDefault(10)), findsOneWidget);
-
-    // a tap chooses the goal through the main group's notifier
+    // A tap chooses the goal through the main group's notifier.
     await tester.tap(find.text(DefaultProxy.gaming.present(t)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     expect(container.read(ConfigOptions.defaultProxy), DefaultProxy.gaming);
     await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text(byDefault(1)), findsOneWidget);
+    expect(find.text(DefaultProxy.gaming.present(t)), findsOneWidget);
+
+    // Choosing the saved goal again restores auto selection after a manual server choice.
+    await container.read(Preferences.autoModeSelectPending.notifier).update(false);
+    await tester.tap(find.text(DefaultProxy.gaming.present(t)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(RadioListTile<DefaultProxy>, DefaultProxy.gaming.present(t)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(container.read(Preferences.autoModeSelectPending), isTrue);
   });
 }
 

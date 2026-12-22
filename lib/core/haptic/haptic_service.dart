@@ -9,7 +9,8 @@ part 'haptic_service.g.dart';
 class HapticService extends _$HapticService {
   @override
   bool build() {
-    return _preferences.getBool(hapticFeedbackPrefKey) ?? true;
+    final preferences = ref.watch(sharedPreferencesProvider).asData?.value;
+    return preferences != null && (preferences.getBool(hapticFeedbackPrefKey) ?? true);
   }
 
   static const String hapticFeedbackPrefKey = "haptic_feedback";
@@ -18,6 +19,19 @@ class HapticService extends _$HapticService {
   Future<void> updatePreference(bool value) async {
     state = value;
     await _preferences.setBool(hapticFeedbackPrefKey, value);
+  }
+
+  /// A discrete change of selection, never a generic tap or a second
+  /// impact on controls that already provide system feedback.
+  Future<void> selectionClick() async {
+    if (!state) return;
+    try {
+      await HapticFeedback.selectionClick();
+    } on MissingPluginException {
+      // No haptic device is available on this host.
+    } on PlatformException {
+      // Feedback is optional and must not prevent navigation.
+    }
   }
 
   Future<void> lightImpact() async {

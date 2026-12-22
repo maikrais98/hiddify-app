@@ -402,12 +402,16 @@ class KeepTopAction extends ConsumerWidget {
         keepTop == keepTopAnswering ||
         (keepTop > 0 && total > keepTop);
     if (!keeping && !profile.offersKeepTop(total)) return const SizedBox.shrink();
+    // MenuItemButton runs its callback after dismissing the menu and unmounting this item.
+    final notifier = ref.read(keepTopNotifierProvider.notifier);
+    void choose() => notifier.choose(profile, total);
+
     if (inMenu) {
       return MenuItemButton(
         leadingIcon: const Icon(Icons.filter_alt_outlined),
         trailingIcon: keeping ? const Icon(Icons.check_rounded) : null,
+        onPressed: choose,
         child: Text(t.dialogs.keepTop.howMany),
-        onPressed: () => ref.read(keepTopNotifierProvider.notifier).choose(profile, total),
       );
     }
     return IconButton(
@@ -415,7 +419,7 @@ class KeepTopAction extends ConsumerWidget {
       isSelected: keeping,
       icon: const Icon(Icons.filter_alt_outlined),
       selectedIcon: const Icon(Icons.filter_alt_rounded),
-      onPressed: () => ref.read(keepTopNotifierProvider.notifier).choose(profile, total),
+      onPressed: choose,
     );
   }
 }

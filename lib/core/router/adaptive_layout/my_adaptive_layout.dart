@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/adaptive_layout/blizzard_dock.dart';
@@ -136,7 +137,7 @@ class MyAdaptiveLayout extends HookConsumerWidget {
                                 extended: Breakpoint(context).isDesktop(),
                                 destinations: _navRailDests(_actions(t, showProfilesAction, isMobileBreakpoint)),
                                 selectedIndex: navigationShell.currentIndex,
-                                onDestinationSelected: (index) => _onTap(context, index),
+                                onDestinationSelected: (index) => _onTap(ref, index),
                                 trailing: Breakpoint(context).isDesktop()
                                     ? const Expanded(
                                         child: Align(
@@ -158,12 +159,12 @@ class MyAdaptiveLayout extends HookConsumerWidget {
                                 ? BlizzardDock(
                                     actions: _actions(t, showProfilesAction, isMobileBreakpoint),
                                     selectedIndex: navigationShell.currentIndex <= 1 ? navigationShell.currentIndex : 0,
-                                    onDestinationSelected: (index) => _onTap(context, index),
+                                    onDestinationSelected: (index) => _onTap(ref, index),
                                   )
                                 : NavigationBar(
                                     selectedIndex: navigationShell.currentIndex <= 1 ? navigationShell.currentIndex : 0,
                                     destinations: _navDests(_actions(t, showProfilesAction, isMobileBreakpoint)),
-                                    onDestinationSelected: (index) => _onTap(context, index),
+                                    onDestinationSelected: (index) => _onTap(ref, index),
                                   ),
                           ),
                         )
@@ -178,7 +179,10 @@ class MyAdaptiveLayout extends HookConsumerWidget {
   }
 
   // shell route action onTap
-  void _onTap(BuildContext context, int index) {
+  void _onTap(WidgetRef ref, int index) {
+    if (isMobileBreakpoint && index != navigationShell.currentIndex) {
+      ref.read(hapticServiceProvider.notifier).selectionClick();
+    }
     navigationShell.goBranch(index, initialLocation: index == navigationShell.currentIndex);
   }
 

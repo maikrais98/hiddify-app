@@ -5,6 +5,8 @@ import 'package:hiddify/core/db/db.dart';
 import 'package:hiddify/core/localization/fallback_localizations.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/utils/platform_utils.dart';
 import 'package:hiddify/utils/uri_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +23,19 @@ Future<void> askWipeDb(AppLocale locale, Translations t, Object error) {
       supportedLocales: AppLocaleUtils.supportedLocales,
       localizationsDelegates: appLocalizationsDelegates,
       theme: ThemeData(useMaterial3: true),
-      darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
+      themeMode: PlatformUtils.usesIOSLayout ? ThemeMode.dark : ThemeMode.system,
+      darkTheme: PlatformUtils.usesIOSLayout
+          ? ThemeData(
+              useMaterial3: true,
+              brightness: Brightness.dark,
+              colorSchemeSeed: BlizzardPalette.accent,
+              scaffoldBackgroundColor: BlizzardPalette.background,
+              dialogTheme: const DialogThemeData(
+                backgroundColor: BlizzardPalette.surface,
+                insetPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
+            )
+          : ThemeData(useMaterial3: true, brightness: Brightness.dark),
       home: _Prompt(t: t, error: error, onWipe: wipeChosen.complete),
     ),
   );
@@ -46,7 +60,7 @@ class _Prompt extends StatelessWidget {
       body: Center(
         child: SingleChildScrollView(
           child: AlertDialog(
-            icon: const Icon(Icons.warning_amber_rounded),
+            icon: Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error),
             title: Text(_newer ? newer.title : broken.title),
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
@@ -107,7 +121,14 @@ class _Prompt extends StatelessWidget {
         content: Text(_newer ? t.dialogs.dbNewerThanApp.deleteConfirm : t.dialogs.dbBroken.wipeConfirm),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(t.common.cancel)),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(label)),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(label),
+          ),
         ],
       ),
     );

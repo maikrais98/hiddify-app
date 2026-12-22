@@ -1,7 +1,9 @@
 import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/widget/arrow_keys_move_focus.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/settings/widget/preference_tile.dart';
 import 'package:hiddify/utils/custom_loggers.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -45,6 +47,20 @@ class SettingPickerDialog<T> extends HookConsumerWidget with PresLogger {
               children: options.map((e) {
                 final title = getTitle(e);
                 final picture = getSecondary?.call(e) ?? (showFlag ? ChoicePreferenceWidget.flagByTitle(title) : null);
+                if (BlizzardPresentation.isActive(context)) {
+                  return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    leading: picture,
+                    title: Text(title),
+                    selected: e == selected,
+                    selectedColor: Theme.of(context).colorScheme.primary,
+                    trailing: e == selected ? const Icon(Icons.check_rounded) : null,
+                    onTap: () {
+                      if (e != selected) ref.read(hapticServiceProvider.notifier).selectionClick();
+                      context.pop(e);
+                    },
+                  );
+                }
                 return RadioListTile<T>(
                   title: picture == null
                       ? Text(title)

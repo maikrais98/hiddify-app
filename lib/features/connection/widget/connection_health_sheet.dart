@@ -33,7 +33,8 @@ IconData chainIcon(ChainType type) => switch (type) {
 };
 
 /// What a working step shows: the server's name and its ping.
-String _serverDetail(OutboundInfo server) => '${server.name}  ·  ${server.urlTestDelay} ms';
+String _serverDetail(Translations t, OutboundInfo server) =>
+    '${server.name}  ·  ${t.pages.proxies.delay.value(delay: server.urlTestDelay)}';
 
 /// The path the traffic takes, step by step, each with its state and what fixes it.
 class ConnectionHealthSheet extends ConsumerWidget {
@@ -127,7 +128,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
         HealthState.failed => health.hopNoReply ? h.hopNoReply : h.hopBroken,
       },
       onTap: () => setChain(chain == null),
-      trailing: Switch(value: chain != null, onChanged: setChain),
+      trailing: Switch.adaptive(value: chain != null, onChanged: setChain),
       actions: [
         if (chain != null && hopState == HealthState.failed)
           OutlinedButton(
@@ -150,7 +151,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
           icon: Icons.bolt_rounded,
           title: h.fastest,
           detail: switch (health.fastestState) {
-            HealthState.ok => _serverDetail(health.fastest!),
+            HealthState.ok => _serverDetail(t, health.fastest!),
             HealthState.failed => h.notResponding,
             _ => h.testing,
           },
@@ -167,7 +168,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
           detail: switch (health.pick) {
             HealthState.ok when group == balanceGroupTag =>
               ref.watch(ConfigOptions.defaultProxy).balanceGroupMode.present(t),
-            HealthState.ok => _serverDetail(health.server!),
+            HealthState.ok => _serverDetail(t, health.server!),
             HealthState.failed when group != null => h.notResponding,
             HealthState.failed => '${health.server?.name ?? ''}  ·  ${h.notResponding}',
             _ => h.testing,
@@ -203,7 +204,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
             ),
             const Gap(20),
             _Summary(state: summaryState, title: h.title, summary: summary),
-            const Gap(20),
+            const Gap(24),
             for (final (i, step) in steps.indexed)
               if (still)
                 _Rail(last: i == steps.length - 1, child: step)
@@ -213,8 +214,9 @@ class ConnectionHealthSheet extends ConsumerWidget {
                     .fadeIn(duration: 220.ms)
                     .slideY(begin: .15, end: 0, duration: 220.ms, curve: Curves.easeOutCubic),
             const Gap(8),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: 8,
               children: [
                 // what sites can learn through the path, once the traffic gets through it
                 if (summaryState == HealthState.ok)
@@ -228,7 +230,7 @@ class ConnectionHealthSheet extends ConsumerWidget {
                   )
                 else
                   const SizedBox.shrink(),
-                TextButton.icon(
+                FilledButton.tonalIcon(
                   onPressed: () => active.urlTest(""),
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: Text(h.retry),
@@ -253,36 +255,47 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = healthColor(context, state);
-    return Row(
-      children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(color: color.withValues(alpha: .16), shape: BoxShape.circle),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            child: _StateGlyph(state, key: ValueKey(state), size: 26),
-          ),
-        ),
-        const Gap(16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-              const Gap(2),
-              AnimatedSwitcher(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: .22)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: color.withValues(alpha: .16), shape: BoxShape.circle),
+              child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 250),
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: AlignmentDirectional.centerStart,
-                  children: [...previous, if (current != null) current],
-                ),
-                child: Text(summary, key: ValueKey(summary), style: theme.textTheme.titleMedium),
+                child: _StateGlyph(state, key: ValueKey(state), size: 26),
               ),
-            ],
-          ),
+            ),
+            const Gap(14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  const Gap(2),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      summary,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: state == HealthState.failed ? color : theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -384,8 +397,6 @@ class _Step extends StatelessWidget {
                 const Gap(2),
                 Text(
                   detail,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: state == HealthState.failed ? color : theme.colorScheme.onSurfaceVariant,
                   ),

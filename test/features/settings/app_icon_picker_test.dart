@@ -10,8 +10,10 @@ import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/theme/app_theme.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/theme/theme_preferences.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/features/home/orbit/orbit_city.dart';
+import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
 import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -83,7 +85,7 @@ Future<ProviderContainer> mountPicker(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
             child: BlizzardPresentation(child: child!),
           ),
-          home: const Scaffold(body: InterfaceModeTile()),
+          home: const Scaffold(body: Column(children: [LumaMark(size: 26), InterfaceModeTile()])),
         ),
       ),
     ),
@@ -101,12 +103,26 @@ Future<void> tapPicker(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets('iOS ignores an inherited light theme without overwriting the preference', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    SharedPreferences.setMockInitialValues({'theme_mode': AppThemeMode.light.name});
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    final prefs = await c.read(sharedPreferencesProvider.future);
+    expect(c.read(themePreferencesProvider), AppThemeMode.dark);
+    await c.read(themePreferencesProvider.notifier).changeThemeMode(AppThemeMode.system);
+    expect(c.read(themePreferencesProvider), AppThemeMode.dark);
+    expect(prefs.getString('theme_mode'), AppThemeMode.light.name);
+  });
+
   testWidgets('Each system icon survives design and mode changes, including return to Classic', (tester) async {
     final host = IconHost();
     final c = await mountPicker(tester, host);
     for (final icon in ['azimuth', 'moon', 'tunnel', 'classic']) {
       await tapPicker(tester, 'app_icon_$icon');
       expect(host.current, icon);
+      expect(find.byKey(ValueKey('luma_mark_$icon'), skipOffstage: false), findsOneWidget);
       expect(
         find.descendant(of: find.byKey(ValueKey('app_icon_$icon')), matching: find.byIcon(Icons.check_rounded)),
         findsOneWidget,
@@ -130,7 +146,7 @@ void main() {
     await mountPicker(tester, host);
     await tapPicker(tester, 'app_icon_tunnel');
     expect(host.current, 'classic');
-    expect(find.textContaining('Не удалось сменить иконку'), findsOneWidget);
+    expect(find.textContaining('Не удалось сменить иконку'), findsOneWidget);
     expect(
       find.descendant(of: find.byKey(const ValueKey('app_icon_classic')), matching: find.byIcon(Icons.check_rounded)),
       findsOneWidget,
@@ -138,7 +154,7 @@ void main() {
     host.reject = false;
     await tapPicker(tester, 'app_icon_tunnel');
     expect(host.current, 'tunnel');
-    expect(find.textContaining('Не удалось сменить иконку'), findsNothing);
+    expect(find.textContaining('Не удалось сменить иконку'), findsNothing);
   });
   testWidgets('Busy host allows one request and can complete after dismissal', (tester) async {
     final host = IconHost()..delay = Completer<void>();
@@ -152,6 +168,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     host.delay!.complete();
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('luma_mark_moon')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('Unavailable icon capability leaves design and mode reachable', (tester) async {
@@ -166,7 +183,7 @@ void main() {
     final host = IconHost()..failRead = true;
     await mountPicker(tester, host);
     host.failRead = false;
-    await tester.tap(find.textContaining('Не удалось определить'));
+    await tester.tap(find.textContaining('Не удалось определить'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('app_icon_moon')), findsOneWidget);
     expect(host.requests, isEmpty);

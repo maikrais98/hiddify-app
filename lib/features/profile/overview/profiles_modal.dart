@@ -2,13 +2,14 @@ import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
-import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/profile/cabinet/subscription_cabinet.dart';
+import 'package:hiddify/features/profile/cabinet/subscription_cabinet_data.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
+import 'package:hiddify/features/profile/overview/profiles_sort_sheet.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
 import 'package:hiddify/utils/utils.dart';
@@ -23,12 +24,17 @@ class ProfilesModal extends HookConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final asyncProfiles = ref.watch(profilesNotifierProvider);
 
+    final names = profileDisplayNames(asyncProfiles.value ?? const <ProfileEntity>[], fallback: t.common.profile);
     final aurora = BlizzardPresentation.isActive(context);
     final cabinetEnabled = hasCompactSubscriptionCabinet(context);
-    final hasSubscriptions = cabinetEnabled && (asyncProfiles.value?.any((p) => p is RemoteProfileEntity) ?? false);
+    final hasProfiles = cabinetEnabled && (asyncProfiles.value?.isNotEmpty ?? false);
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
     final initialSize = aurora
-        ? (largeText ? .78 : .50)
+        ? (largeText
+              ? .78
+              : hasProfiles
+              ? .70
+              : .36)
         : PlatformUtils.isDesktop
         ? .60
         : .35;
@@ -68,7 +74,7 @@ class ProfilesModal extends HookConsumerWidget {
                           child: IconButton(
                             tooltip: t.common.sort,
                             icon: const Icon(Icons.sort_rounded),
-                            onPressed: () => ref.read(dialogNotifierProvider.notifier).showSortProfiles(),
+                            onPressed: () => showProfilesSortSheet(context),
                           ),
                         ),
                         const BlizzardSheetCloseButton(),
@@ -93,14 +99,21 @@ class ProfilesModal extends HookConsumerWidget {
                           label: Text(t.pages.profiles.add, textAlign: TextAlign.center),
                         );
                       }
-                      if (hasSubscriptions && index == 0) {
-                        return OutlinedButton.icon(
-                          onPressed: () => showSubscriptionCabinet(context),
-                          icon: const Icon(Icons.receipt_long_rounded),
-                          label: Text(t.pages.profiles.cabinet.title, textAlign: TextAlign.center),
+                      if (hasProfiles && index == 0) {
+                        return Material(
+                          color: Theme.of(context).colorScheme.surfaceContainer,
+                          borderRadius: BorderRadius.circular(18),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            minTileHeight: 54,
+                            leading: const Icon(Icons.insights_rounded),
+                            title: Text(t.pages.profiles.cabinet.title),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => showSubscriptionCabinet(context),
+                          ),
                         );
                       }
-                      final profileIndex = !hasSubscriptions ? index : index - 1;
+                      final profileIndex = !hasProfiles ? index : index - 1;
                       if (profileIndex == data.length) {
                         return FilledButton.tonal(
                           onPressed: () => startProfilesUpdate(ref),
@@ -113,9 +126,15 @@ class ProfilesModal extends HookConsumerWidget {
                           child: Text(t.pages.profiles.updateSubscriptions, textAlign: TextAlign.center),
                         );
                       }
-                      return ProfileTile(key: ValueKey(data[profileIndex].id), profile: data[profileIndex]);
+                      final profile = data[profileIndex];
+                      return ProfileTile(
+                        key: ValueKey(profile.id),
+                        profile: profile,
+                        displayName: names[profile.id],
+                        compactList: cabinetEnabled,
+                      );
                     },
-                    itemCount: data.isEmpty ? 1 : data.length + (aurora ? 1 : 0) + (!hasSubscriptions ? 0 : 1),
+                    itemCount: data.isEmpty ? 1 : data.length + (aurora ? 1 : 0) + (!hasProfiles ? 0 : 1),
                   ),
                 ),
                 if (!aurora && data.isNotEmpty)
@@ -135,7 +154,7 @@ class ProfilesModal extends HookConsumerWidget {
                         OutlinedButton.icon(
                           label: Text(t.common.sort, maxLines: 1, overflow: TextOverflow.ellipsis),
                           icon: const Icon(Icons.sort_rounded),
-                          onPressed: () => ref.read(dialogNotifierProvider.notifier).showSortProfiles(),
+                          onPressed: () => showProfilesSortSheet(context),
                         ),
                         FilledButton.icon(
                           label: Text(t.pages.profiles.updateSubscriptions, textAlign: TextAlign.center),
