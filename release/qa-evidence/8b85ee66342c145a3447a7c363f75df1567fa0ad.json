@@ -1,0 +1,94 @@
+{
+  "schema": "luma-qa-evidence/v2",
+  "qa_profile": "hiddify610-build56",
+  "source_sha": "8b85ee66342c145a3447a7c363f75df1567fa0ad",
+  "source_tree": "799fbfe7cfd9ca0b5a04ccc275b6dd1480b8681b",
+  "source_tree_sha": "799fbfe7cfd9ca0b5a04ccc275b6dd1480b8681b",
+  "native_captures": {
+    "screenshots": 0,
+    "videos": 0
+  },
+  "native_acceptance": "pending-testflight-install",
+  "historical_qa_evidence_reused": false,
+  "delivery": "testflight",
+  "app_store_submission": false,
+  "build_defines": {
+    "BLIZZARD_VISUALS": true
+  },
+  "automated": {
+    "full_flutter": {
+      "passed": 1293,
+      "failed": 0,
+      "skipped": 0
+    },
+    "analyze": {
+      "current_infos": 52,
+      "errors": 0,
+      "new_issues": 0,
+      "upstream_info_baseline": 57,
+      "warnings": 0
+    },
+    "release_contracts": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0,
+      "suites": 4,
+      "assertions": 150
+    }
+  },
+  "native_archive": {
+    "kind": "unsigned-arm64-build",
+    "compiled": true,
+    "xcode": "27.2 (27B52)",
+    "sdk": "iphoneos27.2",
+    "status": "succeeded",
+    "errors": 0,
+    "mode": "incremental",
+    "warnings": 0
+  },
+  "native_clean_archive": {
+    "kind": "unsigned-arm64-build",
+    "compiled": true,
+    "xcode": "27.2 (27B52)",
+    "sdk": "iphoneos27.2",
+    "status": "succeeded",
+    "errors": 0,
+    "mode": "clean",
+    "warnings": 53,
+    "new_warnings_vs_build54": 0
+  },
+  "native_product_sha256": {
+    "clean": "8bfbd023669a91b2e9bf4e1e000d557f5eacb0c0624eb09e722f743e887178c4",
+    "incremental": "8bfbd023669a91b2e9bf4e1e000d557f5eacb0c0624eb09e722f743e887178c4"
+  },
+  "native_build_checks": {
+    "source_sha": "8b85ee66342c145a3447a7c363f75df1567fa0ad",
+    "app": "Luma.app",
+    "extensions": [
+      "HiddifyPacketTunnel.appex"
+    ],
+    "architecture": "arm64",
+    "version": "0.1.0",
+    "build_number": 56,
+    "signed": false,
+    "podfile_lock_verified": true,
+    "clean_and_incremental_bundle_identical": true,
+    "clean_and_incremental_tunnel_identical": true,
+    "clean_build54_warning_matches": 53
+  },
+  "simulator": {
+    "platform": "ios-simulator",
+    "xctest": {
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "runtime_warnings": 1
+    }
+  },
+  "core": {
+    "version": "6.1.0",
+    "archive_size": 174032038,
+    "archive_sha256": "4e38009c17e2383ae51ad70778fee3d240ee0783d751fd5424a666c023afb02b",
+    "manifest_sha256": "75f8d34c47d8cee2d5e29a22c34aebe0846f90c80645aef7b540e8b90b9690c2"
+  }
+}

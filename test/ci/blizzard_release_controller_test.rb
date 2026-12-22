@@ -12,7 +12,7 @@ class BlizzardReleaseControllerTest < Minitest::Test
   AURORA_BASELINE = "521274b84c55b15027de43bf2d6c28fe85731cb5"
   PREVIOUS_VISUAL_SOURCE = "bb5f0414ec3a42c5e9ea42414410d2566f445e75"
   RELEASE_VERSION = "0.1.0"
-  MINIMUM_BUILD = "55"
+  MINIMUM_BUILD = "56"
   APPROVER = "maikrais98"
   DESIGN_SHA256 = "6ac2120d7a0b429950d2477657a5057a2f6f703d49c30fba95cf976a664108b6"
   ROOT = File.expand_path("../..", __dir__)
@@ -58,7 +58,7 @@ class BlizzardReleaseControllerTest < Minitest::Test
     assert_includes script, "scripts/verify_reference_release_approval.py"
     assert_includes script, "--expected-decision publish-testflight"
     assert_includes script, "--expected-visual-status waived-by-owner"
-    assert_includes script, "ERROR_CODE=BUILD_55_OWNER_APPROVAL_REQUIRED"
+    assert_includes script, "ERROR_CODE=BUILD_56_OWNER_APPROVAL_REQUIRED"
     assert_includes script, '"source_tree": env["SOURCE_TREE"]'
     assert_includes script, 'release/qa-evidence'
     refute_includes script, "verify_visual_receipt.py"
@@ -175,7 +175,7 @@ class BlizzardReleaseControllerTest < Minitest::Test
 
   def test_status_and_resume_have_disjoint_operations_and_confirmation
     assert_equal "status", @inputs.fetch("operation").fetch("default")
-    assert_equal "55", @inputs.fetch("buildNumber").fetch("default")
+    assert_equal "56", @inputs.fetch("buildNumber").fetch("default")
     assert_equal false, @inputs.fetch("resumeConfirmation").fetch("required")
     status = @jobs.fetch("status-testflight")
     resume = @jobs.fetch("resume-testflight")
@@ -354,6 +354,13 @@ class BlizzardReleaseControllerTest < Minitest::Test
     %w[update-draft upload-release upload-to-testflight].each do |name|
       assert_includes protected.delete(["signed-release.yml", name]).fetch("needs"), "build"
     end
+    status = protected.delete(["ios-testflight-status.yml", "external-status"])
+    assert_equal "${{ github.ref == 'refs/heads/main' }}", status.fetch("if")
+    assert_equal "release-publish", status.fetch("environment")
+    assert_equal({"contents" => "read"}, status.fetch("permissions"))
+    credential_steps = status.fetch("steps").select { |step| step.to_s.include?("secrets.") }
+    assert_equal ["ruby scripts/testflight_status.rb > testflight-status.json"],
+                 credential_steps.map { |step| step.fetch("run") }
     assert_empty protected, "Review newly introduced access to protected release environments"
   end
 
