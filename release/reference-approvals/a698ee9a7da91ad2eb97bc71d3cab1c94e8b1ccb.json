@@ -1,0 +1,20 @@
+{
+  "schema": "blizzard-release-reference-approval/v1",
+  "decision": "publish-testflight",
+  "approval_label": "explicit OWNER APPROVAL",
+  "source_sha": "a698ee9a7da91ad2eb97bc71d3cab1c94e8b1ccb",
+  "marketing_version": "0.1.0",
+  "minimum_build_number": 57,
+  "approver": {
+    "identity": "maikrais98",
+    "role": "owner",
+    "approval": "explicit",
+    "created_at": "2026-12-24T20:49:42.000Z"
+  },
+  "visual_acceptance": {
+    "status": "waived-by-owner",
+    "design_parity_claimed": false,
+    "reason": "The owner approved Figma Zone 1 (29 screens) and authorized internal TestFlight delivery of Luma 0.1.0 build 57. Physical visual acceptance and VPN verification are pending TestFlight installation. evidence-sha256=f09dd17f49e883ea42598a97d7b274974efa0b9cdb7df6cea879ccc955350157."
+  },
+  "reference_scope": "Internal TestFlight delivery of Luma 0.1.0 build 57 only, source a698ee9a7da91ad2eb97bc71d3cab1c94e8b1ccb, tree cb66cea2768d70219af0bf4fcfdce674434c17d2. Requires the live App Store Connect collision check, release verification, and protected signing and upload. App Store submission is excluded."
+}

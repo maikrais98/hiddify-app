@@ -6,7 +6,7 @@ on:
       sourceSHA:
         description: Exact reviewed source commit (metadata uses its separate historical source pin)
         required: true
-        default: 8b85ee66342c145a3447a7c363f75df1567fa0ad
+        default: a698ee9a7da91ad2eb97bc71d3cab1c94e8b1ccb
         type: string
       version:
         description: Fixed marketing version
@@ -14,9 +14,9 @@ on:
         default: "0.1.0"
         type: string
       buildNumber:
-        description: App Store build number (56 for delivery)
+        description: App Store build number (57 for delivery)
         required: true
-        default: "56"
+        default: "57"
         type: string
       metadataPublicKey:
         description: Base64-encoded RSA public key for encrypted metadata
@@ -48,13 +48,13 @@ on:
 permissions: {}
 
 env:
-  SOURCE_TREE: 799fbfe7cfd9ca0b5a04ccc275b6dd1480b8681b
+  SOURCE_TREE: cb66cea2768d70219af0bf4fcfdce674434c17d2
   ANALYZER_BASELINE_SHA256: dad82d0a84819e963d1c078bf6960c1bbc0400d70b955f9fc48fdd3984350b56
-  QA_EVIDENCE_SHA256: 1e70e47beda5ca9d0e0198d5847c11af35096430a30bb30b81d4f60d8e320b73
-  EXPECTED_REFERENCE_APPROVAL_SHA256: 20832dfbc6d904dbad524bf1ef67d7466da906c7218b3f4cef0f5fad0f6b0c8a
+  QA_EVIDENCE_SHA256: f09dd17f49e883ea42598a97d7b274974efa0b9cdb7df6cea879ccc955350157
+  EXPECTED_REFERENCE_APPROVAL_SHA256: 432567bf3bcf1c37aab5c56c940bb5f96ab43f49a3c66e28ef0b7e2667c8ecb8
   INVENTORY_SCRIPT_SHA256: 008518325ac81c6c30e2f4212480547bad27747bb81e5d86533c45626b5fc6e7
   UPSTREAM_INFO_BASELINE_COUNT: "57"
-  FULL_FLUTTER_MIN_PASSED: "1293"
+  FULL_FLUTTER_MIN_PASSED: "1304"
   FULL_FLUTTER_SKIPPED: "0"
   APP_CONTRACT_RUNS: "26"
   FLUTTER_VERSION: '3.50.3'
@@ -81,7 +81,7 @@ jobs:
           SOURCE_SHA: ${{ inputs.sourceSHA }}
           OPERATION: ${{ inputs.operation }}
           TRUSTED_SOURCE_SHA: 3fb04c73f94c1174a668842ec3e50190abef6e6a
-          TRUSTED_RELEASE_SOURCE_SHA: 8b85ee66342c145a3447a7c363f75df1567fa0ad
+          TRUSTED_RELEASE_SOURCE_SHA: a698ee9a7da91ad2eb97bc71d3cab1c94e8b1ccb
         run: |
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR_CODE=INVALID_SOURCE_SHA"; exit 1; }
           [[ "$TRUSTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR_CODE=INVALID_TRUSTED_SOURCE_SHA"; exit 1; }
@@ -105,7 +105,7 @@ jobs:
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "ERROR_CODE=INVALID_BUILD_NUMBER"; exit 1; }
           if [[ "$OPERATION" != "metadata" ]]; then
             test "$VERSION" = "0.1.0" || { echo "ERROR_CODE=UNAPPROVED_VERSION"; exit 1; }
-            test "$BUILD_NUMBER" -ge 56 || { echo "ERROR_CODE=BUILD_BELOW_APPROVED_MINIMUM"; exit 1; }
+            test "$BUILD_NUMBER" -ge 57 || { echo "ERROR_CODE=BUILD_BELOW_APPROVED_MINIMUM"; exit 1; }
           fi
           if [[ "$OPERATION" == "resume" ]]; then
             [[ "$RESUME_CONFIRMATION" == "$BUILD_NUMBER" ]] || { echo "ERROR_CODE=RESUME_CONFIRMATION_REQUIRED"; exit 1; }
@@ -243,9 +243,9 @@ jobs:
           REQUESTED_SOURCE_SHA: ${{ inputs.sourceSHA }}
           REQUESTED_VERSION: ${{ inputs.version }}
           REQUESTED_BUILD_NUMBER: ${{ inputs.buildNumber }}
-          EXPECTED_SOURCE_SHA: 8b85ee66342c145a3447a7c363f75df1567fa0ad
+          EXPECTED_SOURCE_SHA: a698ee9a7da91ad2eb97bc71d3cab1c94e8b1ccb
           EXPECTED_VERSION: 0.1.0
-          EXPECTED_MINIMUM_BUILD_NUMBER: "56"
+          EXPECTED_MINIMUM_BUILD_NUMBER: "57"
           EXPECTED_APPROVER: maikrais98
           EXPECTED_APPROVAL_SHA256: ${{ env.EXPECTED_REFERENCE_APPROVAL_SHA256 }}
           EXPECTED_EVIDENCE_SHA256: ${{ env.QA_EVIDENCE_SHA256 }}
@@ -254,7 +254,7 @@ jobs:
           test "$REQUESTED_VERSION" = "$EXPECTED_VERSION"
           test "$REQUESTED_BUILD_NUMBER" = "$EXPECTED_MINIMUM_BUILD_NUMBER"
           for digest in "$EXPECTED_APPROVAL_SHA256" "$EXPECTED_EVIDENCE_SHA256"; do
-            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "ERROR_CODE=BUILD_56_OWNER_APPROVAL_REQUIRED"; exit 1; }
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "ERROR_CODE=BUILD_57_OWNER_APPROVAL_REQUIRED"; exit 1; }
           done
           python3 - <<'PYRELEASE'
           import hashlib
@@ -270,7 +270,7 @@ jobs:
               raise SystemExit("ERROR_CODE=QA_EVIDENCE_DIGEST_MISMATCH")
           record = json.loads(raw)
           expected = {
-              "schema": "luma-qa-evidence/v2", "qa_profile": "hiddify610-build56",
+              "schema": "luma-qa-evidence/v2", "qa_profile": "hiddify610-build57",
               "source_sha": source, "source_tree": env["SOURCE_TREE"],
               "source_tree_sha": env["SOURCE_TREE"],
               "native_captures": {"screenshots": 0, "videos": 0},

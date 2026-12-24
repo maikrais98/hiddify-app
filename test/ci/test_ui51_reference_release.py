@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VERIFIER = ROOT / "scripts/verify_reference_release_approval.py"
 UI51_SOURCE = "f8ab45ab9fbf8aadce801b314dce2372cc1b8a9a"
-BUILD56_SOURCE = "8b85ee66342c145a3447a7c363f75df1567fa0ad"
-BUILD56_TREE = "799fbfe7cfd9ca0b5a04ccc275b6dd1480b8681b"
+BUILD57_SOURCE = "a698ee9a7da91ad2eb97bc71d3cab1c94e8b1ccb"
+BUILD57_TREE = "cb66cea2768d70219af0bf4fcfdce674434c17d2"
 
 
 class Ui51ReferenceReleaseTest(unittest.TestCase):
@@ -37,7 +37,7 @@ class Ui51ReferenceReleaseTest(unittest.TestCase):
                 self.assertEqual(expected, result.returncode == 0, result.stderr)
 
 
-class Build56ReferenceReleaseTest(unittest.TestCase):
+class Build57ReferenceReleaseTest(unittest.TestCase):
     def setUp(self):
         self.workflow = (ROOT / ".github/workflows/ios-baseline.yml").read_text()
         self.gate = self.workflow.split("      - name: Verify explicit owner reference-release approval\n", 1)[1]
@@ -50,13 +50,13 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
             "status": "succeeded", "errors": 0,
         }
         self.evidence = {
-            "schema": "luma-qa-evidence/v2", "qa_profile": "hiddify610-build56",
-            "source_sha": BUILD56_SOURCE, "source_tree": BUILD56_TREE, "source_tree_sha": BUILD56_TREE,
+            "schema": "luma-qa-evidence/v2", "qa_profile": "hiddify610-build57",
+            "source_sha": BUILD57_SOURCE, "source_tree": BUILD57_TREE, "source_tree_sha": BUILD57_TREE,
             "native_captures": {"screenshots": 0, "videos": 0}, "native_acceptance": "pending-testflight-install",
             "historical_qa_evidence_reused": False, "delivery": "testflight", "app_store_submission": False,
             "build_defines": {"BLIZZARD_VISUALS": True},
             "automated": {
-                "full_flutter": {"passed": 1293, "failed": 0, "skipped": 0},
+                "full_flutter": {"passed": 1304, "failed": 0, "skipped": 0},
                 "release_contracts": {"passed": 26, "failed": 0, "skipped": 0},
                 "analyze": analysis,
             },
@@ -73,7 +73,7 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
         self.approval_raw = json.dumps({
             "schema": "blizzard-release-reference-approval/v1",
             "decision": "publish-testflight", "approval_label": "explicit OWNER APPROVAL",
-            "source_sha": BUILD56_SOURCE, "marketing_version": "0.1.0", "minimum_build_number": 56,
+            "source_sha": BUILD57_SOURCE, "marketing_version": "0.1.0", "minimum_build_number": 57,
             "approver": {
                 "identity": self.pin("EXPECTED_APPROVER"), "role": "owner", "approval": "explicit",
                 "created_at": "2000-01-01T00:00:00Z",
@@ -89,7 +89,7 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
         return re.search(rf"^\s+{name}: ['\"]?([^'\"\n]+)['\"]?$", self.workflow, re.MULTILINE).group(1)
 
     def run_gate(self, *, registered=True, synthetic=False, approval=None, evidence=None, repin=False, **changes):
-        approval_path = ROOT / f"release/reference-approvals/{BUILD56_SOURCE}.json"
+        approval_path = ROOT / f"release/reference-approvals/{BUILD57_SOURCE}.json"
         approval_pin = self.pin("EXPECTED_REFERENCE_APPROVAL_SHA256")
         if synthetic:
             approval = self.approval_raw if approval is None else approval
@@ -98,7 +98,7 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
             approval = approval_path.read_bytes()
         evidence_pin = self.evidence_digest if synthetic else self.pin("QA_EVIDENCE_SHA256")
         if evidence is None:
-            evidence_path = ROOT / f"release/qa-evidence/{BUILD56_SOURCE}.json"
+            evidence_path = ROOT / f"release/qa-evidence/{BUILD57_SOURCE}.json"
             evidence = self.evidence_raw if synthetic else (evidence_path.read_bytes() if evidence_path.is_file() else None)
         if repin:
             evidence_digest = hashlib.sha256(evidence).hexdigest()
@@ -109,14 +109,14 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
             (root / "scripts").mkdir()
             shutil.copyfile(VERIFIER, root / "scripts" / VERIFIER.name)
             for folder, raw in (("reference-approvals", approval), ("qa-evidence", evidence)):
-                target = root / "release" / folder / f"{BUILD56_SOURCE}.json"
+                target = root / "release" / folder / f"{BUILD57_SOURCE}.json"
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if registered and raw is not None:
                     target.write_bytes(raw)
             env = {
                 **os.environ,
                 "EXPECTED_APPROVAL_SHA256": approval_pin, "EXPECTED_EVIDENCE_SHA256": evidence_pin,
-                "REQUESTED_SOURCE_SHA": BUILD56_SOURCE, "REQUESTED_VERSION": "0.1.0", "REQUESTED_BUILD_NUMBER": "56",
+                "REQUESTED_SOURCE_SHA": BUILD57_SOURCE, "REQUESTED_VERSION": "0.1.0", "REQUESTED_BUILD_NUMBER": "57",
                 **{name: self.pin(name) for name in (
                     "SOURCE_TREE", "EXPECTED_SOURCE_SHA", "EXPECTED_APPROVER", "EXPECTED_VERSION",
                     "EXPECTED_MINIMUM_BUILD_NUMBER", "FULL_FLUTTER_MIN_PASSED", "FULL_FLUTTER_SKIPPED",
@@ -131,10 +131,10 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
             )
 
     def test_release_source_core_and_build_pins(self):
-        self.assertEqual(BUILD56_SOURCE, self.pin("TRUSTED_RELEASE_SOURCE_SHA"))
-        self.assertEqual(BUILD56_SOURCE, self.pin("EXPECTED_SOURCE_SHA"))
-        self.assertEqual(BUILD56_TREE, self.pin("SOURCE_TREE"))
-        self.assertEqual("56", self.pin("EXPECTED_MINIMUM_BUILD_NUMBER"))
+        self.assertEqual(BUILD57_SOURCE, self.pin("TRUSTED_RELEASE_SOURCE_SHA"))
+        self.assertEqual(BUILD57_SOURCE, self.pin("EXPECTED_SOURCE_SHA"))
+        self.assertEqual(BUILD57_TREE, self.pin("SOURCE_TREE"))
+        self.assertEqual("57", self.pin("EXPECTED_MINIMUM_BUILD_NUMBER"))
         self.assertEqual("3.50.3", self.pin("FLUTTER_VERSION"))
         self.assertEqual("493b58a7f990b9f69491a0116208c713946ece77", self.pin("FLUTTER_FRAMEWORK_REVISION"))
         self.assertEqual("174032038", self.pin("CORE_ARCHIVE_SIZE"))
@@ -146,14 +146,14 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
         pending = "pending-owner-approval"
         result = self.run_gate(synthetic=True, EXPECTED_APPROVAL_SHA256=pending)
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("BUILD_56_OWNER_APPROVAL_REQUIRED", result.stdout)
+        self.assertIn("BUILD_57_OWNER_APPROVAL_REQUIRED", result.stdout)
 
         # Verify the checked-in gate as well as the synthetic pending case.
         actual = self.run_gate()
         if self.pin("EXPECTED_REFERENCE_APPROVAL_SHA256") == pending:
-            self.assertFalse((ROOT / f"release/reference-approvals/{BUILD56_SOURCE}.json").exists())
+            self.assertFalse((ROOT / f"release/reference-approvals/{BUILD57_SOURCE}.json").exists())
             self.assertNotEqual(0, actual.returncode)
-            self.assertIn("BUILD_56_OWNER_APPROVAL_REQUIRED", actual.stdout)
+            self.assertIn("BUILD_57_OWNER_APPROVAL_REQUIRED", actual.stdout)
         else:
             self.assertEqual(0, actual.returncode, actual.stderr)
         self.assertNotEqual(0, self.run_gate(synthetic=True, registered=False).returncode)
@@ -161,7 +161,7 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
     def test_only_exact_candidate_with_matching_evidence_and_owner_approval_passes(self):
         result = self.run_gate(synthetic=True)
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual({"passed": 1293, "failed": 0, "skipped": 0}, self.evidence["automated"]["full_flutter"])
+        self.assertEqual({"passed": 1304, "failed": 0, "skipped": 0}, self.evidence["automated"]["full_flutter"])
         self.assertEqual(
             {"errors": 0, "warnings": 0, "new_issues": 0, "upstream_info_baseline": 57, "current_infos": 52},
             self.evidence["automated"]["analyze"],
@@ -172,8 +172,8 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
         self.assertGreaterEqual(native["warnings"], 0)
         for changes in (
             {"REQUESTED_SOURCE_SHA": UI51_SOURCE},
-            {"REQUESTED_BUILD_NUMBER": "55"},
-            {"REQUESTED_BUILD_NUMBER": "57"},
+            {"REQUESTED_BUILD_NUMBER": "56"},
+            {"REQUESTED_BUILD_NUMBER": "58"},
             {"REQUESTED_VERSION": "6.1.0"},
             {"EXPECTED_APPROVAL_SHA256": "0" * 64},
             {"EXPECTED_EVIDENCE_SHA256": "0" * 64},
@@ -196,7 +196,7 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
             "ANALYZER_BASELINE_SHA256", "INVENTORY_SCRIPT_SHA256",
         ):
             self.assertIn(f"  {pin}: {self.pin(pin)}\n", inventory)
-        self.assertIn(f"TRUSTED_SOURCE_SHA: {BUILD56_SOURCE}", inventory)
+        self.assertIn(f"TRUSTED_SOURCE_SHA: {BUILD57_SOURCE}", inventory)
         baseline = ROOT / "release/analyzer-baselines/hiddify-6.1.0-info-baseline.txt"
         self.assertEqual(self.pin("ANALYZER_BASELINE_SHA256"), hashlib.sha256(baseline.read_bytes()).hexdigest())
         records = baseline.read_text().splitlines()
@@ -209,14 +209,14 @@ class Build56ReferenceReleaseTest(unittest.TestCase):
         script = textwrap.dedent(step.split("        run: |\n", 1)[1].split("\n  inventory:", 1)[0])
         env = {
             **os.environ,
-            "TRUSTED_SOURCE_SHA": BUILD56_SOURCE,
+            "TRUSTED_SOURCE_SHA": BUILD57_SOURCE,
             "EXPECTED_REFERENCE_APPROVAL_SHA256": "pending-owner-approval",
             "QA_EVIDENCE_SHA256": self.evidence_digest,
             "ANALYZER_BASELINE_SHA256": self.pin("ANALYZER_BASELINE_SHA256"),
         }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            evidence_path = root / f"release/qa-evidence/{BUILD56_SOURCE}.json"
+            evidence_path = root / f"release/qa-evidence/{BUILD57_SOURCE}.json"
             evidence_path.parent.mkdir(parents=True)
             evidence_path.write_bytes(self.evidence_raw)
             baseline = Path("release/analyzer-baselines/hiddify-6.1.0-info-baseline.txt")
