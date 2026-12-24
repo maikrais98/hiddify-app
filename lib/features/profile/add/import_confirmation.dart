@@ -1,4 +1,7 @@
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/simple/simple_label.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +18,7 @@ class ImportConfirmation extends ConsumerWidget {
     final copy = t.pages.profiles.addFrom;
     final theme = Theme.of(context);
     final accent = theme.colorScheme.primary;
+    final spectrum = BlizzardEligibility.designOf(context) == LumaDesign.spectrum;
     return SafeArea(
       top: false,
       child: Padding(
@@ -28,14 +32,26 @@ class ImportConfirmation extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Semantics(
-                      header: true,
-                      child: SimpleLabel(files ? copy.openFiles : copy.openLink, style: theme.textTheme.titleLarge),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: SimpleLabel(
+                              files ? copy.openFiles : copy.openLink,
+                              style: theme.textTheme.titleLarge,
+                            ),
+                          ),
+                        ),
+                        if (spectrum) const BlizzardSheetCloseButton(),
+                      ],
                     ),
                     const SizedBox(height: 18),
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withValues(alpha: .065),
+                        color: spectrum
+                            ? LumaDesign.spectrum.control
+                            : theme.colorScheme.onSurface.withValues(alpha: .065),
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Column(
@@ -76,7 +92,11 @@ class ImportConfirmation extends ConsumerWidget {
               child: Text(t.common.add),
             ),
             const SizedBox(height: 4),
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.common.cancel)),
+            TextButton(
+              style: spectrum ? TextButton.styleFrom(foregroundColor: SpectrumSheet.secondary) : null,
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(t.common.cancel),
+            ),
           ],
         ),
       ),

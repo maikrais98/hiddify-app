@@ -1,5 +1,7 @@
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ class ProfileLoading extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final theme = Theme.of(context);
+    final spectrum = BlizzardEligibility.designOf(context) == LumaDesign.spectrum;
     final retry = ref.watch(addProfileRetryProvider);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -61,9 +64,20 @@ class ProfileLoading extends ConsumerWidget {
             ),
           ],
           const Gap(20),
-          const LinearProgressIndicator(backgroundColor: Colors.transparent),
+          LinearProgressIndicator(
+            minHeight: spectrum ? 3 : null,
+            color: spectrum ? LumaDesign.spectrum.accent : null,
+            backgroundColor: spectrum ? LumaDesign.spectrum.control : Colors.transparent,
+          ),
           const Gap(8),
           TextButton(
+            style: spectrum
+                ? TextButton.styleFrom(
+                    foregroundColor: SpectrumSheet.ink,
+                    backgroundColor: LumaDesign.spectrum.panel,
+                    shape: const StadiumBorder(),
+                  )
+                : null,
             onPressed: () {
               ref.invalidate(addProfileNotifierProvider);
             },

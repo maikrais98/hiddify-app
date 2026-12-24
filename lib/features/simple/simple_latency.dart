@@ -37,9 +37,9 @@ class SimpleLatency extends ConsumerWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final band = simpleLatencyBand(delayMs);
     final color = switch (band) {
-      SimpleLatencyBand.fast => light ? const Color(0xFF426F14) : const Color(0xFF91CA4F),
-      SimpleLatencyBand.moderate => light ? const Color(0xFF985000) : const Color(0xFFFFA226),
-      SimpleLatencyBand.slow || SimpleLatencyBand.timeout => light ? const Color(0xFFAB282D) : const Color(0xFFFF7A7A),
+      SimpleLatencyBand.fast => light ? const Color(0xFF426F14) : const Color(0xFF8DE0B5),
+      SimpleLatencyBand.moderate => light ? const Color(0xFF985000) : const Color(0xFFEAC586),
+      SimpleLatencyBand.slow || SimpleLatencyBand.timeout => light ? const Color(0xFFAB282D) : const Color(0xFFF1A6A0),
       SimpleLatencyBand.unmeasured => muted,
     };
     final locale = Intl.verifiedLocale(t.$meta.locale.languageCode, NumberFormat.localeExists, onFailure: (_) => 'en');

@@ -2,12 +2,14 @@ import 'dart:math' as math;
 import 'dart:ui' as ui show BlurStyle, MaskFilter;
 
 import 'package:flutter/services.dart';
+
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/model/trusted_links.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/app_theme.dart';
 import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
@@ -410,24 +412,37 @@ class _StatsStyle {
 
   Color get panel => switch (design) {
     LumaDesign.aurora => const Color(0xFF142331),
-    LumaDesign.spectrum => const Color(0xFF282728),
+    LumaDesign.spectrum => LumaDesign.spectrum.panel,
     LumaDesign.orbit => const Color(0xFF121B21),
   };
   Color get search => switch (design) {
     LumaDesign.aurora => const Color(0xFF20313F),
-    LumaDesign.spectrum => const Color(0xFF3A383D),
+    LumaDesign.spectrum => LumaDesign.spectrum.control,
     LumaDesign.orbit => const Color(0xFF1E3034),
   };
   Color get separator => const Color(0x24FFFFFF);
   TextStyle get heading => const TextStyle(
-    fontFamily: '.SF Pro Display',
+    fontFamily: 'Onest',
+    fontFamilyFallback: AppTheme.fontFamilyFallback,
     color: ink,
     fontSize: 32,
     fontWeight: FontWeight.w600,
     height: 1.18,
     letterSpacing: -1,
   );
-  TextStyle get label =>
-      const TextStyle(fontFamily: '.SF Pro Text', color: ink, fontSize: 17, fontWeight: FontWeight.w600, height: 1.28);
-  TextStyle get caption => const TextStyle(fontFamily: '.SF Pro Text', color: muted, fontSize: 15, height: 1.3);
+  TextStyle get label => const TextStyle(
+    fontFamily: 'Onest',
+    fontFamilyFallback: AppTheme.fontFamilyFallback,
+    color: ink,
+    fontSize: 17,
+    fontWeight: FontWeight.w600,
+    height: 1.28,
+  );
+  TextStyle get caption => const TextStyle(
+    fontFamily: 'Onest',
+    fontFamilyFallback: AppTheme.fontFamilyFallback,
+    color: muted,
+    fontSize: 15,
+    height: 1.3,
+  );
 }

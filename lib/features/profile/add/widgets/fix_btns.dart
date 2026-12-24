@@ -10,6 +10,8 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
 import 'package:hiddify/features/profile/add/phone_import/phone_import_panel.dart';
 import 'package:hiddify/features/profile/add/profile_files.dart';
@@ -236,14 +238,31 @@ class FixBtns extends ConsumerWidget {
         asRow: asRows,
         title: simple ? t.pages.configEditor.manual.subscriptionTitle : t.common.manually,
         subtitle: asRows && !simple ? t.pages.profiles.addFrom.manualHint : null,
-        icon: asRows ? Icons.tune_rounded : Icons.add,
+        icon: simple
+            ? Icons.link_rounded
+            : asRows
+            ? Icons.tune_rounded
+            : Icons.add,
         onTap: () {
           ref.read(addProfilePageNotifierProvider.notifier).goManual();
         },
       ),
       if (!asRows) const Gap(AddProfileModalConst.fixBtnsGap),
     ];
-    if (asRows) return BlizzardSettingsPanel(legacySurface: true, children: buttons);
+    if (asRows) {
+      if (BlizzardEligibility.designOf(context) == LumaDesign.spectrum) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, button) in buttons.indexed) ...[
+              if (index != 0) const Divider(height: 1, color: BlizzardPalette.separator),
+              button,
+            ],
+          ],
+        );
+      }
+      return BlizzardSettingsPanel(legacySurface: true, children: buttons);
+    }
     return IntrinsicHeight(
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: buttons),
     );

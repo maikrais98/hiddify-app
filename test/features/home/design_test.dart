@@ -25,7 +25,7 @@ import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/home/orbit/design_scene.dart';
 import 'package:hiddify/features/home/orbit/orbit_city.dart';
-import 'package:hiddify/features/home/widget/home_page.dart';
+import 'package:hiddify/features/home/widget/advanced_home.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
@@ -213,7 +213,7 @@ Widget screen(ProviderContainer container, Translations t, double scale, {bool s
                         if (design == LumaDesign.orbit) const OrbitOriginTile(),
                       ],
                     )
-                  : const HomePage(),
+                  : const AdvancedHome(),
               bottomNavigationBar: settings
                   ? null
                   : BlizzardDock(
@@ -264,7 +264,7 @@ void main() {
     final connection = container.read(connectionNotifierProvider.notifier) as _Connected;
     await tester.pumpWidget(screen(container, t, 2, settings: true));
     await tester.pumpAndSettle();
-    expect(container.read(Preferences.design), LumaDesign.aurora);
+    expect(container.read(Preferences.design), LumaDesign.spectrum);
     for (final design in [LumaDesign.spectrum, LumaDesign.orbit, LumaDesign.aurora]) {
       await tester.tap(find.byKey(const ValueKey('design_picker')));
       await tester.pumpAndSettle();
@@ -428,7 +428,7 @@ void main() {
         GoRoute(
           name: 'home',
           path: '/home',
-          builder: (_, _) => const HomePage(),
+          builder: (_, _) => const AdvancedHome(),
           routes: [
             GoRoute(
               name: 'proxies',

@@ -7,7 +7,7 @@ Future<String?> _showStatsPicker(BuildContext context, {required _StatsStyle sty
       child: _StatsPicker(style: style, selected: selected),
     ),
   );
-  if (BlizzardPresentation.isActive(context)) {
+  if (BlizzardPresentation.isActive(context) || BlizzardEligibility.designOf(context) == LumaDesign.spectrum) {
     return showBlizzardSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -130,14 +130,17 @@ class _StatsPicker extends HookConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 5,
-              margin: const EdgeInsets.only(top: 10, bottom: 12),
-              decoration: BoxDecoration(color: const Color(0x7AB6C2CC), borderRadius: BorderRadius.circular(3)),
-            ),
-          ),
+          if (BlizzardEligibility.designOf(context) != LumaDesign.spectrum)
+            Center(
+              child: Container(
+                width: 40,
+                height: 5,
+                margin: const EdgeInsets.only(top: 10, bottom: 12),
+                decoration: BoxDecoration(color: const Color(0x7AB6C2CC), borderRadius: BorderRadius.circular(3)),
+              ),
+            )
+          else
+            const SizedBox(height: 6),
           Flexible(
             child: CustomScrollView(
               key: const ValueKey('simple_subscription_picker_scroll'),

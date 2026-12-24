@@ -214,6 +214,7 @@ class ConnectionButton extends HookConsumerWidget {
       final lens = _AuroraConnectionLens(
         action: action,
         state: state,
+        bare: compactBuilder != null && design == LumaDesign.spectrum,
         holdStatusChanges: holdStatusChanges,
         stopLabel: t.connection.disconnect,
         onTap: onTap,
@@ -565,10 +566,12 @@ class _AuroraConnectionLens extends StatefulWidget {
     required this.state,
     required this.holdStatusChanges,
     required this.stopLabel,
+    this.bare = false,
     this.onTap,
     this.onHold,
   });
 
+  final bool bare;
   final String action;
   final String state;
   final Listenable holdStatusChanges;
@@ -647,8 +650,10 @@ class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
   }
 
   bool _insideLens(Offset position) {
-    const radius = BlizzardMetrics.connectionButton / 2;
-    return (position - const Offset(radius, radius)).distanceSquared <= radius * radius;
+    final size = context.size;
+    if (size == null) return false;
+    final radius = size.shortestSide / 2;
+    return (position - size.center(Offset.zero)).distanceSquared <= radius * radius;
   }
 
   void _start(PointerDownEvent event) {
@@ -679,12 +684,15 @@ class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
     const key = ValueKey('home_connection_button');
     final onHold = widget.onHold;
     final native =
+        !widget.bare &&
         !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.iOS &&
         !BlizzardEnvironment.opaqueOf(context) &&
         onHold == null;
     final color = switch (widget.state) {
-      'connected' => BlizzardPalette.accent,
+      'connected' => widget.bare ? Colors.white : BlizzardPalette.accent,
+      'error' when widget.bare => BlizzardPalette.warning,
+      _ when widget.bare => LumaDesign.spectrum.accent,
       _ => BlizzardPalette.primary,
     };
     final control = native
@@ -701,7 +709,7 @@ class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
             label: widget.action,
             customSemanticsActions: onHold == null ? null : {CustomSemanticsAction(label: widget.stopLabel): _stop},
             child: BlizzardGlass(
-              active: true,
+              active: !widget.bare,
               radius: BlizzardRadii.connection,
               lens: true,
               child: Material(
@@ -734,7 +742,13 @@ class _AuroraConnectionLensState extends State<_AuroraConnectionLens>
                         alignment: Alignment.center,
                         children: [
                           Center(
-                            child: BlizzardSystemSymbol(icon: Icons.power_settings_new_rounded, size: 48, color: color),
+                            child: BlizzardSystemSymbol(
+                              icon: widget.bare && widget.state == 'connecting'
+                                  ? Icons.close_rounded
+                                  : Icons.power_settings_new_rounded,
+                              size: widget.bare ? 42 : 48,
+                              color: color,
+                            ),
                           ),
                           if (onHold != null)
                             IgnorePointer(

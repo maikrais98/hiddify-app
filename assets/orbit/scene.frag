@@ -5,20 +5,27 @@ uniform float orbit;
 uniform vec2 focus;
 uniform vec2 center;
 uniform float radius;
+uniform vec3 weights;
 uniform sampler2D art;
+uniform sampler2D pendingArt;
+uniform sampler2D connectedArt;
 out vec4 fragColor;
 const float pi=3.14159265359;
 void main(){
   vec2 p=FlutterFragCoord().xy;
   vec2 uv=p/size;
   if(orbit<0.5){
-    // Each band has a different wavelength and phase. The ends fade into the canvas.
+    // The pending wave travels further. Keep the feather fixed in the viewport.
+    float energy=mix(0.52,1.0,weights.g);
     float w=sin(time+uv.x*5.2+uv.y*1.6);
     float v=sin(time*2.0-uv.x*3.2+uv.y*3.0);
-    uv.y+= (w*0.085+v*0.046)*sin(pi*uv.y);
-    uv.x+=0.038*sin(time+uv.y*4.0)*sin(pi*uv.x);
-    vec4 wave=texture(art,uv);
-    fragColor=wave*(smoothstep(0.0,0.17,uv.y)*(1.0-smoothstep(0.86,1.0,uv.y)));
+    vec2 sampleUV=uv;
+    sampleUV.y+=energy*(w*0.039+v*0.021)*sin(pi*uv.y);
+    sampleUV.x+=energy*0.028*sin(time+uv.y*4.0)*sin(pi*uv.x);
+    vec4 wave=texture(art,sampleUV)*weights.r
+             +texture(pendingArt,sampleUV)*weights.g
+             +texture(connectedArt,sampleUV)*weights.b;
+    fragColor=wave*(smoothstep(0.0,0.22,uv.y)*(1.0-smoothstep(0.83,1.0,uv.y)));
   }else{
   vec2 q=(p-center)*vec2(1.0,-1.0)/radius;
   float r=length(q);

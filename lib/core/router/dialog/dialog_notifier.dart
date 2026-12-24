@@ -24,6 +24,8 @@ import 'package:hiddify/core/router/dialog/widgets/telegram_channel_dialog.dart'
 import 'package:hiddify/core/router/dialog/widgets/unknown_domains_warning_dialog.dart';
 import 'package:hiddify/core/router/dialog/widgets/window_closing_dialog.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/features/app_update/model/remote_version_entity.dart';
@@ -74,8 +76,22 @@ class DialogNotifier extends _$DialogNotifier {
   /// Several QR codes read from one image: the ones the user picks to add, or null.
   Future<List<String>?> showQrCodes(List<String> codes) => _show<List<String>>(QrCodesDialog(codes: codes));
 
-  Future<void> showCrashReport() async {
-    return await _show<void>(const CrashReportDialog());
+  bool _spectrumSheet(BuildContext context) {
+    final eligibility = BlizzardPresentation.themeOf(context).extension<BlizzardEligibility>();
+    return eligibility?.applied == true && eligibility?.design == LumaDesign.spectrum;
+  }
+
+  Future<void> showCrashReport() {
+    final context = rootNavKey.currentContext;
+    if (context != null && _spectrumSheet(context)) {
+      return showBlizzardSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        builder: (_) => const CrashReportDialog(),
+      );
+    }
+    return _show<void>(const CrashReportDialog());
   }
 
   Future<void> showReportProblem() async {
@@ -370,18 +386,27 @@ class DialogNotifier extends _$DialogNotifier {
     required String Function(T e) getTitle,
     VoidCallback? onReset,
     Widget? Function(T e)? getSecondary,
-  }) async {
-    return await _show<T?>(
-      SettingPickerDialog(
-        title: title,
-        showFlag: showFlag,
-        selected: selected,
-        options: options,
-        getTitle: getTitle,
-        onReset: onReset,
-        getSecondary: getSecondary,
-      ),
+  }) {
+    final context = rootNavKey.currentContext;
+    final picker = SettingPickerDialog(
+      title: title,
+      showFlag: showFlag,
+      selected: selected,
+      options: options,
+      getTitle: getTitle,
+      onReset: onReset,
+      getSecondary: getSecondary,
+      sheet: context != null && _spectrumSheet(context),
     );
+    if (picker.sheet) {
+      return showBlizzardSheet<T>(
+        context: context!,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        builder: (_) => picker,
+      );
+    }
+    return _show<T>(picker);
   }
 
   Future<bool?> showSave({required String title, required String description}) async {

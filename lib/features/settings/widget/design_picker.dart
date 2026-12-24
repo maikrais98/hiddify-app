@@ -20,6 +20,9 @@ class DesignPicker extends ConsumerWidget {
   static bool supported(BuildContext context) =>
       blizzardVisuals && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && Breakpoint(context).isMobile();
 
+  static LumaDesign effectiveDesign(BuildContext context, LumaDesign saved) =>
+      supported(context) ? LumaDesign.spectrum : saved;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;

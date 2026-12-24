@@ -93,6 +93,20 @@ abstract final class BlizzardPopupGlass {
   static const edgeSide = Color.fromRGBO(242, 246, 245, 0.10);
 }
 
+abstract final class SpectrumSheet {
+  static const radius = 28.0;
+  static const closeDiameter = 40.0;
+  static const fieldRadius = 16.0;
+  static const blur = 21.0;
+  static const tint = Color(0xA8111214);
+  static const solid = Color(0xFF111214);
+  static const grabber = Color(0xFF8A8D93);
+  static const selectedFill = Color(0xFF3C2733);
+  static const selectedEdge = Color(0xFFFF74B8);
+  static const ink = Color(0xFFFFFAFA);
+  static const secondary = Color(0xFFDED9E4);
+}
+
 abstract final class BlizzardRadii {
   static const control = 12.0;
   static const field = control;
@@ -180,10 +194,10 @@ enum LumaDesign {
     BlizzardPalette.elevated,
   ),
   spectrum(
-    'assets/images/luma_spectrum.png',
-    Color(0xFF101010),
-    Color(0xFFFF74B8),
-    Color(0xFF1C1B1D),
+    'assets/images/luma_eclipse_wave_on.png',
+    Color(0xFF08060D),
+    Color(0xFFFF78BA),
+    Color(0xFF19171F),
     Color(0xFF29282B),
   ),
   orbit('assets/images/luma_orbit.png', Color(0xFF03070A), Color(0xFF63F5AE), Color(0xFF0D191F), Color(0xFF17272E));

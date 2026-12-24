@@ -16,6 +16,7 @@ import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_surface.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/home/widget/advanced_home.dart';
 import 'package:hiddify/features/home/widget/home_page.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
@@ -118,7 +119,7 @@ void main() {
               data: MediaQuery.of(context).copyWith(highContrast: true, textScaler: const TextScaler.linear(2)),
               child: BlizzardPresentation(child: child!),
             ),
-            home: const HomePage(),
+            home: const AdvancedHome(),
           ),
         ),
       );

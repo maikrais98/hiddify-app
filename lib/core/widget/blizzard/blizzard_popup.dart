@@ -16,6 +16,7 @@ class BlizzardPopupMaterial extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlizzardSceneGlass(
     radius: radius,
+    flushBottom: role == BlizzardPopupRole.sheet,
     tint: switch (role) {
       BlizzardPopupRole.sheet => BlizzardPopupGlass.sheetTint,
       BlizzardPopupRole.menu => BlizzardPopupGlass.menuTint,

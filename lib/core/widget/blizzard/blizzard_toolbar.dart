@@ -52,14 +52,30 @@ List<Widget> blizzardToolbarCircles(List<Widget> actions) => [
   ],
 ];
 
-/// Shared target for dismissing compact Aurora sheets.
+/// Shared target for dismissing compact sheets.
 class BlizzardSheetCloseButton extends StatelessWidget {
   const BlizzardSheetCloseButton({super.key});
 
   @override
-  Widget build(BuildContext context) => const BlizzardGlass(
-    active: true,
-    radius: BlizzardRadii.sheet,
-    child: SizedBox.square(dimension: BlizzardMetrics.toolbarButton, child: CloseButton()),
+  Widget build(BuildContext context) => BlizzardEligibility.designOf(context) == LumaDesign.spectrum
+      ? const SpectrumSheetControl(child: CloseButton())
+      : const BlizzardGlass(
+          active: true,
+          radius: BlizzardRadii.sheet,
+          child: SizedBox.square(dimension: BlizzardMetrics.toolbarButton, child: CloseButton()),
+        );
+}
+
+class SpectrumSheetControl extends StatelessWidget {
+  const SpectrumSheetControl({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: LumaDesign.spectrum.control,
+    shape: const CircleBorder(side: BorderSide(color: Color(0x18FFFFFF))),
+    clipBehavior: Clip.antiAlias,
+    child: SizedBox.square(dimension: SpectrumSheet.closeDiameter, child: child),
   );
 }

@@ -159,7 +159,7 @@ abstract class Preferences {
 
   static final design = PreferencesNotifier.create<LumaDesign, String>(
     'luma_design',
-    LumaDesign.aurora,
+    LumaDesign.spectrum,
     mapFrom: LumaDesign.parse,
     mapTo: (design) => design.name,
   );

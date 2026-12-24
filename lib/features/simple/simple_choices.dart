@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+
 import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_sheet.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
@@ -546,7 +549,16 @@ class _SubscriptionChoices extends HookConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: TextButton.icon(
               key: const ValueKey('simple_add_subscription'),
-              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                backgroundColor: BlizzardEligibility.designOf(context) == LumaDesign.spectrum
+                    ? LumaDesign.spectrum.panel
+                    : null,
+                foregroundColor: BlizzardEligibility.designOf(context) == LumaDesign.spectrum
+                    ? SpectrumSheet.ink
+                    : null,
+                shape: const StadiumBorder(),
+              ),
               icon: const Icon(Icons.add_rounded, size: 22),
               label: SimpleLabel(t.pages.home.addSubscription, center: true),
               onPressed: saving.value ? null : () => Navigator.pop(context, _ProfileAction.add),
@@ -631,7 +643,14 @@ class _ChoiceSheet extends StatelessWidget {
                             ],
                           ),
                           if (subtitle case final name?)
-                            SimpleLabel(name, style: theme.textTheme.bodyLarge?.copyWith(color: colors.primary)),
+                            SimpleLabel(
+                              name,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: BlizzardEligibility.designOf(context) == LumaDesign.spectrum
+                                    ? colors.onSurfaceVariant
+                                    : colors.primary,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -686,7 +705,9 @@ class _ChoiceSearch extends StatelessWidget {
               ? null
               : IconButton(tooltip: clearLabel, onPressed: onClear, icon: const Icon(Icons.close)),
           filled: true,
-          fillColor: colors.surfaceContainerHigh,
+          fillColor: BlizzardEligibility.designOf(context) == LumaDesign.spectrum
+              ? LumaDesign.spectrum.control
+              : colors.surfaceContainerHigh,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
@@ -758,13 +779,22 @@ class _ChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final spectrum = BlizzardEligibility.designOf(context) == LumaDesign.spectrum;
     final radius = BorderRadius.circular(18);
     final enlarged = MediaQuery.textScalerOf(context).scale(16) > 21;
     return Material(
-      color: selected ? colors.primary.withValues(alpha: .10) : Colors.transparent,
+      color: !selected
+          ? Colors.transparent
+          : spectrum
+          ? SpectrumSheet.selectedFill
+          : colors.primary.withValues(alpha: .10),
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: selected && MediaQuery.highContrastOf(context) ? BorderSide(color: colors.primary) : BorderSide.none,
+        side: selected && spectrum
+            ? const BorderSide(color: SpectrumSheet.selectedEdge, width: 1.5)
+            : selected && MediaQuery.highContrastOf(context)
+            ? BorderSide(color: colors.primary)
+            : BorderSide.none,
       ),
       child: Row(
         children: [
@@ -799,7 +829,11 @@ class _ChoiceRow extends StatelessWidget {
                               SimpleLabel(
                                 title,
                                 style: theme.textTheme.titleMedium?.copyWith(
-                                  color: selected ? colors.primary : colors.onSurface,
+                                  color: selected && spectrum
+                                      ? SpectrumSheet.ink
+                                      : selected
+                                      ? colors.primary
+                                      : colors.onSurface,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),

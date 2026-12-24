@@ -38,14 +38,19 @@ abstract final class BlizzardTheme {
     BlizzardPopupAppearance popup = BlizzardPopupAppearance.glass,
   }) {
     final design = base.extension<BlizzardEligibility>()?.design ?? LumaDesign.aurora;
+    final spectrum = design == LumaDesign.spectrum;
+    final fieldRadius = BorderRadius.circular(spectrum ? SpectrumSheet.fieldRadius : BlizzardRadii.field);
     final panel = highContrast ? design.background : design.panel;
     final control = highContrast ? design.panel : design.control;
-    final selected = design == LumaDesign.aurora
+    final selected = spectrum
+        ? SpectrumSheet.selectedFill
+        : design == LumaDesign.aurora
         ? BlizzardPalette.selected
         : Color.alphaBlend(design.accent.withValues(alpha: .14), panel);
     final material = BlizzardMaterials(highContrast: highContrast);
-    const textFont = '.SF Pro Text';
-    const displayFont = '.SF Pro Display';
+    final fieldEdge = spectrum ? BorderSide.none : BorderSide(color: material.edge);
+    const textFont = 'Onest';
+    const displayFont = 'Onest';
     TextStyle role(double size, double line, {FontWeight weight = FontWeight.w400, bool display = false}) => TextStyle(
       inherit: false,
       textBaseline: TextBaseline.alphabetic,
@@ -245,31 +250,25 @@ abstract final class BlizzardTheme {
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         errorMaxLines: 5,
         filled: true,
-        fillColor: panel,
+        fillColor: spectrum ? control : panel,
         labelStyle: text.labelLarge?.copyWith(color: BlizzardPalette.secondary),
         floatingLabelStyle: text.labelLarge?.copyWith(color: design.accent),
         errorStyle: text.bodySmall?.copyWith(color: BlizzardPalette.error),
         hintStyle: text.bodyMedium?.copyWith(color: BlizzardPalette.muted),
         contentPadding: const EdgeInsets.symmetric(horizontal: BlizzardSpacing.s16, vertical: BlizzardSpacing.s12),
         constraints: const BoxConstraints(minHeight: BlizzardMetrics.fieldMinHeight),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(BlizzardRadii.field),
-          borderSide: BorderSide(color: material.edge),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(BlizzardRadii.field),
-          borderSide: BorderSide(color: material.edge),
-        ),
+        border: OutlineInputBorder(borderRadius: fieldRadius, borderSide: fieldEdge),
+        enabledBorder: OutlineInputBorder(borderRadius: fieldRadius, borderSide: fieldEdge),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(BlizzardRadii.field),
+          borderRadius: fieldRadius,
           borderSide: BorderSide(color: design.accent, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(BlizzardRadii.field),
+          borderRadius: fieldRadius,
           borderSide: const BorderSide(color: BlizzardPalette.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(BlizzardRadii.field),
+          borderRadius: fieldRadius,
           borderSide: const BorderSide(color: BlizzardPalette.error, width: 2),
         ),
       ),

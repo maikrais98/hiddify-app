@@ -9,6 +9,7 @@ import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
@@ -234,6 +235,8 @@ class AddProfileManual extends HookConsumerWidget {
     final t = ref.watch(translationsProvider).requireValue;
     final simple = simpleHomeEnabled(context, ref);
     final mobile = DesignPicker.supported(context);
+    final spectrum = BlizzardEligibility.designOf(context) == LumaDesign.spectrum;
+    void goBack() => ref.read(addProfilePageNotifierProvider.notifier).goOptions();
     final formKey = useMemoized(() => GlobalKey<FormState>());
     final formScroll = useScrollController();
     final nameTextController = useTextEditingController();
@@ -264,11 +267,14 @@ class AddProfileManual extends HookConsumerWidget {
             child: Row(
               children: [
                 if (mobile) ...[
-                  BlizzardGlass(
-                    active: BlizzardPresentation.isActive(context),
-                    radius: BlizzardRadii.pill,
-                    child: BackButton(onPressed: () => ref.read(addProfilePageNotifierProvider.notifier).goOptions()),
-                  ),
+                  if (spectrum)
+                    SpectrumSheetControl(child: BackButton(onPressed: goBack))
+                  else
+                    BlizzardGlass(
+                      active: BlizzardPresentation.isActive(context),
+                      radius: BlizzardRadii.pill,
+                      child: BackButton(onPressed: goBack),
+                    ),
                   const Gap(12),
                 ],
                 Expanded(
@@ -280,6 +286,7 @@ class AddProfileManual extends HookConsumerWidget {
                     ),
                   ),
                 ),
+                if (spectrum) const BlizzardSheetCloseButton(),
                 if (!mobile)
                   IconButton(
                     tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
@@ -365,7 +372,9 @@ class AddProfileManual extends HookConsumerWidget {
                         child: Material(
                           color: theme.inputDecorationTheme.fillColor,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(BlizzardRadii.field),
+                            borderRadius: BorderRadius.circular(
+                              spectrum ? SpectrumSheet.fieldRadius : BlizzardRadii.field,
+                            ),
                             side: theme.inputDecorationTheme.enabledBorder?.borderSide ?? BorderSide.none,
                           ),
                           clipBehavior: Clip.antiAlias,
@@ -398,43 +407,52 @@ class AddProfileManual extends HookConsumerWidget {
                           : const Duration(milliseconds: 300),
                       curve: Curves.easeInOut,
                       child: !isAutoUpdateDisable.value
-                          ? Column(
-                              children: [
-                                const Gap(22),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: SimpleLabel(
-                                          t.pages.profileDetails.form.autoUpdateInterval,
-                                          style: theme.textTheme.titleSmall!.copyWith(
-                                            color: theme.colorScheme.onSurface,
+                          ? Container(
+                              margin: spectrum ? const EdgeInsets.fromLTRB(16, 10, 16, 4) : null,
+                              decoration: spectrum
+                                  ? BoxDecoration(
+                                      color: LumaDesign.spectrum.control,
+                                      borderRadius: BorderRadius.circular(SpectrumSheet.fieldRadius),
+                                    )
+                                  : null,
+                              child: Column(
+                                children: [
+                                  Gap(spectrum ? 10 : 22),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: SimpleLabel(
+                                            t.pages.profileDetails.form.autoUpdateInterval,
+                                            style: theme.textTheme.titleSmall!.copyWith(
+                                              color: theme.colorScheme.onSurface,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      Text(
-                                        _genSliderText(t, updateInterval.value.round()),
-                                        style: theme.textTheme.bodyMedium!.copyWith(
-                                          color: theme.colorScheme.onSurfaceVariant,
+                                        Text(
+                                          _genSliderText(t, updateInterval.value.round()),
+                                          style: theme.textTheme.bodyMedium!.copyWith(
+                                            color: theme.colorScheme.onSurfaceVariant,
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const Gap(4),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                                  child: Slider(
-                                    focusNode: sliderFocusNode,
-                                    value: updateInterval.value,
-                                    max: 96,
-                                    divisions: 96,
-                                    label: updateInterval.value.round().toString(),
-                                    onChanged: (double value) => updateInterval.value = value,
+                                  const Gap(4),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    child: Slider(
+                                      focusNode: sliderFocusNode,
+                                      value: updateInterval.value,
+                                      max: 96,
+                                      divisions: 96,
+                                      label: updateInterval.value.round().toString(),
+                                      onChanged: (double value) => updateInterval.value = value,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             )
                           : const SizedBox.shrink(),
                     ),

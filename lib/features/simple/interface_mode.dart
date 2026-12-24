@@ -19,8 +19,7 @@ import 'package:material_ui/material_ui.dart';
 /// Local presentation only. In particular this is independent of the service mode.
 final simpleModeProvider = PreferencesNotifier.create<bool, bool>('luma_simple_interface', true);
 
-bool simpleHomeEnabled(BuildContext context, WidgetRef ref) =>
-    DesignPicker.supported(context) && ref.watch(simpleModeProvider);
+bool simpleHomeEnabled(BuildContext context, WidgetRef ref) => DesignPicker.supported(context);
 
 class InterfaceModeTile extends ConsumerWidget {
   const InterfaceModeTile({super.key});

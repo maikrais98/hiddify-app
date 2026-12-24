@@ -16,7 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   for (final brightness in Brightness.values) {
     for (final simple in [true, false]) {
-      testWidgets('Compact iOS manual import in ${brightness.name}, simple mode: $simple', (tester) async {
+      testWidgets('Compact iOS manual import in ${brightness.name}, saved Simple: $simple', (tester) async {
         debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
         tester.view.physicalSize = const Size(390, 844);
@@ -48,11 +48,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final wizard = simple ? findsNothing : findsOneWidget;
-        expect(find.text(t.pages.configEditor.manual.entry), wizard);
-        expect(find.text(t.pages.configEditor.manual.entryHint), wizard);
+        expect(find.text(t.pages.configEditor.manual.entry), findsNothing);
+        expect(find.text(t.pages.configEditor.manual.entryHint), findsNothing);
         expect(find.text(t.pages.configEditor.manual.subscriptionTitle), findsOneWidget);
-        expect(find.text(t.common.manually), simple ? findsNothing : findsOneWidget);
+        expect(find.text(t.common.manually), findsNothing);
         expect(find.byType(BackButton), findsOneWidget);
         expect(find.byType(Slider), findsOneWidget);
 

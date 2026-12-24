@@ -3,9 +3,12 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -414,6 +417,7 @@ class QrCodeScannerDialog extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.read(translationsProvider).requireValue;
+    final spectrum = BlizzardEligibility.designOf(context) == LumaDesign.spectrum;
     final controller = useMemoized(MobileScannerController.new);
     useEffect(() => controller.dispose, [controller]);
 
@@ -439,25 +443,34 @@ class QrCodeScannerDialog extends HookConsumerWidget {
         alignment: alignment,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: BlizzardGlass(
-            active: BlizzardPresentation.isActive(context),
-            radius: 24,
-            child: Material(
-              color: const Color(0x99000000),
-              shape: const CircleBorder(),
-              child: IconButton(
-                tooltip: label,
-                style: IconButton.styleFrom(fixedSize: const Size.square(48)),
-                onPressed: action,
-                icon: Icon(icon, color: Colors.white),
-              ),
-            ),
-          ),
+          child: spectrum
+              ? SpectrumSheetControl(
+                  child: IconButton(
+                    tooltip: label,
+                    onPressed: action,
+                    icon: Icon(icon, color: SpectrumSheet.ink),
+                  ),
+                )
+              : BlizzardGlass(
+                  active: BlizzardPresentation.isActive(context),
+                  radius: 24,
+                  child: Material(
+                    color: const Color(0x99000000),
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      tooltip: label,
+                      style: IconButton.styleFrom(fixedSize: const Size.square(48)),
+                      onPressed: action,
+                      icon: Icon(icon, color: Colors.white),
+                    ),
+                  ),
+                ),
         ),
       );
     }
 
     return BlizzardPage(
+      backdrop: spectrum ? const ColoredBox(color: Color(0xFF08060D)) : null,
       body: SafeArea(
         child: Stack(
           alignment: Alignment.center,
@@ -470,7 +483,10 @@ class QrCodeScannerDialog extends HookConsumerWidget {
                 height: MediaQuery.of(context).size.width * 0.7,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Theme.of(context).colorScheme.primaryContainer, width: 4),
+                  border: Border.all(
+                    color: spectrum ? LumaDesign.spectrum.accent : Theme.of(context).colorScheme.primaryContainer,
+                    width: spectrum ? 2 : 4,
+                  ),
                 ),
               ),
               errorBuilder: (context, error) => Center(child: Text(t.common.msg.permission.denied)),

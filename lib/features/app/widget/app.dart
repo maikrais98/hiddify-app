@@ -35,6 +35,7 @@ import 'package:hiddify/features/kill_switch/data/kill_switch_firewall.dart';
 import 'package:hiddify/features/profile/add/opened_files.dart';
 import 'package:hiddify/features/profile/notifier/profiles_update_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
+import 'package:hiddify/features/settings/widget/design_picker.dart';
 import 'package:hiddify/features/shortcut/shortcut_wrapper.dart';
 import 'package:hiddify/features/system_tray/notifier/system_tray_notifier.dart';
 import 'package:hiddify/features/window/widget/window_wrapper.dart';
@@ -76,7 +77,11 @@ class App extends HookConsumerWidget with WidgetsBindingObserver, PresLogger {
     final locale = ref.watch(localePreferencesProvider);
     final themeMode = ref.watch(themePreferencesProvider);
     final menuStyle = ref.watch(Preferences.menuStyle);
-    final theme = AppTheme(themeMode, locale.preferredFontFamily, design: ref.watch(Preferences.design));
+    final theme = AppTheme(
+      themeMode,
+      locale.preferredFontFamily,
+      design: DesignPicker.effectiveDesign(context, ref.watch(Preferences.design)),
+    );
     // read by bootstrap before the first frame, so the app does not start in the default blue (#2862)
     final systemColors = ref.watch(systemColorSchemesProvider).value;
     final upgrader = ref.watch(upgraderProvider);

@@ -41,8 +41,8 @@ class GeneralPage extends HookConsumerWidget {
       onChanged: ref.read(Preferences.reduceAnimations.notifier).update,
     );
     final appearance = <Widget>[
-      if (DesignPicker.supported(context)) const DesignPicker(),
-      if (aurora && ref.watch(Preferences.design) == LumaDesign.orbit) const OrbitOriginTile(),
+      if (aurora && DesignPicker.effectiveDesign(context, ref.watch(Preferences.design)) == LumaDesign.orbit)
+        const OrbitOriginTile(),
       if (aurora) motion,
       const LocalePrefTile(),
       if (aurora) const MenuStylePrefTile(),

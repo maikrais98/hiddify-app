@@ -4,12 +4,10 @@ import 'dart:io' show Directory;
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' show Unit, unit;
 import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/db/db.dart';
-import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/fallback_localizations.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
@@ -20,8 +18,10 @@ import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/go_router/go_router_notifier.dart';
 import 'package:hiddify/core/theme/app_theme.dart';
 import 'package:hiddify/core/theme/app_theme_mode.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
 import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_presentation.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/data/connection_data_providers.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
@@ -41,11 +41,13 @@ import 'package:hiddify/features/proxy/keep_top/keep_top.dart';
 import 'package:hiddify/features/proxy/model/proxy_entity.dart';
 import 'package:hiddify/features/proxy/overview/proxies_overview_notifier.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/design_picker.dart';
 import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/features/simple/simple_choices.dart';
 import 'package:hiddify/features/simple/simple_home.dart';
 import 'package:hiddify/features/simple/simple_latency.dart';
 import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
+import 'package:hiddify/hiddifycore/core_interface/core_interface_mobile.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart'
     show FetchUrlResponse, HttpHeader, IpInfo, OutboundGroup, OutboundInfo, SystemInfo;
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
@@ -189,6 +191,8 @@ class Session extends ConnectionNotifier {
     state = AsyncData(state.value is Disconnected ? const Connected() : const Disconnected());
   }
 
+  void publish(ConnectionStatus status) => state = AsyncData(status);
+
   @override
   Future<void> retryVpnStatus() async {
     statusChecks++;
@@ -211,6 +215,7 @@ Future<ProviderContainer> mount(
   double scale = 1,
   LumaDesign design = LumaDesign.aurora,
   bool simple = true,
+  bool resolveEffectiveDesign = false,
   bool realSheets = false,
   RemoteProfileEntity? subscription,
   bool empty = false,
@@ -267,7 +272,7 @@ Future<ProviderContainer> mount(
   await container.read(Preferences.reduceAnimations.notifier).update(userReduceMotion);
   final router = GoRouter(
     navigatorKey: realSheets ? rootNavKey : null,
-    initialLocation: simple ? '/home' : '/settings',
+    initialLocation: '/home',
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) =>
@@ -290,7 +295,19 @@ Future<ProviderContainer> mount(
     ],
   );
   addTearDown(router.dispose);
-  final appTheme = AppTheme(light ? AppThemeMode.light : AppThemeMode.dark, null, design: design);
+  if (resolveEffectiveDesign) {
+    await tester.pumpWidget(const MaterialApp(home: SizedBox(key: ValueKey('theme_breakpoint'))));
+  }
+  final appTheme = AppTheme(
+    light ? AppThemeMode.light : AppThemeMode.dark,
+    null,
+    design: resolveEffectiveDesign
+        ? DesignPicker.effectiveDesign(
+            tester.element(find.byKey(const ValueKey('theme_breakpoint'))),
+            container.read(Preferences.design),
+          )
+        : design,
+  );
   await tester.pumpWidget(
     RepaintBoundary(
       key: const ValueKey('capture'),
@@ -481,44 +498,25 @@ void main() {
     expect(simpleName('TCP Reality', 'server'), 'server');
     expect(simpleName('Дом', 'server'), 'Дом');
   });
-  testWidgets('A fresh iPhone uses Simple without overriding a later choice', (tester) async {
-    final c = await mount(tester);
-    expect(c.read(sharedPreferencesProvider).requireValue.containsKey('luma_simple_interface'), isFalse);
-    expect(c.read(simpleModeProvider), isTrue);
-    expect(find.byType(SimpleHome), findsOneWidget);
-    await tap(tester, find.byKey(const ValueKey('simple_settings')));
-    await tap(tester, find.byKey(const ValueKey('pick_advanced')));
-    await tap(tester, find.byKey(const ValueKey('appearance_done')));
-    expect(c.read(sharedPreferencesProvider).requireValue.getBool('luma_simple_interface'), isFalse);
-    c.invalidate(simpleModeProvider);
-    await tester.pumpAndSettle();
-    expect(c.read(simpleModeProvider), isFalse);
-    expect(find.byType(SimpleHome), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('Switching back restores the full dock without a VPN command', (tester) async {
-    final c = await mount(tester, design: LumaDesign.spectrum, simple: false);
-    expect(c.read(simpleModeProvider), false);
-    await tap(tester, find.byKey(const ValueKey('interface_mode')));
-    await tap(tester, find.byKey(const ValueKey('pick_simple')));
-    await tap(tester, find.byKey(const ValueKey('appearance_done')));
-    expect(find.byType(SimpleHome), findsOneWidget);
-    expect(find.byType(BlizzardDock), findsNothing);
-    expect(c.read(sharedPreferencesProvider).requireValue.getBool('luma_simple_interface'), true);
-    await tap(tester, find.byKey(const ValueKey('simple_settings')));
-    await tap(tester, find.byKey(const ValueKey('pick_advanced')));
-    await tap(tester, find.byKey(const ValueKey('appearance_done')));
-    expect(find.byType(SimpleHome), findsNothing);
-    expect(find.byType(BlizzardDock), findsOneWidget);
-    expect(c.read(Preferences.design), LumaDesign.spectrum);
-    expect((c.read(connectionNotifierProvider.notifier) as Session).toggles, 0);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+  for (final saved in [LumaDesign.aurora, LumaDesign.orbit]) {
+    testWidgets('Compact iOS overrides saved ${saved.name} and Pro for the session', (tester) async {
+      final c = await mount(tester, design: saved, simple: false, resolveEffectiveDesign: true);
+      final home = find.byType(SimpleHome);
+      expect(home, findsOneWidget);
+      expect(BlizzardEligibility.designOf(tester.element(home)), LumaDesign.spectrum);
+      expect(c.read(Preferences.design), saved);
+      expect(c.read(simpleModeProvider), isFalse);
+      expect(find.byType(BlizzardDock), findsNothing);
+      expect(find.byKey(const ValueKey('simple_settings')), findsNothing);
+      expect(find.byKey(const ValueKey('luma_mark_azimuth')), findsOneWidget);
+      expect((c.read(connectionNotifierProvider.notifier) as Session).toggles, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   for (final design in LumaDesign.values) {
     testWidgets('Compact ${design.name} 320pt at 200% keeps one control and both selectors', (tester) async {
       final c = await mount(tester, width: 320, scale: 2, design: design);
-      expect(find.textContaining('Хельсинки'), findsNothing);
+      expect(find.textContaining('Хельсинки'), design == LumaDesign.spectrum ? findsOneWidget : findsNothing);
       expect(find.text('Финляндия'), findsOneWidget);
       expect(find.byKey(const ValueKey('home_quick_settings')), findsNothing);
       expect(find.textContaining('VLESS'), findsNothing);
@@ -645,25 +643,94 @@ void main() {
     });
   }
 
-  testWidgets('Appearance clicks once on mode change and respects disabled feedback', (tester) async {
-    final c = await mount(tester);
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final feedback = <Object?>[];
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'HapticFeedback.vibrate') feedback.add(call.arguments);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await tap(tester, find.byKey(const ValueKey('simple_settings')));
-    await tap(tester, find.byKey(const ValueKey('pick_simple')));
-    expect(feedback, isEmpty);
-    await tap(tester, find.byKey(const ValueKey('pick_advanced')));
-    expect(feedback, ['HapticFeedbackType.selectionClick']);
-    await c.read(hapticServiceProvider.notifier).updatePreference(false);
-    await tap(tester, find.byKey(const ValueKey('pick_simple')));
-    expect(feedback, hasLength(1));
+  testWidgets('Spectrum location uses one flush smoked-glass surface and a 40-point close control', (tester) async {
+    await mount(tester, design: LumaDesign.spectrum, highContrast: false);
+    await tap(tester, find.byKey(const ValueKey('simple_location')));
+    final sheets = find.byType(BottomSheet);
+    final blur = find.descendant(of: sheets, matching: find.byType(BackdropFilter));
+    expect(blur, findsOneWidget);
+    final clip = tester.widget<ClipRRect>(find.ancestor(of: blur, matching: find.byType(ClipRRect)).first);
+    expect(clip.borderRadius, const BorderRadius.vertical(top: Radius.circular(SpectrumSheet.radius)));
+    final close = find.descendant(of: sheets, matching: find.byType(BlizzardSheetCloseButton));
+    expect(tester.getSize(close), const Size.square(SpectrumSheet.closeDiameter));
+    await tap(tester, close);
+    expect(sheets, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final (state, title, subtitle, wave, glyph) in const [
+    (Disconnected(), 'Тишина', 'VPN выключен', EclipseWave.off, Icons.power_settings_new_rounded),
+    (Connecting(), 'Импульс', 'Подключаем VPN…', EclipseWave.pending, Icons.close_rounded),
+    (Connected(), 'Поток', 'VPN подключён', EclipseWave.on, Icons.power_settings_new_rounded),
+    (Disconnecting(), 'Затухание', 'Отключаем VPN…', EclipseWave.pending, Icons.power_settings_new_rounded),
+    (
+      Disconnected(ConnectionFailure.invalidConfig()),
+      'Нет связи',
+      'Нет подключения',
+      EclipseWave.off,
+      Icons.refresh_rounded,
+    ),
+    (NoAvailableProxies(), 'Нет серверов', 'Нет доступных серверов', EclipseWave.off, Icons.power_settings_new_rounded),
+  ]) {
+    testWidgets('Eclipse shows $title with its VPN status, wave and glyph', (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const channel = CoreInterfaceMobile.methodChannel;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'vpn_connected_since');
+        return DateTime.now().subtract(const Duration(minutes: 42)).millisecondsSinceEpoch;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await mount(tester, design: LumaDesign.spectrum, status: state, highContrast: false);
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(subtitle), findsOneWidget);
+      expect(tester.widget<DesignScene>(find.byType(DesignScene)).wave, wave);
+      expect(find.byIcon(glyph), findsOneWidget);
+      final timer = find.byKey(const ValueKey('eclipse_session_time'));
+      expect(timer, state is Connected ? findsOneWidget : findsNothing);
+      if (state is Connected) {
+        expect(tester.getCenter(timer).dy, closeTo(tester.getCenter(find.text(subtitle)).dy, 1));
+      } else {
+        expect(find.byType(SimpleLatency), findsNothing);
+      }
+      if (state is Disconnected && state.connectionFailure != null) {
+        final retry = tester.getTopLeft(find.text('Повторить')).dy;
+        final help = tester.getTopLeft(find.text('Проверьте интернет или смените локацию')).dy;
+        final details = tester.getTopLeft(find.text('Детали ошибки')).dy;
+        expect(retry, lessThan(help));
+        expect(help, lessThan(details));
+      }
+      if (state is NoAvailableProxies) {
+        expect(find.text('Отключить'), findsOneWidget);
+        expect(find.text('Проверка подключения'), findsOneWidget);
+        expect(tester.widget<Icon>(find.byIcon(glyph)).color, BlizzardPalette.warning);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+  testWidgets('Rapid Eclipse transitions keep one active card and hide stale latency after an error', (tester) async {
+    final c = await mount(tester, design: LumaDesign.spectrum, userReduceMotion: false);
+    final session = c.read(connectionNotifierProvider.notifier) as Session;
+    for (final state in const [
+      Connecting(),
+      Connected(),
+      Disconnecting(),
+      Connected(),
+      Disconnected(ConnectionFailure.invalidConfig()),
+      Connected(),
+      Disconnected(ConnectionFailure.invalidConfig()),
+    ]) {
+      session.publish(state);
+      await tester.pump(const Duration(milliseconds: 35));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpAndSettle();
+    final location = find.byKey(const ValueKey('simple_location'));
+    expect(location, findsOneWidget);
+    expect(find.descendant(of: location, matching: find.text('Финляндия')), findsOneWidget);
+    expect(find.descendant(of: location, matching: find.byType(SimpleLatency)), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('One configuration keeps subscription stats accessible and hides the configuration switcher', (
     tester,
   ) async {
@@ -678,6 +745,17 @@ void main() {
     expect(find.textContaining('Выбран прокси'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  for (final mode in [ServiceMode.proxy, ServiceMode.systemProxy]) {
+    for (final (state, subtitle) in const [(Connecting(), 'Подключение…'), (Disconnecting(), 'Отключение…')]) {
+      testWidgets('Spectrum uses a neutral status during $state in $mode', (tester) async {
+        await mount(tester, design: LumaDesign.spectrum, mode: mode, status: state);
+        final status = find.byKey(const ValueKey('simple_connection_status'));
+        expect(find.descendant(of: status, matching: find.text(subtitle)), findsOneWidget);
+        expect(find.descendant(of: status, matching: find.textContaining('VPN')), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+  }
   testWidgets('Unknown status checks the VPN status before a connect action is offered', (tester) async {
     final c = await mount(tester, status: const VpnStatusUnavailable('internal'));
     expect(find.text('Статус VPN недоступен'), findsOneWidget);

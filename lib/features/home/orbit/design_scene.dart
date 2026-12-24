@@ -56,26 +56,51 @@ class GlobeCamera {
   }
 }
 
+enum EclipseWave {
+  off('assets/images/luma_eclipse_wave_off.png', Color(0xFFFF0000)),
+  pending('assets/images/luma_eclipse_wave_pending.png', Color(0xFF00FF00)),
+  on('assets/images/luma_eclipse_wave_on.png', Color(0xFF0000FF));
+
+  const EclipseWave(this.asset, this.weights);
+  final String asset;
+  final Color weights;
+}
+
 class _SceneResources {
-  _SceneResources(this.image, this.shader);
-  final ui.Image image;
+  _SceneResources(this.images, this.shader);
+  final List<ui.Image> images;
   final ui.FragmentShader shader;
 
-  static Future<_SceneResources> load(LumaDesign design) async {
-    final program = await ui.FragmentProgram.fromAsset('assets/orbit/scene.frag');
-    final data = await rootBundle.load(design == LumaDesign.orbit ? 'assets/orbit/land.png' : design.art);
+  static Future<ui.Image> _decode(String asset) async {
+    final data = await rootBundle.load(asset);
     final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
     try {
-      final frame = await codec.getNextFrame();
-      return _SceneResources(frame.image, program.fragmentShader()..setImageSampler(0, frame.image));
+      return (await codec.getNextFrame()).image;
     } finally {
       codec.dispose();
     }
   }
 
+  static Future<_SceneResources> load(LumaDesign design) async {
+    final program = await ui.FragmentProgram.fromAsset('assets/orbit/scene.frag');
+    final assets = switch (design) {
+      LumaDesign.spectrum => [for (final wave in EclipseWave.values) wave.asset],
+      LumaDesign.orbit => ['assets/orbit/land.png'],
+      LumaDesign.aurora => [design.art],
+    };
+    final images = await Future.wait(assets.map(_decode), cleanUp: (image) => image.dispose());
+    final shader = program.fragmentShader();
+    for (var i = 0; i < EclipseWave.values.length; i++) {
+      shader.setImageSampler(i, images.length == 1 ? images.single : images[i]);
+    }
+    return _SceneResources(images, shader);
+  }
+
   void dispose() {
     shader.dispose();
-    image.dispose();
+    for (final image in images) {
+      image.dispose();
+    }
   }
 }
 
@@ -85,10 +110,12 @@ class DesignScene extends HookWidget {
     super.key,
     required this.design,
     required this.reduceMotion,
+    this.wave = EclipseWave.on,
     this.origin = OrbitCity.moscow,
     this.destination,
   });
   final LumaDesign design;
+  final EclipseWave wave;
   final OrbitCity origin;
   final OrbitCity? destination;
   final bool reduceMotion;
@@ -124,11 +151,20 @@ class DesignScene extends HookWidget {
       child: IgnorePointer(
         child: ExcludeSemantics(
           child: result.hasData
-              ? CustomPaint(
-                  painter: _ScenePainter(design, controller, result.requireData, origin, destination),
-                  size: Size.infinite,
+              ? TweenAnimationBuilder<Color?>(
+                  duration: visible && !reduced ? const Duration(milliseconds: 420) : Duration.zero,
+                  tween: ColorTween(end: wave.weights),
+                  curve: Curves.easeInOut,
+                  builder: (context, weights, _) => CustomPaint(
+                    painter: _ScenePainter(design, controller, result.requireData, origin, destination, weights!),
+                    size: Size.infinite,
+                  ),
                 )
-              : Image.asset(design.art, fit: BoxFit.cover),
+              : Image.asset(
+                  design == LumaDesign.spectrum ? wave.asset : design.art,
+                  fit: design == LumaDesign.spectrum ? BoxFit.fill : BoxFit.cover,
+                  gaplessPlayback: true,
+                ),
         ),
       ),
     );
@@ -136,10 +172,12 @@ class DesignScene extends HookWidget {
 }
 
 class _ScenePainter extends CustomPainter {
-  _ScenePainter(this.design, this.clock, this.resources, this.origin, this.destination) : super(repaint: clock);
+  _ScenePainter(this.design, this.clock, this.resources, this.origin, this.destination, this.weights)
+    : super(repaint: clock);
   final LumaDesign design;
   final Animation<double> clock;
   final _SceneResources resources;
+  final Color weights;
   final OrbitCity origin;
   final OrbitCity? destination;
   @override
@@ -157,7 +195,10 @@ class _ScenePainter extends CustomPainter {
       ..setFloat(5, camera.latitude)
       ..setFloat(6, camera.center.dx)
       ..setFloat(7, camera.center.dy)
-      ..setFloat(8, camera.radius);
+      ..setFloat(8, camera.radius)
+      ..setFloat(9, weights.r)
+      ..setFloat(10, weights.g)
+      ..setFloat(11, weights.b);
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
     if (!orbit) return;
     final start = camera.project(origin);
@@ -224,5 +265,10 @@ class _ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ScenePainter old) =>
-      old.resources != resources || old.origin != origin || old.destination != destination || old.clock != clock;
+      old.resources != resources ||
+      old.origin != origin ||
+      old.destination != destination ||
+      old.clock != clock ||
+      old.weights != weights ||
+      old.design != design;
 }

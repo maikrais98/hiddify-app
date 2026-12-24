@@ -19,6 +19,8 @@ Future<T?> showBlizzardSheet<T>({
 }) {
   final active =
       (Theme.of(context).extension<BlizzardEligibility>()?.applied ?? false) || BlizzardPresentation.isActive(context);
+  final theme = BlizzardPresentation.themeOf(context);
+  final spectrum = active && theme.extension<BlizzardEligibility>()?.design == LumaDesign.spectrum;
   return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: useRootNavigator,
@@ -52,25 +54,31 @@ Future<T?> showBlizzardSheet<T>({
         ),
       );
       if (!active) return content;
-      return BlizzardSurface(
-        radius: BlizzardRadii.sheet,
-        kind: BlizzardSurfaceKind.sheet,
-        child: Material(
-          type: MaterialType.transparency,
-          child: showDragHandle
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      margin: const EdgeInsets.symmetric(vertical: 10),
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(color: BlizzardPalette.muted, borderRadius: BorderRadius.circular(2)),
-                    ),
-                    Flexible(child: content),
-                  ],
-                )
-              : content,
+      return Theme(
+        data: theme,
+        child: BlizzardSurface(
+          radius: BlizzardRadii.sheet,
+          kind: BlizzardSurfaceKind.sheet,
+          child: Material(
+            type: MaterialType.transparency,
+            child: showDragHandle || spectrum
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        margin: const EdgeInsets.symmetric(vertical: 10),
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: spectrum ? SpectrumSheet.grabber : BlizzardPalette.muted,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      Flexible(child: content),
+                    ],
+                  )
+                : content,
+          ),
         ),
       );
     },

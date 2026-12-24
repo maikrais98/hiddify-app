@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_scene.dart';
+import 'package:hiddify/core/widget/unique_keys_layout.dart';
 import 'package:hiddify/features/connection/data/connection_data_providers.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
@@ -29,7 +31,6 @@ import 'package:hiddify/features/proxy/active/ip_widget.dart';
 import 'package:hiddify/features/proxy/keep_top/country_names.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
-import 'package:hiddify/features/simple/interface_mode.dart';
 import 'package:hiddify/features/simple/simple_choices.dart';
 import 'package:hiddify/features/simple/simple_label.dart';
 import 'package:hiddify/features/simple/simple_latency.dart';
@@ -85,6 +86,27 @@ class SimpleHome extends HookConsumerWidget {
     final country = code == null || !countryNames.containsKey(code)
         ? null
         : countryName(code, t.$meta.locale.languageCode);
+    final lastPlace = useRef<({String? profileId, String? code, String? country, String city})?>(null);
+    if (lastPlace.value?.profileId != profile?.id) lastPlace.value = null;
+    if (exit != null && !degraded && !hopPending) {
+      lastPlace.value = (
+        profileId: profile?.id,
+        code: code,
+        country: country,
+        city: locationName(context, t, exit, cities),
+      );
+    }
+    final place = exit == null && failure == null ? null : lastPlace.value;
+    final phase = switch (status) {
+      _ when failure != null => _EclipsePhase.error,
+      Connected() when degraded => _EclipsePhase.noServers,
+      NoAvailableProxies() => _EclipsePhase.noServers,
+      Disconnecting() => _EclipsePhase.disconnecting,
+      Connecting() || Waiting() || HotReloading() || null => _EclipsePhase.connecting,
+      Connected() when hopPending => _EclipsePhase.connecting,
+      Connected() => _EclipsePhase.connected,
+      _ => _EclipsePhase.off,
+    };
     final canChooseLocation = profile != null || running;
     final location =
         country ?? (exit == null ? (running ? labels.choose : labels.offline) : locationName(context, t, exit, cities));
@@ -111,25 +133,36 @@ class SimpleHome extends HookConsumerWidget {
             final safeHeight = constraints.maxHeight - padding.vertical;
             final room = ((safeHeight - 510) / 245).clamp(0.0, 1.0);
             final needsSpace = status is! Connected || degraded || hopPending || isProxy;
-            final statusGap = needsSpace || largeText ? 16 + 10 * room : 24 + 40 * room;
+            final statusGap = look.eclipse
+                ? 8 + 14 * room
+                : needsSpace || largeText
+                ? 16 + 10 * room
+                : 24 + 40 * room;
             final quiet = status is! Connected || degraded || hopPending;
             final ordinaryStatus = !welcome && !unknown;
             final orbitHero = look.design == LumaDesign.orbit && look.showScene && ordinaryStatus;
             // Leave room between the heading and lens for the globe's horizon and both route pins.
             final routeGap = orbitHero ? 56 - (destination == null && multipleConfigs ? 40 : 20) * room : 0.0;
-            final lensGap = 20 + 82 * room + routeGap - (needsSpace ? 46 * room : 0);
-            final lensSize = 140 + (needsSpace ? 18 : 44) * room;
-            final lowerGap = orbitHero ? 4 + 10 * room : 18 + 14 * room;
-            final sceneTop = padding.top + (ordinaryStatus ? statusGap + 75 : 105);
+            final lensGap = look.eclipse ? 24 + 64 * room : 20 + 82 * room + routeGap - (needsSpace ? 46 * room : 0);
+            final lensSize = look.eclipse ? 124 + 12 * room : 140 + (needsSpace ? 18 : 44) * room;
+            final lowerGap = orbitHero ? 4 + 10 * room : 18 + (look.eclipse ? 28 : 14) * room;
+            final sceneTop =
+                padding.top +
+                (look.eclipse
+                    ? 112 + 16 * room
+                    : ordinaryStatus
+                    ? statusGap + 75
+                    : 105);
             // The unmarked globe uses a wider camera, so it needs the full scene height.
             final sceneHeight = orbitHero && destination != null
                 ? 84 + 106 * room
-                : (lensGap - routeGap + lensSize + 65) * (largeText ? 1.08 : 1);
+                : (lensGap - routeGap + lensSize + (look.eclipse ? 132 : 65)) * (largeText ? 1.08 : 1);
             final backdrop = look.showScene
                 ? _HomeBackdrop(
                     look: look,
                     reduceMotion: reduceMotion,
                     quiet: quiet,
+                    wave: phase.wave,
                     origin: origin ?? OrbitCity.moscow,
                     destination: destination,
                   )
@@ -153,9 +186,7 @@ class SimpleHome extends HookConsumerWidget {
                             child: _HomeHeader(
                               look: look,
                               importLabel: t.pages.home.addSubscription,
-                              settingsLabel: t.pages.settings.title,
                               onImport: welcome ? null : showAdd,
-                              onSettings: () => showInterfaceModes(context, ref),
                             ),
                           ),
                           if (welcome)
@@ -164,7 +195,7 @@ class SimpleHome extends HookConsumerWidget {
                               child: _HomeMessage(
                                 title: labels.welcomeTitle,
                                 detail: labels.welcomeBody,
-                                icon: null,
+                                icon: look.eclipse ? Icons.layers_outlined : null,
                                 look: look,
                                 gap: statusGap,
                                 primary: _HomePrimaryAction(
@@ -209,7 +240,11 @@ class SimpleHome extends HookConsumerWidget {
                                         _ when connected && mode == ServiceMode.tun => labels.vpnConnected,
                                         _ => status,
                                       };
-                                      final label = failed ? cabinet.retry : action;
+                                      final label = failed
+                                          ? cabinet.retry
+                                          : look.eclipse && actual is Disconnecting
+                                          ? labels.disconnectingAction
+                                          : action;
                                       final busy =
                                           actual is Connecting ||
                                           actual is Waiting ||
@@ -218,22 +253,54 @@ class SimpleHome extends HookConsumerWidget {
                                           hopPending;
                                       final alert = failed || actual is NoAvailableProxies || degraded;
                                       final description = failure?.present(t);
+                                      final flag = look.eclipse ? place?.code : code;
                                       return Column(
                                         crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: [
                                           SizedBox(height: statusGap),
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                                            child: _HomeStatus(
-                                              key: const ValueKey('simple_connection_status'),
-                                              title: title,
-                                              indicator: alert
-                                                  ? look.warning
-                                                  : connected || busy
-                                                  ? look.accent
-                                                  : look.muted,
+                                          if (look.eclipse)
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                                              child: _EclipseStatus(
+                                                key: const ValueKey('simple_connection_status'),
+                                                title: switch (phase) {
+                                                  _EclipsePhase.off => labels.titleOff,
+                                                  _EclipsePhase.connecting => labels.titleConnecting,
+                                                  _EclipsePhase.connected => labels.titleConnected,
+                                                  _EclipsePhase.disconnecting => labels.titleDisconnecting,
+                                                  _EclipsePhase.error => labels.titleError,
+                                                  _EclipsePhase.noServers => labels.titleNoServers,
+                                                },
+                                                subtitle: switch (phase) {
+                                                  _EclipsePhase.off => title,
+                                                  _EclipsePhase.connecting =>
+                                                    isProxy ? t.connection.connecting : labels.vpnConnecting,
+                                                  _EclipsePhase.connected => title,
+                                                  _EclipsePhase.disconnecting =>
+                                                    isProxy ? t.connection.disconnecting : labels.vpnDisconnecting,
+                                                  _EclipsePhase.error => labels.connectionFailed,
+                                                  _EclipsePhase.noServers => t.connection.noAvailableProxies,
+                                                },
+                                                phase: phase,
+                                                reduceMotion: reduceMotion,
+                                                timerLabel: connected && mode == ServiceMode.tun
+                                                    ? t.pages.settings.general.design.session
+                                                    : null,
+                                              ),
+                                            )
+                                          else
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                                              child: _HomeStatus(
+                                                key: const ValueKey('simple_connection_status'),
+                                                title: title,
+                                                indicator: alert
+                                                    ? look.warning
+                                                    : connected || busy
+                                                    ? look.accent
+                                                    : look.muted,
+                                              ),
                                             ),
-                                          ),
                                           Stack(
                                             clipBehavior: Clip.none,
                                             children: [
@@ -257,7 +324,9 @@ class SimpleHome extends HookConsumerWidget {
                                                     busy: busy,
                                                     retry: failed,
                                                     label: label,
-                                                    showLabel: label != title,
+                                                    showLabel: look.eclipse || label != title,
+                                                    actionGap: look.eclipse ? 12 + 24 * room : 12,
+                                                    phase: phase,
                                                     onTap: onTap,
                                                     holdControl: holdControl,
                                                   ),
@@ -265,14 +334,26 @@ class SimpleHome extends HookConsumerWidget {
                                               ),
                                             ],
                                           ),
-                                          if (connected && mode == ServiceMode.tun)
+                                          if (!look.eclipse && connected && mode == ServiceMode.tun)
                                             _HomeSessionTime(label: t.pages.settings.general.design.session),
+                                          if (look.eclipse && description != null)
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                                              child: SimpleLabel(
+                                                labels.connectionErrorHelp,
+                                                center: true,
+                                                style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
+                                              ),
+                                            ),
                                           if (description != null)
                                             TextButton(
                                               onPressed: () => ref
                                                   .read(dialogNotifierProvider.notifier)
                                                   .showCustomAlertFromErr(description),
-                                              child: SimpleLabel(description.type, center: true),
+                                              child: SimpleLabel(
+                                                look.eclipse ? labels.connectionErrorDetails : description.type,
+                                                center: true,
+                                              ),
                                             ),
                                           if (degraded || hopPending || actual is NoAvailableProxies)
                                             TextButton(
@@ -293,60 +374,75 @@ class SimpleHome extends HookConsumerWidget {
                                           SizedBox(height: lowerGap),
                                           Padding(
                                             padding: const EdgeInsets.symmetric(horizontal: 20),
-                                            child: _HomeGlass(
+                                            child: _HomeCards(
                                               look: look,
-                                              radius: 32,
-                                              panel: true,
-                                              child: Column(
-                                                children: [
-                                                  _HomeRow(
-                                                    key: const ValueKey('simple_location'),
-                                                    look: look,
-                                                    showCaption: actual is! Connected,
-                                                    icon: code == null
-                                                        ? const Icon(Icons.public_rounded, size: 23)
-                                                        : IPCountryFlag(countryCode: code, size: 34, radius: 4),
-                                                    caption: labels.location,
-                                                    value: location,
-                                                    accessory: actual is Connected
-                                                        ? SimpleLatency(
-                                                            delayMs: degraded || hopPending ? null : exit?.urlTestDelay,
-                                                            showBars: false,
-                                                          )
-                                                        : null,
-                                                    onTap: canChooseLocation
-                                                        ? () => showSimpleChoices(context, ref, locations: true)
-                                                        : null,
-                                                  ),
-                                                  Divider(height: 1, indent: 58, endIndent: 19, color: look.edge),
-                                                  _HomeRow(
-                                                    key: const ValueKey('simple_subscription'),
-                                                    look: look,
-                                                    showCaption: false,
-                                                    icon: const Icon(Icons.layers_outlined, size: 24),
-                                                    caption: labels.subscription,
-                                                    value: empty ? t.pages.home.addSubscription : profileName,
-                                                    accessory: subscriptionBadge == null
-                                                        ? null
-                                                        : Text(
-                                                            subscriptionBadge,
-                                                            style: theme.textTheme.bodyMedium?.copyWith(
-                                                              color: look.muted,
-                                                            ),
-                                                          ),
-                                                    onTap: empty ? showAdd : showCabinet,
-                                                  ),
-                                                ],
+                                              location: _HomeRow(
+                                                key: const ValueKey('simple_location'),
+                                                look: look,
+                                                phase: look.eclipse && !reduceMotion ? phase : null,
+                                                showCaption: look.eclipse ? place == null : actual is! Connected,
+                                                icon: flag != null
+                                                    ? IPCountryFlag(countryCode: flag, size: 34, radius: 4)
+                                                    : const Icon(Icons.public_rounded, size: 23),
+                                                caption: labels.location,
+                                                value: look.eclipse
+                                                    ? place?.country ??
+                                                          place?.city ??
+                                                          switch (phase) {
+                                                            _EclipsePhase.connecting => t.connection.connecting,
+                                                            _EclipsePhase.disconnecting => t.connection.disconnecting,
+                                                            _EclipsePhase.noServers ||
+                                                            _EclipsePhase.error => labels.choose,
+                                                            _ => location,
+                                                          }
+                                                    : location,
+                                                subtitle: look.eclipse && place?.country != place?.city
+                                                    ? place?.city
+                                                    : null,
+                                                accessory:
+                                                    actual is Connected &&
+                                                        (!look.eclipse || phase == _EclipsePhase.connected)
+                                                    ? SimpleLatency(
+                                                        delayMs: degraded || hopPending ? null : exit?.urlTestDelay,
+                                                        showBars: false,
+                                                      )
+                                                    : null,
+                                                onTap: canChooseLocation
+                                                    ? () => showSimpleChoices(context, ref, locations: true)
+                                                    : null,
+                                              ),
+                                              subscription: _HomeRow(
+                                                key: const ValueKey('simple_subscription'),
+                                                look: look,
+                                                showCaption: false,
+                                                icon: const Icon(Icons.layers_outlined, size: 24),
+                                                caption: labels.subscription,
+                                                value: empty ? t.pages.home.addSubscription : profileName,
+                                                subtitle: look.eclipse ? labels.subscription : null,
+                                                accessory: subscriptionBadge == null
+                                                    ? null
+                                                    : Text(
+                                                        subscriptionBadge,
+                                                        style: theme.textTheme.bodyMedium?.copyWith(color: look.muted),
+                                                      ),
+                                                onTap: empty ? showAdd : showCabinet,
                                               ),
                                             ),
                                           ),
-                                          if (multipleConfigs)
+                                          if (multipleConfigs || (look.eclipse && !empty && !unknown))
                                             Align(
-                                              child: TextButton.icon(
+                                              child: TextButton(
                                                 key: const ValueKey('simple_config'),
                                                 onPressed: () => showSimpleChoices(context, ref, locations: false),
-                                                icon: const Icon(Icons.swap_horiz_rounded, size: 20),
-                                                label: SimpleLabel(labels.chooseConfig, center: true),
+                                                child: SimpleLabel(
+                                                  labels.chooseConfig,
+                                                  center: true,
+                                                  style: TextStyle(
+                                                    color: look.accent,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           const SizedBox(height: 8),

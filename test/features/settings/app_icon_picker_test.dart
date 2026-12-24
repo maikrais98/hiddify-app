@@ -116,13 +116,13 @@ void main() {
     expect(prefs.getString('theme_mode'), AppThemeMode.light.name);
   });
 
-  testWidgets('Each system icon survives design and mode changes, including return to Classic', (tester) async {
+  testWidgets('The in-app Azimut mark stays fixed as the system icon changes', (tester) async {
     final host = IconHost();
     final c = await mountPicker(tester, host);
     for (final icon in ['azimuth', 'moon', 'tunnel', 'classic']) {
       await tapPicker(tester, 'app_icon_$icon');
       expect(host.current, icon);
-      expect(find.byKey(ValueKey('luma_mark_$icon'), skipOffstage: false), findsOneWidget);
+      expect(find.byKey(const ValueKey('luma_mark_azimuth'), skipOffstage: false), findsOneWidget);
       expect(
         find.descendant(of: find.byKey(ValueKey('app_icon_$icon')), matching: find.byIcon(Icons.check_rounded)),
         findsOneWidget,
@@ -168,7 +168,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     host.delay!.complete();
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('luma_mark_moon')), findsOneWidget);
+    expect(find.byKey(const ValueKey('luma_mark_azimuth')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('Unavailable icon capability leaves design and mode reachable', (tester) async {

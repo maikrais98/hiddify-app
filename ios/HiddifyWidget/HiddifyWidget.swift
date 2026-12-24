@@ -37,13 +37,12 @@ struct HiddifyProvider: TimelineProvider {
 struct HiddifyWidgetView: View {
     let entry: HiddifyEntry
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         face
             .environment(\.layoutDirection, entry.data.rtl ? .rightToLeft : .leftToRight)
             .environment(\.widgetPersian, entry.data.snapshot.fa ?? false)
-            .widgetBackground(isAccessory ? nil : Palette.surface(scheme))
+            .widgetBackground(isAccessory: isAccessory, running: entry.data.running)
     }
 
     private var isAccessory: Bool {
@@ -57,7 +56,7 @@ struct HiddifyWidgetView: View {
         let data = entry.data
         switch family {
         case .systemSmall:
-            // the whole 2x2 is one tap before iOS 17; from 17 the Hi button connects by itself
+            // the whole 2x2 is one tap before iOS 17; from 17 the power button connects by itself
             SmallFace(data: data).widgetURL(data.smallFaceURL)
         case .systemMedium:
             MediumFace(data: data).widgetURL(data.homeURL)
@@ -87,16 +86,20 @@ struct HiddifyWidgetView: View {
 }
 
 extension View {
-    /// The widget's background, where iOS 17 wants it (it then adds the margins itself).
-    @ViewBuilder func widgetBackground(_ background: Color?) -> some View {
+    /// iOS 17 supplies Home margins and can remove the background in other widget contexts.
+    @ViewBuilder func widgetBackground(isAccessory: Bool, running: Bool) -> some View {
         if #available(iOS 17.0, *) {
             containerBackground(for: .widget) {
-                if let background { background } else { Color.clear }
+                if isAccessory {
+                    Color.clear
+                } else {
+                    EclipseBackground(running: running)
+                }
             }
-        } else if let background {
-            padding(16).background(background)
-        } else {
+        } else if isAccessory {
             self
+        } else {
+            padding(16).background(EclipseBackground(running: running))
         }
     }
 }
@@ -132,7 +135,7 @@ struct HiddifyWidgetBundle: WidgetBundle {
 
 // MARK: - Control Center
 
-/// The connect toggle in Control Center, the Lock Screen and the Action Button (iOS 18): the Hi
+/// The connect toggle in Control Center, the Lock Screen and the Action Button (iOS 18): the power
 /// button's twin. Its value is the tunnel's real state, read again each time WidgetShared reloads
 /// the controls (the packet tunnel's start and stop, the app's snapshot).
 @available(iOS 18.0, *)
@@ -142,7 +145,7 @@ struct HiddifyControl: ControlWidget {
             ControlWidgetToggle("Hiddify", isOn: isOn, action: SetVPNIntent()) { on in
                 // the app's own words, in its language, once it has sent a snapshot
                 let data = WidgetData(snapshot: WidgetShared.load())
-                Label(data.label(on ? "on" : "off"), image: "HiddifyMark")
+                Label(data.label(on ? "on" : "off"), image: LumaLogo.assetName)
             }
         }
         .displayName("Hiddify")
@@ -190,7 +193,7 @@ struct SetVPNIntent: SetValueIntent {
 
 // MARK: - Connect and disconnect from the widget
 
-/// The Hi button's tap: starts or stops the packet tunnel from the widget itself, without opening
+/// The power button's tap: starts or stops the packet tunnel from the widget itself, without opening
 /// the app. What it does follows the tunnel's real state, not the widget's last picture of it.
 @available(iOS 17.0, *)
 struct ToggleVPNIntent: AppIntent {
@@ -205,7 +208,7 @@ struct ToggleVPNIntent: AppIntent {
     }
 }
 
-/// Starts or stops the packet tunnel from the widget extension (the Hi button, the Control Center
+/// Starts or stops the packet tunnel from the widget extension (the power button, the Control Center
 /// toggle). Started this way the tunnel gets no options and starts the core from the app's last
 /// request (ExtensionProvider), as when the VPN is turned on in Settings.
 enum WidgetVPN {

@@ -12,8 +12,12 @@ import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_page.dart';
 import 'package:hiddify/features/common/general_pref_tiles.dart';
+import 'package:hiddify/features/home/orbit/design_scene.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/widget/app_icon_picker.dart';
 import 'package:hiddify/features/settings/widget/blizzard_settings_group.dart';
@@ -69,6 +73,7 @@ class IntroPage extends HookConsumerWidget with PresLogger {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final theme = Theme.of(context);
+    final spectrum = BlizzardEligibility.designOf(context) == LumaDesign.spectrum;
 
     final isStarting = useState(false);
 
@@ -98,6 +103,24 @@ class IntroPage extends HookConsumerWidget with PresLogger {
     }, []);
 
     return BlizzardPage(
+      backdrop: spectrum
+          ? ColoredBox(
+              color: LumaDesign.spectrum.background,
+              child: BlizzardEnvironment.opaqueOf(context)
+                  ? null
+                  : Align(
+                      alignment: const Alignment(0, -.36),
+                      child: SizedBox(
+                        height: 310,
+                        width: double.infinity,
+                        child: Opacity(
+                          opacity: .52,
+                          child: Image.asset(EclipseWave.off.asset, fit: BoxFit.fill, excludeFromSemantics: true),
+                        ),
+                      ),
+                    ),
+            )
+          : null,
       body: SafeArea(
         bottom: false,
         minimum: const EdgeInsets.symmetric(horizontal: 16),
@@ -110,20 +133,42 @@ class IntroPage extends HookConsumerWidget with PresLogger {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final width = constraints.maxWidth > IntroConst.maxwidth
-                            ? IntroConst.maxwidth
-                            : constraints.maxWidth;
-                        final size = (width * .23).clamp(64.0, 96.0);
-                        return LumaMark(size: size);
-                      },
-                    ),
+                    if (spectrum)
+                      Container(
+                        width: 88,
+                        height: 88,
+                        decoration: BoxDecoration(
+                          color: LumaDesign.spectrum.background,
+                          border: Border.all(color: const Color(0x18FFFFFF)),
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        alignment: Alignment.center,
+                        child: const LumaMark(size: 53),
+                      )
+                    else
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final width = constraints.maxWidth > IntroConst.maxwidth
+                              ? IntroConst.maxwidth
+                              : constraints.maxWidth;
+                          final size = (width * .23).clamp(64.0, 96.0);
+                          return LumaMark(size: size);
+                        },
+                      ),
                     const Gap(16),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       // wraps: in most languages the line is longer than a phone is wide, and was cut with "…"
-                      child: Text(t.intro.banner, style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
+                      child: Text(
+                        t.intro.banner,
+                        style: spectrum
+                            ? theme.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: SpectrumSheet.ink,
+                              )
+                            : theme.textTheme.headlineMedium,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                     const Gap(24),
                     BlizzardSettingsPanel(
@@ -165,7 +210,7 @@ class IntroPage extends HookConsumerWidget with PresLogger {
                             text: text,
                             style: TextStyle(
                               color: focusStates[IntroConst.termsAndConditionsKey]!.value
-                                  ? Colors.green
+                                  ? theme.colorScheme.onSurface
                                   : theme.colorScheme.primary,
                             ),
                             recognizer: TapGestureRecognizer()
@@ -174,7 +219,10 @@ class IntroPage extends HookConsumerWidget with PresLogger {
                               },
                           ),
                         ),
-                        style: theme.textTheme.bodySmall,
+                        textAlign: spectrum ? TextAlign.center : null,
+                        style: spectrum
+                            ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+                            : theme.textTheme.bodySmall,
                       ),
                     ),
                     const Gap(8),
@@ -199,7 +247,7 @@ class IntroPage extends HookConsumerWidget with PresLogger {
                             text: text,
                             style: TextStyle(
                               color: focusStates[IntroConst.githubKey]!.value
-                                  ? Colors.green
+                                  ? theme.colorScheme.onSurface
                                   : theme.colorScheme.primary,
                             ),
                             recognizer: TapGestureRecognizer()
@@ -211,7 +259,7 @@ class IntroPage extends HookConsumerWidget with PresLogger {
                             text: text,
                             style: TextStyle(
                               color: focusStates[IntroConst.githubKey]!.value
-                                  ? Colors.green
+                                  ? theme.colorScheme.onSurface
                                   : theme.colorScheme.primary,
                             ),
                             recognizer: TapGestureRecognizer()
@@ -220,7 +268,10 @@ class IntroPage extends HookConsumerWidget with PresLogger {
                               },
                           ),
                         ),
-                        style: theme.textTheme.bodySmall,
+                        textAlign: spectrum ? TextAlign.center : null,
+                        style: spectrum
+                            ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+                            : theme.textTheme.bodySmall,
                       ),
                     ),
                     // only for managing license node focus

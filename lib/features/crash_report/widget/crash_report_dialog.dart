@@ -9,8 +9,12 @@ import 'package:hiddify/core/localization/locale_preferences.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/constants.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/theme/blizzard_theme.dart';
+import 'package:hiddify/core/theme/blizzard_tokens.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_environment.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_glass.dart';
 import 'package:hiddify/core/widget/blizzard/blizzard_popup.dart';
+import 'package:hiddify/core/widget/blizzard/blizzard_toolbar.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/crash_report/data/crash_excerpt.dart';
 import 'package:hiddify/features/crash_report/data/diagnostics_exporter.dart';
@@ -290,40 +294,80 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
         : _sending
         ? KeyedSubtree(key: const ValueKey('send'), child: _sendPage(t))
         : KeyedSubtree(key: const ValueKey('write'), child: _writePage(t, traceUntil));
+    final theme = Theme.of(context);
+    final inSpectrumSheet =
+        widget.crashName != null &&
+        BlizzardEligibility.designOf(context) == LumaDesign.spectrum &&
+        context.getInheritedWidgetOfExactType<BlizzardSheetScope>() != null;
+    final actions = _offer
+        ? traceUntil == null
+              ? [
+                  TextButton(
+                    onPressed: () => setState(() => _offer = false),
+                    child: Text(t.dialogs.crashReport.trace.skip),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => ref.read(traceSessionProvider.notifier).start(),
+                    icon: const Icon(Icons.fiber_manual_record_rounded, size: 18),
+                    label: Text(t.dialogs.crashReport.trace.start),
+                  ),
+                ]
+              : [FilledButton(onPressed: () => context.pop(), child: Text(t.dialogs.crashReport.trace.gotIt))]
+        : !_sending
+        ? [
+            TextButton(
+              style: inSpectrumSheet ? TextButton.styleFrom(foregroundColor: SpectrumSheet.secondary) : null,
+              onPressed: () => context.pop(),
+              child: Text(widget.dismiss),
+            ),
+            FilledButton.icon(
+              onPressed: _prepare,
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              label: Text(t.common.kContinue),
+            ),
+          ]
+        : [
+            if (!sent) TextButton(onPressed: _back, child: Text(t.dialogs.crashReport.back)),
+            FilledButton(onPressed: () => context.pop(), child: Text(t.common.done)),
+          ];
+    if (inSpectrumSheet) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Icon(widget.icon, color: LumaDesign.spectrum.accent),
+                const BlizzardSheetCloseButton(),
+              ],
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(widget.title, style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 12),
+                    _switchContent(content, resize: true),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            OverflowBar(alignment: MainAxisAlignment.spaceBetween, spacing: 12, children: actions),
+          ],
+        ),
+      );
+    }
     return BlizzardAlertDialog(
       scrollable: true,
       icon: Icon(widget.icon),
       title: Text(widget.title),
-      // Keep the width stable as the dialog changes pages and destinations.
       content: SizedBox(width: _dialogWidth, child: _switchContent(content, resize: true)),
-      actions: _offer
-          ? traceUntil == null
-                ? [
-                    TextButton(
-                      onPressed: () => setState(() => _offer = false),
-                      child: Text(t.dialogs.crashReport.trace.skip),
-                    ),
-                    FilledButton.icon(
-                      onPressed: () => ref.read(traceSessionProvider.notifier).start(),
-                      icon: const Icon(Icons.fiber_manual_record_rounded, size: 18),
-                      label: Text(t.dialogs.crashReport.trace.start),
-                    ),
-                  ]
-                : [FilledButton(onPressed: () => context.pop(), child: Text(t.dialogs.crashReport.trace.gotIt))]
-          : !_sending
-          ? [
-              TextButton(onPressed: () => context.pop(), child: Text(widget.dismiss)),
-              FilledButton.icon(
-                onPressed: _prepare,
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                label: Text(t.common.kContinue),
-              ),
-            ]
-          : [
-              if (!sent) TextButton(onPressed: _back, child: Text(t.dialogs.crashReport.back)),
-              FilledButton(onPressed: () => context.pop(), child: Text(t.common.done)),
-            ],
+      actions: actions,
     );
   }
 
@@ -380,7 +424,9 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
           maxLength: 2000,
           textInputAction: TextInputAction.newline,
           decoration: InputDecoration(
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            border: BlizzardEligibility.designOf(context) == LumaDesign.spectrum
+                ? null
+                : OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             labelText: r.description,
             hintText: r.descriptionHint,
             alignLabelWithHint: true,
@@ -1288,10 +1334,14 @@ class _CrashBoxState extends State<_CrashBox> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mono = _mono(theme.textTheme.bodySmall);
+    final spectrum = BlizzardEligibility.designOf(context) == LumaDesign.spectrum;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(10, 8, 4, 4),
-      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+        color: spectrum ? LumaDesign.spectrum.panel : colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1300,7 +1350,7 @@ class _CrashBoxState extends State<_CrashBox> {
             maxLines: _open ? null : 2,
             overflow: _open ? null : TextOverflow.ellipsis,
             textDirection: TextDirection.ltr,
-            style: mono?.copyWith(color: colors.error, fontWeight: FontWeight.w600),
+            style: mono?.copyWith(color: spectrum ? BlizzardPalette.error : colors.error, fontWeight: FontWeight.w600),
           ),
           if (_open)
             ConstrainedBox(
@@ -1310,7 +1360,11 @@ class _CrashBoxState extends State<_CrashBox> {
                 // a stack line reads whole: the box scrolls sideways rather than wrapping it
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: SelectableText(_details, textDirection: TextDirection.ltr, style: mono),
+                  child: SelectableText(
+                    _details,
+                    textDirection: TextDirection.ltr,
+                    style: spectrum ? mono?.copyWith(color: BlizzardPalette.error) : mono,
+                  ),
                 ),
               ),
             ),

@@ -42,15 +42,44 @@ class _SceneViewport extends InheritedWidget {
 /// An opaque popup backed by a fixed sample of Aurora. The follower keeps the
 /// sample registered to the viewport while a sheet slides or a menu moves.
 class BlizzardSceneGlass extends StatelessWidget {
-  const BlizzardSceneGlass({super.key, required this.radius, required this.tint, required this.child});
+  const BlizzardSceneGlass({
+    super.key,
+    required this.radius,
+    required this.tint,
+    required this.child,
+    this.flushBottom = false,
+  });
 
   final double radius;
   final Color tint;
+  final bool flushBottom;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final design = BlizzardEligibility.designOf(context);
+    if (design == LumaDesign.spectrum) {
+      final radius = flushBottom
+          ? const BorderRadius.vertical(top: Radius.circular(SpectrumSheet.radius))
+          : BorderRadius.circular(this.radius);
+      final blur = !BlizzardEnvironment.opaqueOf(context);
+      final surface = CustomPaint(
+        foregroundPainter: _PopupEdgePainter(radius),
+        child: ColoredBox(
+          color: blur ? SpectrumSheet.tint : SpectrumSheet.solid,
+          child: BlizzardGlassPopupScope(active: blur, child: child),
+        ),
+      );
+      return ClipRRect(
+        borderRadius: radius,
+        child: blur
+            ? BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: SpectrumSheet.blur, sigmaY: SpectrumSheet.blur),
+                child: surface,
+              )
+            : surface,
+      );
+    }
     final appearance = BlizzardEnvironment.popupAppearanceOf(context);
     final glass = appearance == BlizzardPopupAppearance.glass;
     final viewport = glass ? context.dependOnInheritedWidgetOfExactType<_SceneViewport>() : null;
@@ -129,7 +158,7 @@ class BlizzardSceneGlass extends StatelessWidget {
                 ),
               ),
             CustomPaint(
-              foregroundPainter: glass ? _PopupEdgePainter(this.radius) : null,
+              foregroundPainter: glass ? _PopupEdgePainter(radius) : null,
               child: BlizzardGlassPopupScope(active: glass, child: child),
             ),
           ],
@@ -141,11 +170,11 @@ class BlizzardSceneGlass extends StatelessWidget {
 
 class _PopupEdgePainter extends CustomPainter {
   const _PopupEdgePainter(this.radius);
-  final double radius;
+  final BorderRadius radius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = RRect.fromRectAndRadius((Offset.zero & size).deflate(0.5), Radius.circular(radius));
+    final rect = radius.toRRect((Offset.zero & size).deflate(.5));
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
